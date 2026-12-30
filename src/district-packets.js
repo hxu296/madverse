@@ -7,7 +7,7 @@ import {Campus,Grid} from './geo.js';
 import {porticoRings} from './portico-floor.js';
 import {stand} from './foliage.js';
 import {registerTree} from './near-canopy.js';
-import {Batch} from './mesh.js';
+import {DistrictBatch} from './district-batch.js';
 import {building} from './architecture.js';
 import {facadeMesh,facadeDetail} from './landmark-surfaces.js';
 import {registerGlazing} from './building-glazing.js';
@@ -84,7 +84,7 @@ export function unpackLake(packet){
   return {waves,bed,focus,geometry:packet.indices&&geometry(attributes(packet.attributes),packet.indices)}
 }
 function packBlock(items,w,lod,transfer){
-  const batch=new Batch();
+  const batch=new DistrictBatch();
   for(const b of items)building(batch,b,w,lod);
   if(!batch.idx.length)return null;
   const mesh=batch.mesh(dummy);

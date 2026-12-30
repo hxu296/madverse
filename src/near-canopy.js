@@ -150,7 +150,7 @@ export function enrollLaterals(crown,tips,first,ground){
     if(code>60.5&&code<69.5&&code%1<.125&&pos[k+1]-ground<15.3){
       const variant=6+(Math.floor(code)-61)%3;
       for(let j=i;j<i+8;j++)tile[j]=code+.25-.015625;
-      tips.push({variant,offset:i,root:pos.slice(k,k+3),shade:col.slice(k,k+3)})
+      tips.push({variant,offset:i,root:[pos[k],pos[k+1],pos[k+2]],shade:[col[k],col[k+1],col[k+2]]})
     }
     i+=8
   }

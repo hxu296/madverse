@@ -25,8 +25,9 @@ function faceNormal(a,b,d){
   return [u/len,v/len,w/len]
 }
 export class Batch{
-  constructor(){
-    this.pos=[];this.ns=[];this.col=[];this.uv=[];this.tile=[];this.idx=[];this.at()
+  constructor(dynamic=true){
+    if(dynamic){this.pos=[];this.ns=[];this.col=[];this.uv=[]}
+    this.tile=[];this.idx=[];this.at()
   }
   at(x=0,y=0,z=0,angle=0){
     this.x=x;this.y=y;this.z=z;this.cos=Math.cos(angle);this.sin=Math.sin(angle);
