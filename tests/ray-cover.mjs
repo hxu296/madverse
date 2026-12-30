@@ -154,5 +154,29 @@ try{
   const pair=[[0,144,2],[144,144,17]];
   assert.deepEqual(bands,{uploads:[[0,288,2],...pair,...pair,...pair,[0,288,2],[0,288,2],pair[0]],
     committed:1,active:false,pending:false});
-  console.log('Worker cover, cancellation, retries, canvas reuse, ray history and sliced uploads passed.')
+  // Keep the worker busy while a cyclist moves past a queued location.
+  // Replay replies explicitly so this also runs on fast CI machines.
+  const ride=await page.evaluate(async()=>{
+    const {RayWorld}=await import('/src/ray-world.js');
+    const {game}=window.rays,rays=new RayWorld(game),starts=[];
+    rays.worker={postMessage:({eye})=>starts.push(eye[0]),terminate(){}};
+    const move=x=>{game.camera.position.x=x;rays.update()};
+    const reply=()=>rays.finish({data:new Float32Array(34*1024*4),width:1024,rows:34,end:0});
+    move(0);reply();
+    move(7);move(14);move(19);reply();
+    const bridge=rays.active&&rays.center.x;
+    move(26);move(33);reply();
+    const nearLimit=rays.active&&rays.center.x;
+    move(40);move(51);reply();
+    const expired=rays.active;
+    reply();
+    move(59);move(51);reply();
+    const turned=rays.center.x;
+    reply();
+    const final=rays.center.x;
+    rays.stop();
+    return {starts,bridge,nearLimit,expired,turned,final}
+  });
+  assert.deepEqual(ride,{starts:[0,7,19,33,51,59,51],bridge:7,nearLimit:19,expired:false,turned:51,final:51});
+  console.log('Worker cover, cancellation, retries, canvas reuse, ray history, sliced uploads and queued rides passed.')
 }finally{await browser.close()}

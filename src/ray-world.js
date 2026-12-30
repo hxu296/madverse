@@ -7,7 +7,7 @@ import fieldUrl from './ray-worker.js?worker&url';
 import {openModule} from './module-worker.js';
 
 // Each 1024-texel row of the RGBA32F atlas occupies 16 KiB.
-const bandRows=144;
+const bandRows=144,cutoff2=275;
 const batches=/^([btg])-?[0-9]+_-?[0-9]+$/;
 
 function geometryKind(game,mesh,root,group){
@@ -196,8 +196,8 @@ export class RayWorld{
     const q=game.compact?0:game.q;
     // Finish before fast movement leaves the active field. A completed
     // upload already refitted the moving meshes for this frame.
-    const committed=this.pendingUpload&&this.stepUpload(photo||!this.active||eye.distanceToSquared(this.center)>210);
-    if(this.active&&eye.distanceToSquared(this.center)>275){
+    const committed=this.pendingUpload&&this.stepUpload(photo||!!this.next||!this.active||eye.distanceToSquared(this.center)>210);
+    if(this.active&&eye.distanceToSquared(this.center)>cutoff2){
       this.u.rayHeader.value.x=0;
       this.u.rayMoving.value.set(0,0)
     }
@@ -226,6 +226,9 @@ export class RayWorld{
   async run(){
     const job=this.next;
     if(!job)return;
+    // A queued position can be several metres behind a cyclist by the
+    // time the worker is free. Keep the submitted point fixed on retries.
+    if(job.started==null)job.point.copy(this.game.camera.position);
     let start=performance.now(),bitmaps;
     try{
       if(!this.worker){
@@ -335,7 +338,12 @@ export class RayWorld{
     if(result.retryCover)return this.retryCover();
     this.busy=false;
     this.known=new Set(job.keepKeys);
-    if(this.next&&job.point.distanceToSquared(this.next.point)>=184)return this.run();
+    if(this.next){
+      // A result can still bridge the gap to the next field on a slow
+      // device. Never replace a closer field with a stale one after a turn.
+      const eye=this.game.camera.position,d2=eye.distanceToSquared(job.point);
+      if(d2>cutoff2||(this.active&&eye.distanceToSquared(this.center)<d2))return this.run()
+    }
     const {data,width,rows,...counts}=result;
     // In open water the rigid meshes can be the only geometry. Write the
     // empty root's skip link before the first row is submitted.
