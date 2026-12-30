@@ -105,9 +105,44 @@ export async function readCampus(){
   ]);
   return prepareScenery(Campus,data,new Int16Array(raw),new Uint8Array(backdrop))
 }
+// District workers receive the assembled terrain and street grids. Share
+// these queries without shipping the campus builder or its source data.
+export class CampusSurface {
+  altitude(x,z){
+    if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
+      return henryHeight(this.henryField,x,z);
+    const y=this.survey(x,z);
+    if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
+    return x>=-120&&x<=144&&z>=-40&&z<=60?waterfrontHeight(x,z,y):y;
+  }
+  survey(x,z){
+    const [a,b,c,d]=this.bounds;
+    const u=(clamp(x,a,c-.01)-a)*.5,v=(clamp(z,b,d-.01)-b)*.5;
+    const i=u|0,j=v|0,f=u-i,g=v-j,w=this.cols,n=j*w+i,y=this.elevation;
+    // The same diagonal as the triangulated ground.
+    return .01*(f+g<=1?y[n]*(1-f-g)+y[n+1]*f+y[n+w]*g:
+      y[n+w+1]*(f+g-1)+y[n+1]*(1-g)+y[n+w]*(1-f));
+  }
+  deck(x,z){
+    for(const o of this.piersGrid.get(x,z))if(inPolygon(o,x,z))return o===this.swimPier?swim.level:.86;
+    return 0;
+  }
+  floor(x,z){
+    const y=this.altitude(x,z);
+    if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
+    if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
+    if(x> -115&&x< -108&&z>44&&z<55)return courtFloor(x,z,y);
+    if(x> -1790&&x< -1726&&z> -106&&z<178)return creekLevel(x,z,y);
+    return unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
+  }
+  roadway(x,z){
+    for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
+  }
+}
+
 const FOOTHOLD=.03;
-export class Campus {
-  constructor(data,elevation,backdrop=null){finish(this.assemble(data,elevation,backdrop))}
+export class Campus extends CampusSurface {
+  constructor(data,elevation,backdrop=null){super();finish(this.assemble(data,elevation,backdrop))}
   *assemble(data,elevation,backdrop=null){
     this.backdrop=backdrop;
     Object.assign(this,data);
@@ -315,33 +350,6 @@ export class Campus {
     if(x+130>=-120&&x-2<=144&&z+130>=-40&&z-2<=60)return false;
     return true
   }
-  altitude(x,z){
-    if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
-      return henryHeight(this.henryField,x,z);
-    const y=this.survey(x,z);
-    if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
-    return x>=-120&&x<=144&&z>=-40&&z<=60?waterfrontHeight(x,z,y):y;
-  }
-  survey(x,z){
-    const [a,b,c,d]=this.bounds;
-    const u=(clamp(x,a,c-.01)-a)*.5,v=(clamp(z,b,d-.01)-b)*.5;
-    const i=u|0,j=v|0,f=u-i,g=v-j,w=this.cols,n=j*w+i,y=this.elevation;
-    // The same diagonal as the triangulated ground.
-    return .01*(f+g<=1?y[n]*(1-f-g)+y[n+1]*f+y[n+w]*g:
-      y[n+w+1]*(f+g-1)+y[n+1]*(1-g)+y[n+w]*(1-f));
-  }
-  deck(x,z){
-    for(const o of this.piersGrid.get(x,z))if(inPolygon(o,x,z))return o===this.swimPier?swim.level:.86;
-    return 0;
-  }
-  floor(x,z){
-    const y=this.altitude(x,z);
-    if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
-    if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
-    if(x> -115&&x< -108&&z>44&&z<55)return courtFloor(x,z,y);
-    if(x> -1790&&x< -1726&&z> -106&&z<178)return creekLevel(x,z,y);
-    return unionFloor(x,z,driveFloor(x,z,Math.max(y,this.deck(x,z))));
-  }
   // A height above the ground, or an absolute top, lets a walker jump onto
   // or over an object. Without either it blocks at every height.
   circle(x,z,r,type='object',{height=Infinity,top}={}){
@@ -396,9 +404,6 @@ export class Campus {
   }
   findLand(x,z,r=.46){
     return this.waterways?.transfer(x,z,false,r)??null
-  }
-  roadway(x,z){
-    for(const r of this.street.get(x,z))if(r[0]!==5&&closest(r[4],x,z).dist<=r[1]*.5+.06)return r;
   }
   onLawn(x,z){
     if(onStateMall(x,z)||isShore(x,z)||this.altitude(x,z)<.42||this.roadway(x,z)||this.collide(x,z,.06))return false;

@@ -3,7 +3,7 @@
 // module knows the serialized representation. No Three objects cross threads.
 import * as T from 'three';
 import {trimTree} from './tree-view.js';
-import {Campus,Grid} from './geo.js';
+import {CampusSurface,Grid} from './geo.js';
 import {porticoRings} from './portico-floor.js';
 import {stand} from './foliage.js';
 import {registerTree} from './near-canopy.js';
@@ -31,7 +31,7 @@ export function openDistrict(seed){
     if(b.sharedFacade||b.groundRings?.length===0)continue;
     solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6)
   }
-  return Object.setPrototypeOf(seed,Campus.prototype)
+  return Object.setPrototypeOf(seed,CampusSurface.prototype)
 }
 
 function packAttributes(geometry,transfer){
