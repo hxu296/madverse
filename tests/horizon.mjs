@@ -7,6 +7,7 @@ import * as T from 'three';
 import {Campus} from '../src/geo.js';
 import {waterline} from '../src/waterfront.js';
 import {shoreField,buildHorizon} from '../src/horizon.js';
+import {terrainGeo} from '../src/ground.js';
 import {Weather} from '../src/weather.js';
 import {RayReflections} from '../src/ray-reflections.js';
 import {RayBudget} from '../src/ray-budget.js';
@@ -244,5 +245,19 @@ renderer.render=()=>{throw Error('intentional prepass failure')};
 assert.throws(()=>weather.reflect(renderer,scene,cam,8.5,2,true),/intentional/);
 assert.equal(renderer.target,renderer.prior);assert(water.visible);
 assert.equal(light.u.highQuality.value,2);
+// Only tiles touching lake level or the Terrace cutout need fragment discard;
+// dry inland tiles clamp their LOD skirts above lake level to preserve early-Z.
+for(const [x,z] of [[0,0],[-640,-128]]){
+  const g=terrainGeo(world,x,z,4,1);
+  assert(g?.userData.needsClip,`Expected clip on tile (${x},${z})`);
+  g.dispose()
+}
+for(const [x,z] of [[-256,256],[256,128],[-128,384]]){
+  const g=terrainGeo(world,x,z,8,1);
+  assert(g&&!g.userData.needsClip,`Unexpected clip on inland tile (${x},${z})`);
+  const pos=g.attributes.position.array;
+  for(let i=1;i<pos.length;i+=3)assert(pos[i]>=.002,`Skirt dipped below lake on (${x},${z})`);
+  g.dispose()
+}
 console.log('Mendota horizon and water passed',{shoreCount,ridges,wetCells:wets,localCrowns:trees/4,
   skylineTriangles:index.count/3,lakeTriangles:indices.length/3,mirrorViews:frameCount});
