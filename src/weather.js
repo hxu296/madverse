@@ -360,12 +360,7 @@ export class Weather{
     mirror.projectionMatrixInverse.copy(mirror.projectionMatrix).invert();
     this.waterUniforms.hasMirror.value=0;
     const previous=renderer.getRenderTarget();
-    const shadeQ=this.light?.u?.shadowQuality;
-    const prevShade=shadeQ?.value;
     this.water.visible=false;
-    // Scope the 576x320 wavy mirror override strictly to shadow filtering so
-    // distant skyline geometry (highQuality in horizon.js) stays unchanged.
-    if(shadeQ)shadeQ.value=0;
     try{
       renderer.setRenderTarget(this.rt);
       renderer.render(scene,mirror);
@@ -373,7 +368,6 @@ export class Weather{
       this.lastMirror=now;
       this.waterUniforms.hasMirror.value=.91;
     }finally{
-      if(shadeQ)shadeQ.value=prevShade;
       renderer.setRenderTarget(previous);
       this.water.visible=true;
     }

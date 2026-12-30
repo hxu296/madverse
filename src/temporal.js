@@ -11,13 +11,23 @@ uniform sampler2D previous;
 uniform mat4 reprojection;
 uniform float historyMix;
 float packDepth(float d){return log2(max(d+.25,.25))*.0625+.125;}
-vec3 resolveWith(vec3 current,float d,vec3 center,vec3 a,vec3 b,vec3 c,vec3 e){
+struct Neighbors{vec3 west,east,north,south;};
+Neighbors neighbors(vec2 v){
+  vec2 x=vec2(pixel.x,0.),y=vec2(0.,pixel.y);
+  return Neighbors(texture2D(colorBuffer,v-x).rgb,texture2D(colorBuffer,v+x).rgb,
+                   texture2D(colorBuffer,v+y).rgb,texture2D(colorBuffer,v-y).rgb);
+}
+#ifdef INDOOR
+vec3 resolve(vec3 current,float rawDepth){
+#else
+vec3 resolve(vec3 current,float rawDepth,vec3 center,Neighbors taps){
+#endif
   if(historyMix<0.){
     vec3 lastColor=texture2D(previous,st).rgb;
     return sqrt(mix(current*current,lastColor*lastColor,-historyMix));
   }
   if(historyMix<.01)return current;
-  float depthClip=texture2D(zBuffer,st).r*2.-1.;
+  float depthClip=rawDepth*2.-1.;
   vec4 back=reprojection*vec4(st*2.-1.,depthClip,1.);
   vec2 uv=back.xy/max(back.w,.000001)*.5+.5;
   if(back.w<=0.||any(lessThan(uv,pixel))||any(greaterThan(uv,1.-pixel)))return current;
@@ -40,6 +50,12 @@ vec3 resolveWith(vec3 current,float d,vec3 center,vec3 a,vec3 b,vec3 c,vec3 e){
   float drift=abs(last.a-packDepth(old));
   float speed=length((uv-st)/pixel);
   // Bound history using this neighbourhood, even at subpixel edges.
+  #ifdef INDOOR
+    // Rooms skip lowpass. Fetch adjacent colors only for valid history.
+    vec3 center=current;
+    Neighbors taps=neighbors(st);
+  #endif
+  vec3 a=taps.east,b=taps.west,c=taps.north,e=taps.south;
   vec3 hi=max(center,max(max(a,b),max(c,e)));
   vec3 lo=min(center,min(min(a,b),min(c,e)));
   vec3 average=(a+b+c+e+center)*.2;
@@ -56,19 +72,6 @@ vec3 resolveWith(vec3 current,float d,vec3 center,vec3 a,vec3 b,vec3 c,vec3 e){
   // them. Resolve energy, matching the half-pixel still-photo samples.
   vec3 positive=max(valid,vec3(0.));
   return sqrt(mix(current*current,positive*positive,amount*(1.-.287*moving)));
-}
-vec3 resolve(vec3 current,float d){
-  if(historyMix<0.){
-    vec3 lastColor=texture2D(previous,st).rgb;
-    return sqrt(mix(current*current,lastColor*lastColor,-historyMix));
-  }
-  if(historyMix<.01)return current;
-  vec3 a=texture2D(colorBuffer,st+vec2(pixel.x,0.)).rgb;
-  vec3 b=texture2D(colorBuffer,st-vec2(pixel.x,0.)).rgb;
-  vec3 c=texture2D(colorBuffer,st+vec2(0.,pixel.y)).rgb;
-  vec3 e=texture2D(colorBuffer,st-vec2(0.,pixel.y)).rgb;
-  vec3 center=texture2D(colorBuffer,st).rgb;
-  return resolveWith(current,d,center,a,b,c,e);
 }
 `;
 export const present=`
