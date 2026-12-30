@@ -54,13 +54,20 @@ function paint(image,compact){
 // Each WebP atlas is shared by all matching visitors. In UV coordinates
 // the upper two thirds hold the body. The bottom row contains head and
 // opacity, in that order. Detail maps include a corresponding roughness.
+function textureIndex(text){
+  const index=JSON.parse(text),keys=new Set();
+  for(const [key,size] of index){
+    if(keys.has(key)||!Number.isSafeInteger(size)||size<12)throw Error('Invalid visitor texture index');
+    keys.add(key)
+  }
+  return index
+}
 export function visitorTextures(buffer){
   const length=new DataView(buffer).getUint32(0,true);
-  const index=JSON.parse(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
+  const index=textureIndex(new TextDecoder().decode(new Uint8Array(buffer,4,length)));
   const files=new Map();
   let start=4+length;
   for(const [key,size] of index){
-    if(files.has(key)||!Number.isSafeInteger(size)||size<12)throw Error('Invalid visitor texture index');
     const data=new Uint8Array(buffer,start,size);
     files.set(key,new Blob([data],{type:'image/webp'}));
     start+=size
@@ -68,14 +75,59 @@ export function visitorTextures(buffer){
   if(start!==buffer.byteLength)throw Error('Unexpected visitor texture length');
   return files
 }
+
+// Hand each WebP to the decoder as soon as its last byte arrives. A
+// network chunk can straddle the header or contain several whole images.
+async function* textureBlobs(response){
+  if(!response.body?.getReader){
+    yield* visitorTextures(await response.arrayBuffer());
+    return
+  }
+  const reader=response.body.getReader();
+  let chunk;
+  async function available(){
+    while(!chunk?.length){
+      const {done,value}=await reader.read();
+      if(done)return false;
+      chunk=value
+    }
+    return true
+  }
+  async function take(size,type){
+    const parts=[];
+    while(size){
+      if(!await available())throw Error('Incomplete visitor texture pack');
+      const part=chunk.subarray(0,size);
+      parts.push(part);
+      chunk=chunk.subarray(part.length);
+      size-=part.length
+    }
+    return new Blob(parts,{type})
+  }
+  try{
+    const header=await take(4);
+    const length=new DataView(await header.arrayBuffer()).getUint32(0,true);
+    const index=await take(length);
+    for(const [key,size] of textureIndex(await index.text()))yield [key,await take(size,'image/webp')];
+    if(await available())throw Error('Unexpected visitor texture length')
+  }finally{
+    reader.cancel().catch(()=>{});
+    reader.releaseLock()
+  }
+}
 // A partial transfer can still have HTTP status 200. Decode each stream
 // inside its own retry boundary. Keep a successfully loaded rig or set of
 // images while the other download recovers.
 async function maps(response){
-  const images=visitorTextures(await response.arrayBuffer());
-  await Promise.all(Array.from(images,async ([id,blob])=>{
-    images.set(id,await imageFromBlob(blob))
-  }));
+  const images=new Map(),pending=[];
+  let failure;
+  for await(const [id,blob] of textureBlobs(response)){
+    if(failure)throw failure;
+    // Observe errors immediately, even while waiting for the next chunk.
+    pending.push(imageFromBlob(blob).then(image=>images.set(id,image),error=>{failure=error}))
+  }
+  await Promise.all(pending);
+  if(failure)throw failure;
   return images
 }
 

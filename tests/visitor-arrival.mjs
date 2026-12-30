@@ -10,24 +10,42 @@ const raw=gunzipSync(rig);
 const real=globalThis.fetch;
 const Image=globalThis.Image;
 const rigPath='world/visitors.gz';
-let rejectImage=false;
+let rejectImage=false,started=0;
 class Picture{
   async decode(){
+    started++;
     if(rejectImage){rejectImage=false;throw Error('WebP decode failed')}
     const image=await real(this.src);
     const b=Buffer.from(await image.arrayBuffer());
     assert.equal(b.toString('ascii',8,12),'WEBP');
-    this.width=b.length
+    this.width=b.length;
+    this.bytes=b
   }
+}
+// Hold back the tail until the reader asks for it. The four-byte prefix,
+// JSON and second WebP all cross chunk boundaries.
+function partial(art,progress){
+  const end=4+art.readUInt32LE(0);
+  const first=end+JSON.parse(art.toString('utf8',4,end))[0][1];
+  const cuts=[0,2,12,first+7,art.length],before=started;
+  let i=0;
+  return new Response(new ReadableStream({
+    pull(stream){
+      if(i===3)progress.push(started-before);
+      stream.enqueue(art.subarray(cuts[i],cuts[i+1]));
+      i++;
+      if(i===4)stream.close()
+    }
+  },{highWaterMark:0}))
 }
 try{
   globalThis.Image=Picture;
-  for(const [compact,damaged] of [[false,'gzip'],[true,'mesh'],[false,'index'],[true,'decode'],[false,'offline']]){
+  for(const [compact,damaged] of [[false,'gzip'],[true,'mesh'],[false,'index'],[true,'decode'],[true,'legacy'],[false,'offline']]){
     const artPath='art/'+(compact?'compact/':'')+'visitors.bin';
     const art=visitorPack(compact);
     const offline=damaged==='offline';
     const badRig=damaged==='gzip'||damaged==='mesh';
-    const urls=[],counts=[0,0],keys=new Set();
+    const urls=[],counts=[0,0],keys=new Set(),progress=[];
     const local={
       [rigPath]:'data:application/octet-stream,local-models',
       [artPath]:'data:application/octet-stream,local-maps'
@@ -47,15 +65,22 @@ try{
         if(!i&&damaged==='mesh')return new Response(raw.subarray(0,raw.length-8));
         if(i&&damaged==='index')return new Response(art.subarray(0,art.length-9))
       }
-      return new Response(i?art:damaged==='mesh'?raw:rig)
+      if(!i)return new Response(damaged==='mesh'?raw:rig);
+      if(damaged==='legacy')return {ok:true,arrayBuffer:()=>art.buffer.slice(art.byteOffset,art.byteOffset+art.length)};
+      return partial(art,progress)
     };
     const people=await loadVisitors(compact);
     assert.equal(people.size,13);
     for(const person of people.values()){
       assert(person.map.image.width>1024&&person.detail.image.width>1024);
-      assert.equal(person.map.anisotropy,compact?1:2)
+      assert.equal(person.map.anisotropy,compact?1:2);
+      for(const [texture,suffix] of [[person.map,''],[person.detail,'-surface']]){
+        const path='../art-source/'+(compact?'compact/':'')+'visitors/'+person.id+suffix+'.webp';
+        assert(texture.image.bytes.equals(readFileSync(new URL(path,import.meta.url))),path)
+      }
     }
-    assert.deepEqual(counts,[badRig?2:1,offline||badRig?1:2]);
+    assert.deepEqual(counts,[badRig?2:1,damaged==='index'||damaged==='decode'?2:1]);
+    if(damaged!=='legacy')assert.equal(progress.at(-1),1,'First WebP should start decoding before the tail is read');
     if(offline)assert.deepEqual(urls,Object.values(local));
     else{
       assert.equal(keys.size,1);

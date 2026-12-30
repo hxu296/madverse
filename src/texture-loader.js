@@ -45,9 +45,13 @@ export async function loadSheets(compact,source=null,part='all'){
     }catch{/* Older WebKit and blocked workers use the same downloaded bytes. */}
   }
   const {copy,data}=packSheets(side,document.createElement('canvas'),part);
-  const blobs=await Promise.all(downloads.map(([,p])=>p));
-  for(const [i,blob] of blobs.entries()){
-    copy(await imageFromBlob(blob),downloads[i][0])
-  }
+  // Decode as sheets arrive, even without a worker. One chain keeps
+  // at most one decoded sheet and one shared canvas in flight.
+  let next=Promise.resolve();
+  await Promise.all(downloads.map(async ([index,request])=>{
+    const blob=await request;
+    next=next.then(async()=>copy(await imageFromBlob(blob),index));
+    return next
+  }));
   return {...data,threaded:false}
 }

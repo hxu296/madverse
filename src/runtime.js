@@ -43,25 +43,16 @@ const label=gl=>{
   const debug=gl.getExtension('WEBGL_debug_renderer_info');
   return debug?gl.getParameter(debug.UNMASKED_RENDERER_WEBGL):'';
 };
-function softwareRasterizer(){
-  // A tiny context can identify a software GPU before committing the game
-  // canvas to full-screen multisampling for the entire visit.
-  const probe=document.createElement('canvas');
-  probe.width=probe.height=1;
-  const gl=probe.getContext('webgl2');
-  if(!gl)return false;
-  const soft=/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(gl));
-  gl.getExtension('WEBGL_lose_context')?.loseContext();
-  return soft
-}
 const AERIAL_REACH=1.9;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
-    this.software=softwareRasterizer();
     const ctx=canvas.getContext('webgl2',{antialias:false,powerPreference:'high-performance',alpha:false});
     if(!ctx)throw new Error('This browser needs WebGL 2. Try enabling hardware acceleration or using a current version of Chrome, Firefox, Edge or Safari.');
-    this.software=this.software||/swiftshader|llvmpipe|software rasterizer|basic render/i.test(label(ctx));
+    // Inspect the actual context. A separate probe can select a different
+    // adapter on laptops and used to create a second context at startup.
+    const device=label(ctx);
+    this.software=/swiftshader|llvmpipe|software rasterizer|basic render/i.test(device);
     this.frames=this.software?new FrameGate(ctx):null;
     this.renderer=new T.WebGLRenderer({canvas,context:ctx});
     this.renderer.info.autoReset=false;
@@ -107,7 +98,7 @@ export class Runtime{
     light.install(palette);
     light.visitors=visitors;
     light.crowns=loadCrowns(light,crowns);
-    if(outside)await this.finishOutside(outside);
+    if(outside)await this.finishOutside(outside,true);
     if(this.world.summerPiers!==!!this.settings.summerPiers)this.setPiers(this.settings.summerPiers);
     this.ready=true;
     return this
@@ -147,7 +138,9 @@ export class Runtime{
     this.signs=new Wayfinding(this.scene,world,light);
     this.roads=new Roadside(this.scene,world,light);
     this.bridge=new ParkBridge(this.scene,world,light);
-    if(!inside)await this.vehicles()
+    // The facade shader only needs the shared uniform wrappers. Start
+    // its driver check while the vehicles and atlas are still loading.
+    if(!inside)await Promise.all([this.vehicles(),prepareFacades(light,world,this.camera)])
   }
   async vehicles(){
     const {light}=this;
@@ -165,12 +158,12 @@ export class Runtime{
     // Terrace and vehicles. Indoor links wait until the first exit.
     const queue=this.districts=new DistrictQueue(this.world,districtURL);
     const arrival=predict&&!isAfloat(this.state.mode)?this.state:null;
-    this.lakeData=queue.prepareLake(this.world,this.compact,arrival)
+    this.lakeData=queue.prepareLake(this.world,this.compact,arrival,this.q)
   }
   outdoorAssets(){
     return Promise.all([getImage('woods',this.compact),woodlandAssets(this.compact)])
   }
-  async finishOutside([woods,florets]){
+  async finishOutside([woods,florets],checked=false){
     const {world,light,scene}=this;
     if(this.software)florets.texture.anisotropy=1;
     plantDetails(light,woods);
@@ -183,7 +176,7 @@ export class Runtime{
     this.landscape=new Landscape(scene,world,light);
     this.woodland=new Woodland(scene,world,light,florets);
     await breathe();
-    await prepareFacades(light,world,this.camera);
+    if(!checked)await prepareFacades(light,world,this.camera);
     this.stream=new WorldStream(scene,world,light,this.q,this.districts);
     this.outdoors=true
   }

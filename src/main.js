@@ -1294,5 +1294,6 @@ window.addEventListener('hashchange',()=>{if(view==='title')launchChoices()});
 window.addEventListener('online',()=>{if(view==='title'&&!panelName)launchChoices()});
 $('#origin').textContent=origin.name;mode(state.mode);sound();fullIcon();
 document.body.classList.toggle('still',settings.reduce);
+title.dispatchEvent(new Event('title-ready'));
 if('requestIdleCallback' in window)requestIdleCallback(()=>prepare(),{timeout:1800});
 else setTimeout(prepare,480);
