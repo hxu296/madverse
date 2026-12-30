@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import {chromium} from 'playwright';
 import {asset} from '../src/game-assets.js';
 import {indoorTexture} from '../src/indoor-texture.js';
+import {loadSheets} from '../src/texture-loader.js';
 
 const real=globalThis.fetch;
 try{
@@ -67,6 +68,32 @@ try{
   assert.equal(requests,3,'Bundled images must never contact a host');
   delete globalThis.MENDOTA_FILES
 }finally{globalThis.fetch=real}
+// Detect a second atlas before allocating it. A failed download cannot
+// be rescued by decoding the same failed request on the main thread.
+let canvases=0,workers=0,missing=true;
+try{
+  globalThis.document={createElement(){canvases++;throw Error('Fallback canvas')}};
+  globalThis.OffscreenCanvas=class {};
+  globalThis.createImageBitmap=()=>{};
+  globalThis.Worker=class {
+    constructor(){workers++}
+    postMessage({index}){
+      if(!missing&&index!==undefined)this.onmessage({data:{error:''}})
+    }
+    terminate(){workers--}
+  };
+  globalThis.fetch=async url=>new Response('',{status:missing&&url.endsWith('/close.webp')?404:200});
+  await assert.rejects(loadSheets(false,'worker'),/close.webp \(404\)/);
+  assert.equal(canvases,0);
+  missing=false;
+  await assert.rejects(loadSheets(true,'worker','details'),/Fallback canvas/);
+  assert.equal(canvases,1,'A worker failure with an empty message still needs the fallback');
+  assert.equal(workers,0)
+}finally{
+  globalThis.fetch=real;
+  delete globalThis.document;delete globalThis.Worker;
+  delete globalThis.OffscreenCanvas;delete globalThis.createImageBitmap
+}
 if(process.argv.includes('--node'))process.exit(0);
 const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
 url.searchParams.set('quality','performance');

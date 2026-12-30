@@ -10,7 +10,7 @@ async function threaded(source,side,downloads,part){
       worker.onerror=e=>{e.preventDefault?.();reject(Error(e.message))};
       worker.onmessageerror=()=>reject(Error('Unable to transfer textures'));
       worker.onmessage=({data})=>{
-        if(data.error)reject(Error(data.error));
+        if('error' in data)reject(Error(data.error||'Texture worker failed'));
         else resolve(data)
       };
       worker.postMessage({side,part,limit:navigator.hardwareConcurrency>=4?3:2});
@@ -38,12 +38,21 @@ export async function loadSheets(compact,source=null,part='all'){
   const side=compact?256:512;
   const folder=compact?'art/compact/':'art/';
   const path=i=>folder+sheets[i]+'.webp';
-  const downloads=sheetIds(part).map(i=>[i,asset(path(i),r=>r.blob())]);
+  let failed;
+  const downloads=sheetIds(part).map(i=>{
+    const request=asset(path(i),r=>r.blob());
+    request.catch(error=>{failed=error});
+    return [i,request]
+  });
   if(source&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
     try{
       const data=await threaded(source,side,downloads,part);
       return {...data,threaded:true}
-    }catch{/* Older WebKit and blocked workers use the same downloaded bytes. */}
+    }catch{
+      // Fallback can recover a worker failure, but a failed download
+      // would reject again after allocating another full atlas.
+      if(failed)throw failed
+    }
   }
   let atlas=packSheets(side,document.createElement('canvas'),part);
   // Decode as sheets arrive, even without a worker. One chain keeps

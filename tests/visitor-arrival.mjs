@@ -66,6 +66,25 @@ try{
     assert.deepEqual(seen.filter(k=>k!==packedVisitors),missing?['art/compact/visitors.bin',rigPath]:['art/compact/visitors.bin']);
     delete globalThis.MENDOTA_ASSETS
   }
+  // Both responses can be well formed but belong to different releases.
+  // Change an ID without changing the size or bytes of any image.
+  const path='art/compact/visitors.bin',art=visitorPack(true),stale=Buffer.from(art);
+  const id=JSON.parse(art.toString('utf8',4,4+art.readUInt32LE(0)))[0][0];
+  stale.write('x',art.indexOf(id,4));
+  globalThis.MENDOTA_ASSETS={[packedVisitors]:'rig',[path]:'maps'};
+  for(const permanent of [false,true]){
+    const calls=[];
+    globalThis.fetch=async(url,{cache})=>{
+      calls.push(cache);
+      if(url.startsWith('./'+packedVisitors))return new Response(alternate);
+      assert(url.startsWith('./'+path));
+      return new Response(permanent||cache==='force-cache'?stale:art)
+    };
+    if(permanent)await assert.rejects(loadVisitors(true),/Missing textures/);
+    else assert.equal((await loadVisitors(true)).size,13);
+    assert.deepEqual(calls,['force-cache','force-cache','reload','reload'])
+  }
+  delete globalThis.MENDOTA_ASSETS;
   for(const [compact,damaged] of [[false,'gzip'],[true,'mesh'],[false,'index'],[true,'decode'],[true,'legacy'],[false,'offline']]){
     const artPath='art/'+(compact?'compact/':'')+'visitors.bin';
     const art=visitorPack(compact);

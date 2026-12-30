@@ -161,23 +161,29 @@ async function maps(response){
   return images
 }
 
-async function loadModels(revision){
+async function loadModels(revision,retry){
   if(!globalThis.MENDOTA_FILES&&globalThis.MENDOTA_ASSETS?.[packedVisitors]){
-    try{return await asset(packedVisitors+revision,async r=>decodeVisitors(await inflate(r),true))}
+    try{return await asset(packedVisitors+revision,async r=>decodeVisitors(await inflate(r),true),retry)}
     catch{/* The previous host may still serve just the original mesh. */}
   }
-  return asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r)))
+  return asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r)),retry)
 }
-export async function loadVisitors(compact=false){
+export async function loadVisitors(compact=false,retry=false){
   // Change both hosted cache keys together when garment masks or UVs change.
   const revision='?v=fall2';
+  const path=(compact?'art/compact/':'art/')+'visitors.bin';
   const [models,files]=await Promise.all([
-    loadModels(revision),
-    asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps)
+    loadModels(revision,retry),
+    asset(path+revision,maps,retry)
   ]);
   for(const [id,actor] of models){
     const color=files.get(id),surface=files.get(id+'-surface');
-    if(!color||!surface)throw Error('Missing textures for '+id);
+    if(!color||!surface){
+      // Across a deploy, either valid response may have an old roster.
+      if(!retry&&!globalThis.MENDOTA_FILES&&globalThis.MENDOTA_ASSETS?.[path])
+        return loadVisitors(compact,true);
+      throw Error('Missing textures for '+id)
+    }
     actor.map=paint(color,compact);
     actor.detail=paint(surface,compact)
   }
