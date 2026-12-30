@@ -148,10 +148,11 @@ export class RayWorld{
   }
   get active(){return this.u.rayHeader.value.x>0}
   ready(){
-    if(!this.busy&&!this.next)return Promise.resolve(this.active);
+    if(!this.busy&&!this.next&&!this.pendingUpload)return Promise.resolve(this.active);
     return new Promise(resolve=>this.waiting.add(resolve))
   }
   done(){
+    if(this.pendingUpload)return;
     for(const resolve of this.waiting)resolve(this.active);
     this.waiting.clear()
   }
@@ -159,7 +160,7 @@ export class RayWorld{
     this.worker?.terminate();this.worker=null;
     if(this.workerUrl)URL.revokeObjectURL(this.workerUrl);
     this.workerUrl=null;
-    this.known.clear();this.busy=false;this.next=null;
+    this.known.clear();this.busy=false;this.next=null;this.pendingUpload=null;
     this.invalidate();
     this.u.rayHeader.value.x=0;
     this.u.rayMoving.value.set(0,0);this.start=0;
@@ -185,6 +186,12 @@ export class RayWorld{
     }
     const eye=game.camera.position;
     const q=game.compact?0:game.q;
+    if(this.pendingUpload){
+      // Flush immediately if approaching the 16.6 m (275 m^2) RT cutoff so
+      // sliced uploads never cause a mid-ride reflection dropout.
+      const urgent=!this.active||eye.distanceToSquared(this.center)>210;
+      this.stepUpload(urgent)
+    }
     if(this.active&&eye.distanceToSquared(this.center)>275){
       this.u.rayHeader.value.x=0;
       this.u.rayMoving.value.set(0,0)
@@ -271,6 +278,57 @@ export class RayWorld{
       this.retryCover()
     }
   }
+  commitAtlas(slot,atlas,data,rows,job,counts){
+    this.atlasSlot=slot;
+    this.u.rayAtlas.value=atlas;
+    this.center=job.point;
+    // In open water the rigid meshes can be the only geometry. An
+    // empty root keeps their two moving subtrees enabled in that case.
+    if(!counts.end)data[3]=2;
+    this.u.rayHeader.value.set(counts.end||2,this.center.x,this.center.y,this.center.z);
+    this.maxPeople=job.people;
+    this.maxVehicles=job.vehicles;
+    this.start=(rows-motionRows(job.people+job.vehicles+2))*atlas.image.width;
+    this.motion();
+    this.stats={...counts,submitMs:job.submitMs,bytes:job.bytes,textureBytes:data.byteLength,
+      totalMs:performance.now()-job.started,generation:++this.generation}
+  }
+  stepUpload(flushAll=false){
+    const pending=this.pendingUpload;
+    if(!pending)return;
+    const {slot,atlas,data,width,rows,job,counts}=pending;
+    const renderer=this.game.renderer;
+    const gl=renderer?.getContext?.();
+    const glTex=renderer?.properties?.get?.(atlas)?.__webglTexture;
+    if(!gl||!glTex||gl.isContextLost()){
+      this.pendingUpload=null;
+      atlas.image.data=data;
+      atlas.userData.ready=false;
+      atlas.clearUpdateRanges?.();
+      atlas.needsUpdate=true;
+      this.commitAtlas(slot,atlas,data,rows,job,counts);
+      if(!this.busy&&!this.next)this.done();
+      return
+    }
+    // Upload at most 144 rows (~2.25 MB) per frame into the inactive ping-pong
+    // slot so Chrome's 10 MB command-buffer ring never stalls the main thread.
+    const band=flushAll?rows-pending.row:Math.min(144,rows-pending.row);
+    if(band>0){
+      renderer.state.bindTexture(gl.TEXTURE_2D,glTex);
+      gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL,false);
+      gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL,false);
+      gl.pixelStorei(gl.UNPACK_ALIGNMENT,4);
+      gl.texSubImage2D(gl.TEXTURE_2D,0,0,pending.row,width,band,gl.RGBA,gl.FLOAT,data,pending.row*width*4);
+      pending.row+=band
+    }
+    if(pending.row>=rows){
+      this.pendingUpload=null;
+      atlas.image.data=data;
+      atlas.userData.ready=true;
+      this.commitAtlas(slot,atlas,data,rows,job,counts);
+      if(!this.busy&&!this.next)this.done()
+    }
+  }
   finish(result){
     const job=this.busy;
     if(!job)return;
@@ -285,34 +343,31 @@ export class RayWorld{
       // u.rayAtlas.value so RayLight resets its temporal history cleanly.
       const slot=this.atlasSlot^1;
       let atlas=this.atlases[slot];
-      if(atlas&&atlas.image&&atlas.image.width===width&&atlas.image.height===rows){
-        atlas.image.data=data;
-        atlas.userData.ready=false;
-        atlas.clearUpdateRanges?.();
-        atlas.needsUpdate=true
+      const reusable=atlas&&atlas.image&&atlas.image.width===width&&atlas.image.height===rows;
+      const canSlice=reusable&&this.active&&atlas.userData.ready&&
+        this.game.renderer?.properties?.get?.(atlas)?.__webglTexture&&rows>144;
+      if(canSlice){
+        this.pendingUpload={slot,atlas,data,width,rows,row:0,job,counts};
+        this.stepUpload(false)
       }else{
-        atlas?.dispose();
-        atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
-        atlas.name='Campus ray acceleration structure';
-        atlas.generateMipmaps=false;
-        atlas.minFilter=atlas.magFilter=T.NearestFilter;
-        atlas.onUpdate=()=>{atlas.userData.ready=true};
-        atlas.needsUpdate=true;
-        this.atlases[slot]=atlas
+        this.pendingUpload=null;
+        if(reusable){
+          atlas.image.data=data;
+          atlas.userData.ready=false;
+          atlas.clearUpdateRanges?.();
+          atlas.needsUpdate=true
+        }else{
+          atlas?.dispose();
+          atlas=new T.DataTexture(data,width,rows,T.RGBAFormat,T.FloatType);
+          atlas.name='Campus ray acceleration structure';
+          atlas.generateMipmaps=false;
+          atlas.minFilter=atlas.magFilter=T.NearestFilter;
+          atlas.onUpdate=()=>{atlas.userData.ready=true};
+          atlas.needsUpdate=true;
+          this.atlases[slot]=atlas
+        }
+        this.commitAtlas(slot,atlas,data,rows,job,counts)
       }
-      this.atlasSlot=slot;
-      this.u.rayAtlas.value=atlas;
-      this.center=job.point;
-      // In open water the rigid meshes can be the only geometry. An
-      // empty root keeps their two moving subtrees enabled in that case.
-      if(!counts.end)data[3]=2;
-      this.u.rayHeader.value.set(counts.end||2,this.center.x,this.center.y,this.center.z);
-      this.maxPeople=job.people;
-      this.maxVehicles=job.vehicles;
-      this.start=(rows-motionRows(job.people+job.vehicles+2))*width;
-      this.motion();
-      this.stats={...counts,submitMs:job.submitMs,bytes:job.bytes,textureBytes:data.byteLength,
-        totalMs:performance.now()-job.started,generation:++this.generation}
     }
     if(this.next)this.run();
     else this.done()

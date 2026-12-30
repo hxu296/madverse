@@ -235,7 +235,21 @@ export async function warmupShaders(runtime){
       if(o.userData?.depth)queue(o.userData.depth,opts)
     });
 
-    complete=await compileList(offscreen,false)&&await compileList(screen,true)
+    complete=await compileList(offscreen,false)&&await compileList(screen,true);
+    // Stagger visitor texture uploads (1024x1536 + 512x768) one per idle frame
+    // after shaders compile so first-frustum visitor crowds never trigger
+    // 60-158 ms synchronous WebP upload + mipmap bursts during rides.
+    if(complete&&!runtime.compact&&typeof renderer.initTexture==='function'&&light.visitors){
+      for(const actor of light.visitors.values()){
+        for(const tex of [actor.map,actor.detail]){
+          if(!tex?.image)continue;
+          if(runtime.cancelled||gl.isContextLost())break;
+          renderer.initTexture(tex);
+          await pause(runtime.frame>0?16:0)
+        }
+        if(runtime.cancelled||gl.isContextLost())break
+      }
+    }
   }catch{
     // Optional warmup failed. The normal draw path can compile on demand.
   }finally{
