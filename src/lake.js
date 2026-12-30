@@ -256,7 +256,8 @@ function ladder(m){
     const pts=[[x,.017,-.225],[x,.599,-.225]];
     for(let i=1;i<=10;i++)pts.push([x,.599+.267*Math.sin(i*PI/10),.042-.267*Math.cos(i*PI/10)]);
     pts.push([x,-1.249,.309]);
-    for(let j=1;j<pts.length;j++)line(m,pts[j-1],pts[j],.024,0xc5cbc9,-1,8);
+    // Bend a continuous handrail so adjacent sections share a ring at each elbow.
+    arcTube(m,pts,.024,0xc5cbc9);
     line(m,[x,-.271,.309],[x,-.271,-.039],.017);
     line(m,[x,-.659,.309],[x,-.659,-.039],.017)
   }

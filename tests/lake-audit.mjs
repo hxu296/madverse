@@ -21,6 +21,13 @@ function checkAccess(lake,summer){
   const station=lake.group.getObjectByName('Terrace swim stations');
   assert.equal(!!station,summer);
   if(summer){
+    // Sample just off the center of each handrail on the west ladder.
+    // Stop above the tube axis so a gap at the bend cannot hit the far wall.
+    for(const s of [-1,1]){
+      const [x,z]=swim.point(-swim.half-.043,30.38+s*.297+.004);
+      const ray=new T.Raycaster(new T.Vector3(x,swim.level+.95,z),new T.Vector3(0,-1,0),0,.07);
+      assert.ok(ray.intersectObject(station,false).length,'gap in swim ladder bend')
+    }
     for(let i=0;i<82;i++)walk(...swim.point(0,.15+i*.5),swim.level);
     for(let i=1;i<=25;i++)walk(...swim.point(i*.5,39),swim.level);
     assert.equal(w.collide(...swim.point(2.14,36.94),.25),'swimObject');

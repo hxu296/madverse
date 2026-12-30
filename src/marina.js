@@ -56,7 +56,7 @@ function retainingWall(m,w,x,X){
     m.quad([x,y,z-d],[X,Y,Z-d],[X,H,Z-D],[x,h,z-D],k,t,L/1.67,Math.hypot(h-y,d-D)/1.67,
       x/1.67,y/1.67,d===D?n:up)
   };
-  band(.025,.025,1,1,a-.172,b-.172,0xb8b2a7);
+  band(.025,.025,.7,.7,a-.172,b-.172,0xb8b2a7);
   band(.096,.096,a-.174,b-.174,a+.07,b+.07,0xd4cdbf);
   band(.096,-.13,a+.07,b+.07,a+.07,b+.07,0xddd5c8);
   const posts=Math.ceil(L/1.84);
@@ -67,10 +67,10 @@ function retainingWall(m,w,x,X){
   }
 }
 
-function railing(m,length,y){
+function railing(m,length,y,skipFirst){
   const posts=Math.ceil(length/1.48),bars=Math.round(length/.138);
   for(const h of [.174,1.062])m.box(length*.5,y+h,0,length+.05,.054,.064,iron);
-  for(let i=0;i<=posts;i++)m.box(length*i/posts,y+.536,0,.054,1.08,.054,iron);
+  for(let i=skipFirst?1:0;i<=posts;i++)m.box(length*i/posts,y+.536,0,.054,1.08,.054,iron);
   for(let i=1;i<bars;i++){
     const x=length*i/bars;
     m.box(x,y+.621,0,.019,.872,.019,iron)
@@ -93,7 +93,7 @@ function platform(m){
   const rail=(u,v,a,l)=>{
     m.at(x,0,z,angle);
     m.at(...m.point(u,0,v),angle+a);
-    railing(m,l,y)
+    railing(m,l,y,a!==0) // The front rail already includes both corner posts.
   };
   rail(.108,.088,0,L-.196);
   rail(.108,.088,Math.PI/2,D-.166);
@@ -113,25 +113,30 @@ function stairs(m){
       m.quad([A,h-rise,v],[B,h-rise,v],[B,h-.012,v],[A,h-.012,v],0xb8b4a8,10,1,.12,0,0,[0,0,-1]);
       m.quad([A,h-.012,v],[B,h-.012,v],[B,h,v+.012],[A,h,v+.012],cap,10,1,.01,0,0,[0,.707,-.707]);
       m.quad([A,h,v+.012],[B,h,v+.012],[B,h,end],[A,h,end],stone,5,1,(end-v)*.65,0,v*.65,up);
-      m.quad([B,base-.02,v],[B,base-.02,end],[B,h,end],[B,h,v],cap,10,end-v,h-base,0,0,[1,0,0])
+      if(!i)m.quad([B,base-.02,v],[B,base-.02,end],[B,h,end],[B,h,v],cap,10,end-v,h-base,0,0,[1,0,0])
     }
   }
+  // The upper flight meets a vertical terrain seam. Face it with stone
+  // so the paving texture stays on the horizontal walk.
+  const landing=runs[1].v-.02;
+  m.box(B,(base+top)/2,(landing+D)/2,.05,top-base+.03,D-landing,0xb8b2a7,10,1.67,true);
   for(const x of [A+.093,B-.093]){
     const rail=(u,y,v,h)=>{
       for(const d of [.552,.982])m.tube([x,y+d,u],[x,h+d,v],.023,.023,iron,8)
     };
-    let start=0,h=base;
+    let start,h=base;
     for(const f of runs){
-      const last=f.v+(f.n-1)*pitch,H=h+f.n*rise;
-      rail(start,h,f.v,h);rail(f.v,h,last,H);
+      const first=f.v+.039,last=first+(f.n-1)*pitch,H=h+f.n*rise;
+      // Finish the tubes inside the first and last uprights.
+      if(start!==undefined)rail(start,h,first,h);
+      rail(first,h,last,H);
       for(let k=0;k<=2;k++){
-        const v=f.v+(last-f.v)*k/2+.039,y=stairLevel(v);
-        m.tube([x,y-.015,v],[x,h+.99+(H-h)*k/2,v],.026,.026,iron,8);
+        const v=first+(last-first)*k/2,y=stairLevel(v);
+        m.tube([x,y-.015,v],[x,h+1.006+(H-h)*k/2,v],.026,.026,iron,8,0,0,true);
         m.cyl(x,y+.011,v,.059,.023,iron,8)
       }
       start=last;h=H
     }
-    rail(start,top,D,top)
   }
   m.at()
 }
