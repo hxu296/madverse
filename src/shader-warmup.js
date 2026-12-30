@@ -26,23 +26,13 @@ const groundVariants=[
   {LAKESHORE_FIELDS:1},
   {LAKESHORE_FIELDS:1,WALK_FIELD:1},
   {TEMIN:1,LAKESHORE_FIELDS:1},
-  {TEMIN:1,LAKESHORE_FIELDS:1,WALK_FIELD:1},
-  {STATE_MALL:1,REC_COURTS:1},
-  {STATE_MALL:1,REC_COURTS:1,WALK_FIELD:1}
+  {TEMIN:1,LAKESHORE_FIELDS:1,WALK_FIELD:1}
 ];
 
 function groundShaders(world,light){
   if(!world?.bounds)return [];
-  const [minX,minZ,maxX,maxZ]=world.bounds;
-  let sample=buildGround(world,light,0,128,3,null);
-  if(!sample){
-    outer:for(let z=Math.floor(minZ/128)*128;z<maxZ;z+=128){
-      for(let x=Math.floor(minX/128)*128;x<maxX;x+=128){
-        sample=buildGround(world,light,x,z,3,null);
-        if(sample)break outer
-      }
-    }
-  }
+  // A missing sample should fall back to normal lazy compilation.
+  const sample=buildGround(world,light,0,128,3,null);
   if(!sample)return [];
   const {vertexShader,fragmentShader}=sample.material;
   sample.geometry.dispose();
@@ -76,7 +66,7 @@ function visitorShaders(light){
   return [close,far,cockpit]
 }
 
-function trafficShaders(light,world,reflections){
+function trafficShaders(light,world){
   const uniforms={
     ...light.u,
     ...roadEnvironment(light,world),
@@ -86,9 +76,7 @@ function trafficShaders(light,world,reflections){
     ride:{value:new T.Vector4()},
     shape:{value:new T.Vector4()}
   };
-  const pair=trafficFinish(uniforms);
-  const reflection=reflections?.shader(pair[0],'traffic');
-  return reflection?[...pair,reflection]:pair
+  return trafficFinish(uniforms)
 }
 
 function probeGeometry(withNormal){
@@ -113,12 +101,14 @@ function makeProbe(geometry,mat,instanced,colored){
 // Precompile deferred outdoor shaders asynchronously on background driver
 // threads so first-time frustum entries, ray-tracing activation, shadow
 // passes and ground-tile transitions do not stall live frames.
-export function warmupShaders(runtime){
+export async function warmupShaders(runtime){
   const {renderer,light}=runtime;
-  if(!renderer||runtime.software||!light?.target)return;
+  if(!renderer||runtime.software||runtime.cancelled||!light?.target)return;
   if(!renderer.extensions.has('KHR_parallel_shader_compile'))return;
 
   const gl=renderer.getContext();
+  await pause(0);
+  if(runtime.cancelled||gl.isContextLost()||runtime._warmupMaterials)return;
   const meshGeo=probeGeometry(true);
   const quadGeo=probeGeometry(false);
   const seen=new Set();
@@ -126,7 +116,7 @@ export function warmupShaders(runtime){
   // Three.js deletes a cached WebGLProgram when its refcount drops to 0.
   // Keep lightweight probe materials alive for per-tile / per-actor shaders
   // whose compiled programs are shared via Three's program cache.
-  const retained=runtime._warmupMaterials??=[];
+  const retained=runtime._warmupMaterials=[];
 
   const queue=(mat,{instanced=false,colored=false,toScreen=false,geometry=meshGeo}={})=>{
     if(!mat)return;
@@ -171,25 +161,27 @@ export function warmupShaders(runtime){
     return true
   };
 
-  const run=async ()=>{
-    // Defer one macrotask so finishOutside() returns with zero TTFP overhead.
-    await pause(0);
-    if(runtime.cancelled||gl.isContextLost())return;
-
+  let complete=false;
+  try{
     const {optics,weather,terrace,woodland,world,bike,recumbent,kayak,life,scene}=runtime;
-    const reflections=optics?.reflections;
+    const rays=runtime.rays?.enabled;
+    const reflections=rays?optics?.reflections:null;
     const facade=facadeMaterial(light,world);
 
     // 1. Post-processing, ray-traced indirect light and ray reflections.
     if(optics){
       const flat={geometry:optics.layer?.geometry||quadGeo};
       queue(optics.filter,flat);
-      queue(optics.localFilter,flat);
       queue(optics.final,flat);
-      queue(optics.localFinish,flat);
+      if(!runtime.compact){
+        queue(optics.localFilter,flat);
+        queue(optics.localFinish,flat)
+      }
       queue(optics.roomFinish,flat);
-      queue(optics.rays?.trace,flat);
-      queue(optics.rays?.filter,flat);
+      if(rays){
+        queue(optics.rays?.trace,flat);
+        queue(optics.rays?.filter,flat)
+      }
       queue(optics.present,{...flat,toScreen:true});
       queue(optics.focused,{...flat,toScreen:true});
       queue(optics.final,{...flat,toScreen:true})
@@ -218,14 +210,19 @@ export function warmupShaders(runtime){
     queue(woodland?.depth,{instanced:true,colored:true});
     if(facade)queue(distantFacade(light,true,facade.uniforms?.letterMask?.value));
     queue(distantFacade(light,false,null));
-    queue(bike?.bars?.material);
-    queue(recumbent?.mat);
-    queue(kayak?.mat);
+    // Cockpits are drawn over the finished image on the sRGB canvas.
+    // The offscreen linear-color variant has a different program key.
+    queue(bike?.bars?.material,{toScreen:true});
+    queue(recumbent?.mat,{toScreen:true});
+    queue(kayak?.mat,{toScreen:true});
 
     // 3. Per-actor and per-tile shaders (visitors, traffic, ground variants).
-    for(const m of visitorShaders(light))keep(m);
+    for(const m of visitorShaders(light))keep(m,{toScreen:!!m.defines.COCKPIT_VISITOR});
     if(life?.people?.fragment)keep(material(light.u,skinVertex,life.people.fragment));
-    for(const m of trafficShaders(light,world,reflections))keep(m);
+    const traffic=trafficShaders(light,world);
+    for(const m of traffic)keep(m);
+    // RayReflections ties the reflection's lifetime to the body material.
+    if(reflections)queue(reflections.shader(traffic[0],'traffic'));
     for(const m of groundShaders(world,light))keep(m);
 
     // 4. Every scenery mesh and custom shadow-depth shader already in scene.
@@ -238,15 +235,15 @@ export function warmupShaders(runtime){
       if(o.userData?.depth)queue(o.userData.depth,opts)
     });
 
-    const ok=await compileList(offscreen,false);
-    if(ok)await compileList(screen,true);
+    complete=await compileList(offscreen,false)&&await compileList(screen,true)
+  }catch{
+    // Optional warmup failed. The normal draw path can compile on demand.
+  }finally{
     meshGeo.dispose();
     quadGeo.dispose();
-    if(runtime.cancelled||gl.isContextLost()){
+    if(!complete||runtime.cancelled||gl.isContextLost()){
       for(const m of retained)m.dispose();
-      retained.length=0
+      delete runtime._warmupMaterials
     }
-  };
-
-  run().catch(()=>{meshGeo.dispose();quadGeo.dispose()})
+  }
 }
