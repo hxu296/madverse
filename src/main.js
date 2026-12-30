@@ -1,8 +1,6 @@
 import './style.css';
 import './hud.css';
-import '../devtool/perf/hud.css';
-import {PerfHUD} from '../devtool/perf/hud.js';
-import {PerfHeatmap} from '../devtool/perf/heatmap.js';
+import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './activities.css';
 import {activityList,featureGames} from './activities.js';
@@ -58,7 +56,7 @@ const frame=()=>new Promise(resolve=>requestAnimationFrame(resolve));
 let seen,stored={};
 try{stored=JSON.parse(seen=localStorage.getItem(prefs))||{}}catch{}
 const link=new URLSearchParams(location.search);
-let pendingPerf=link.get('perf')==='1';
+let pendingPerf=profiling&&link.get('perf')==='1';
 const requestedLight=link.get('light');
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
@@ -325,6 +323,7 @@ function screen(to,{unavailable=false}={}){
     launchChoices(unavailable);audio.mode('title');return
   }
   lastTick=lastDraw=performance.now();lastInfo=0;
+  if(profiling)game?.perf?.resetPacing();
   audio.mode('game');
   canvas.focus({preventScroll:true});
   if(to==='game'){if(!flying())race?.resume();flock?.refresh();telemetry(true)}
@@ -335,16 +334,20 @@ async function prepare(startsInside=!!initialVisit){
   booting=(async()=>{
     try{
       game=await new Runtime(canvas,state,settings,audio,toast).prepare(startsInside);
-      new PerfHUD(game.perf);
-      if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
       player=game.player;
       atlas=new Atlas(game.world,{
         destinations:VENUES,onTravel:travel,onGame:id=>startActivity(id,'map'),
-        onClose:()=>{atlas.perfHeatmap?.onMapClose();if(view==='map')screen('game')},
+        onClose:()=>{if(profiling)atlas.perfHeatmap?.onMapClose();if(view==='map')screen('game')},
         onTarget:p=>target(p),
         onPeer:peer=>{atlas.close();popup('friends');friends.meet(peer.id).catch(()=>friends.note('Could not reach this spot.'))}
       });
-      atlas.perfHeatmap=new PerfHeatmap(game.perf,atlas);
+      // Keep the dynamic import behind a build-time condition. Otherwise Vite
+      // can extract the profiler stylesheet into the public game's CSS.
+      if((import.meta.env.DEV||import.meta.env.MODE==='perf')&&game.renderer?.getContext){
+        const {attach}=await import('../devtool/perf/index.js');
+        attach(game,atlas);
+        if(pendingPerf){pendingPerf=false;game.perf.setMode('full')}
+      }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,read:()=>({player,state,profile:playerProfile(settings),paused:view!=='game',interior:game.interior?.id,
           dance:friends?.gestures.dance,
@@ -699,7 +702,7 @@ function openMap(){
   if(view!=='game'&&view!=='pause')return;
   dismiss(true);stop();view='map';
   atlas.open(game.interior?{...state,...indoors.outside()}:state);
-  atlas.perfHeatmap?.onMapOpen()
+  if(profiling)atlas.perfHeatmap?.onMapOpen()
 }
 function jump(){
   if(view!=='game'||flying()||game.fishing.busy)return;
@@ -876,7 +879,7 @@ function update(){
   queued=0;
   if(!active()||document.hidden)return;
   const now=performance.now(),ms=now-lastDraw;
-  const perf=game?.perf?.active?game.perf:null;
+  const perf=profiling&&game?.perf?.active?game.perf:null;
   perf?.noteRaf(now);
   const simT0=perf?performance.now():0;
   physics(now);
@@ -1168,8 +1171,9 @@ canvas.addEventListener('wheel',e=>{
 document.addEventListener('fullscreenchange',fullIcon);
 window.addEventListener('keydown',e=>{
   const key=e.code;
-  if(key==='KeyP'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.repeat&&!e.isComposing&&
-    !(e.target instanceof HTMLInputElement)&&!(e.target instanceof HTMLTextAreaElement)&&!e.target.isContentEditable){
+  if(profiling&&key==='KeyP'&&e.shiftKey&&!e.ctrlKey&&!e.metaKey&&!e.altKey){
+    if(e.repeat||e.isComposing||e.target instanceof HTMLInputElement||
+      e.target instanceof HTMLTextAreaElement||e.target.isContentEditable)return;
     e.preventDefault();
     if(game?.perf)game.perf.cycle();
     else pendingPerf=!pendingPerf;
@@ -1307,6 +1311,7 @@ document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause');
   friends?.gestures.reset();
   audio.fade();player?.stop();lastTick=lastDraw=performance.now();
+  if(profiling)game?.perf?.resetPacing();
   photoSession.reset();
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)
 });

@@ -1,53 +1,66 @@
-# Madverse Performance Devtool (`devtool/perf/`)
+# Profiling Madverse
 
-Developer performance instrumentation for Madverse with three interfaces over one telemetry core:
+Use the profiler to check frame pacing, shader compilation and uploads as campus scenery streams in. Normal production builds, hosted releases and the standalone HTML omit the profiler, its styles and its logging endpoints.
 
-1. **Human HUD (`hud.js` + `hud.css`)** — An Apple Metal Performance HUD–styled translucent overlay (`Shift + P` or `?perf=1`) with plain-English budget meters and stutter causes.
-2. **Automatic Spike Telemetry (`devtool/perf/logs/`)** — On local `vite dev` / `vite preview`, stutters and glitches are recorded automatically into one unique PII-free JSON file per play session (zero merge conflicts when pushed to GitHub).
-3. **Agent & Script Analyzer (`probe.js` + `analyze.mjs`)** — A headless browser API (`window.__madversePerf`) and CLI tool that either profiles live scenes or aggregates all accumulated spike logs in `devtool/perf/logs/`.
+## Start the game
 
-## Human Usage (In-Browser HUD)
+From the repository root, run `npm ci` once and then `npm run dev`. Open [the Terrace with the HUD](http://localhost:5173/?start=terrace&perf=1) or use the local URL Vite prints. Press **Play solo**.
 
-- **Toggle hotkey:** Press **`Shift + P`** anywhere in the game (ignored when typing in inputs) to cycle **Off → Full → Mini → Off**. Drag the header to reposition.
-- **URL parameters:** `?perf=1` opens the HUD on load; `?perflog=0` opts out of automatic local spike log saving for that tab.
-- **Default view:**
-  - **FPS, frame ms & scrolling graph** with 16.7 ms / 33.3 ms reference lines and highlighted stutter bars.
-  - **4 plain-English budget meters:** *GPU Render*, *Game CPU*, *Shaders & Uploads*, and *Scene Complexity*.
-  - **Recent Glitches & Stutters:** Adaptive threshold catches dropped frames (60 Hz & 120 Hz), lazy shader compilations, GPU texture/buffer uploads (e.g. ray-tracing BVH map), streaming tile builds, sun shadow rebuilds, and off-frame browser/GC pauses.
-  - **Inspect view** (on-demand): lists the top 5 heaviest visible objects/chunks in the current frustum.
-  - **Details** (collapsible): per-pass breakdown, CPU phases, loaded map tiles, Ray BVH budget, shader counts, and WebGL memory.
-  - **Copy JSON:** copies a full snapshot for bug reports.
-
-## Automatic Per-Session Spike Logs (`devtool/perf/logs/`) & Map Heatmap
-
-- Enabled by default on `localhost` / `127.0.0.1` (`vite dev` and `vite preview`) via `devtool/perf/vite-plugin.mjs` (`POST /__madverse_perf/log`, `GET /__madverse_perf/logs`). Dormant on hosted static deployments and offline `Madverse.html` builds.
-- **Two-tier logging policy** to keep repo logs small:
-  - **HUD off (passive):** only logs investigation-worthy freezes (`≥65 ms` frame, `≥45 ms` CPU, `≥10 ms` shader compile, or `≥20 ms` GPU upload), burst-coalesced within 3 s and capped at Top 15 (~2–4 KB; no file created if smooth).
-  - **HUD on (active profiling):** logs richer telemetry (`≥40 ms` frame, `≥25 ms` CPU, `≥5 ms` shader, `≥8 ms` upload, or lazy shader links), coalesced within 1.5 s and capped at Top 40 (~6–12 KB).
-- One file per session (`<YYYY-MM-DD>T<HH-MM-SS>Z-<commit7>-<rand6>.json`) so multiple developers never hit merge conflicts.
-- **Campus Map Heatmap (`devtool/perf/heatmap.js`):** When the Performance HUD is turned on (`Shift + P`) and you open the Campus Map (`M`), an aggregated thermal heatmap of all saved `devtool/perf/logs/*.json` + live session spikes overlays the map with clustered `ms · N×` badges and a **Hide/Show** toggle pill. Hidden completely when the HUD is off.
-- **Strictly PII-free (safe for GitHub):** records only git commit SHA + dirty flag, broad GPU/OS/resolution/cores/memory, game quality/RT settings, in-game UW–Madison coordinates & area name, and spike timing/render metrics. Never records usernames, nicknames, branch names, room codes, invite links, URLs, IP addresses, or local file paths.
-
-## Agent & Automated Usage
-
-### CLI Analyzer (`devtool/perf/analyze.mjs`)
+To profile a compiled build instead, run these commands and open the preview URL, normally [localhost:4173](http://localhost:4173/?perf=1).
 
 ```sh
-# Aggregate all contributed spike logs in devtool/perf/logs/ (no browser needed)
-node devtool/perf/analyze.mjs --logs
-node devtool/perf/analyze.mjs --logs --json
-
-# Profile live campus spots and print a bottleneck summary
-node devtool/perf/analyze.mjs --url http://localhost:4173/ --spots terrace,lakeshore --walk 2
-
-# Bike down Lakeshore Path at High + RT to catch streaming/upload/shader stalls
-node devtool/perf/analyze.mjs --spots lakeshore --mode bike --walk 4 --quality high --rt on
+npx vite build --mode perf
+npx vite preview --mode perf
 ```
 
-### Browser API (`window.__madversePerf`)
+Run `npm run build` again before packaging or publishing. A profiling build includes the diagnostic code.
 
-- `window.__madversePerf.snapshot()` — Rolling metrics, pass timings, shader compile log, streaming state, and spikes.
-- `window.__madversePerf.sessionLog()` / `flushLog()` — Accumulated session spike telemetry payload.
-- `window.__madversePerf.inspectView(limit = 8)` — On-demand frustum breakdown of heaviest visible chunks.
-- `window.__madversePerf.startCapture(label)` / `stopCapture({ includeFrames, inspect })` — Timed capture with percentiles, upload totals, spikes, and automated `findings[]`.
-- `window.__madversePerf.setMode('off' | 'compact' | 'full')` / `cycle()`.
+## Inspect a frame
+
+**Shift+P** cycles through full, compact and hidden. Plain **P** opens Photo Mode. The profiler is idle while hidden unless a capture or local logging is active. Shader counts only cover periods when profiling was active.
+
+- The graph covers the most recent 120 rendered frames. Its guides mark 16.7 and 33.3 ms. Frame time measures the gap between draws. CPU phase timings measure work submitted in a frame.
+- **Details** shows rendering passes, streaming queues, the ray-tracing scene and shader counts. GPU timing depends on browser support. ANGLE Metal uses one timer per frame. Per-pass timings appear on supported drivers. Delayed GPU samples are matched to their original frames. Unavailable results remain `null`.
+- **Inspect view** estimates which scene groups contribute the most visible triangles. **Copy JSON** copies a snapshot. Check your device and location details before sharing it.
+- Press **M** while the HUD is visible for a map of recent outdoor spikes and previously saved local samples. A badge shows the largest frame interval and the number of events in that cluster. **Hide** toggles the overlay.
+
+## Capture a route
+
+Leave the server running and use another terminal. The analyzer starts a fresh solo session for each destination. Its default server is `http://localhost:5173/`. Override it with `--url` or `URL`. Choose a Chromium executable with `--chrome` or `CHROME`.
+
+```sh
+node devtool/perf/analyze.mjs --spots terrace,lakeshore --duration 5 --walk 2
+node devtool/perf/analyze.mjs --url http://localhost:4173/ --spots lakeshore --mode bike --quality high --rt on --duration 5 --walk 4
+node devtool/perf/analyze.mjs --spots bascom --json --frames --out /tmp/madverse-profile.json
+node devtool/perf/analyze.mjs --help
+```
+
+The default warmup is 1.5 seconds and the default capture is 3.5 seconds. The analyzer waits for at least two rendered frames on slow devices and reports the actual duration. `--walk` holds **W** in the chosen travel mode. `--pan` holds **E**. Use `--hud` to include the cost of drawing the overlay.
+
+Check the final effective quality, ray-tracing state, device and GPU sample count before comparing runs. Software rendering and adaptive quality can change the result substantially. Upload sizes are estimates and spike labels are diagnostic hints.
+
+## Save local spikes
+
+Disk logging is off by default. On a local dev server or perf preview, open [a session with recording enabled](http://localhost:5173/?perflog=1) to save qualifying spikes. Add `&perf=1` to show the HUD. Reload without `perflog=1` to stop recording. The local plugin accepts writes only from the same loopback origin. See [log contents and retention](logs/README.md).
+
+```sh
+node devtool/perf/analyze.mjs --logs
+node devtool/perf/analyze.mjs --logs --json
+```
+
+## Browser API
+
+After startup, use `window.__madversePerf` from the developer console. A capture also works with the HUD hidden.
+
+```js
+const perf = window.__madversePerf;
+perf.startCapture('Terrace ride');
+// Ride through the test area before running the next line.
+const result = perf.stopCapture({includeFrames: true, inspect: true});
+```
+
+Use `snapshot()` for recent statistics, `inspectView(8)` for a one-time geometry estimate, and `setMode('full')`, `setMode('compact')` or `setMode('off')` for the display. `sessionLog()` returns a local session summary. `flushLog()` only sends pending entries when recording was enabled.
+
+## Verify the profiler
+
+Run `node tests/perf-probe.mjs` for deterministic checks. With the dev server running, use `URL=http://localhost:5173/ node tests/perf-hud.mjs` for the browser check.

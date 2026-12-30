@@ -1,4 +1,5 @@
 import * as T from 'three';
+import {profiling} from '../devtool/perf/enabled.js';
 import {RayReflections} from './ray-reflections.js';
 import {RayBudget} from './ray-budget.js';
 import {RayLight,indirect} from './ray-light.js';
@@ -309,7 +310,7 @@ export class Optics{
   // Reuse the lens and history buffers, skipping all outdoor light passes.
   renderInterior(scene,cam,q){
     const {renderer:r,u,temporal:t}=this;
-    const perf=this.perf?.active?this.perf:null;
+    const perf=profiling&&this.perf?.active?this.perf:null;
     if(!q&&!this.autoAA&&!this.lens&&!this.capturing){
       perf?.beginPass('main');
       r.setRenderTarget(null);r.render(scene,cam);
@@ -371,7 +372,7 @@ export class Optics{
     const vis=-t.z;
     if(vis>0){t.applyMatrix4(cam.projectionMatrix).multiplyScalar(.5).addScalar(.5)}
     t.z=vis;
-    const perf=this.perf?.active?this.perf:null;
+    const perf=profiling&&this.perf?.active?this.perf:null;
     perf?.beginPass('reflect');
     this.reflections.render(scene,cam,q,still);
     perf?.endPass('reflect');

@@ -5,6 +5,7 @@ import {appendFileSync} from 'node:fs';
 import {fileURLToPath} from 'node:url';
 
 const suites={
+  perf:{node:'perf-probe',browser:'perf-hud'},
   rooms:{node:'rooms friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance dance-view',browser:'gestures'},
@@ -33,13 +34,15 @@ const suites={
   visitors:{node:'human-gait visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters',
     browser:'visitor-grip'}
 };
-// Only the map's own files select its directory check, not every shared file.
-const client=Object.keys(suites).filter(name=>name!=='directory').join(' ');
-const full='world film portable directory '+client;
+// Keep the map directory and opt-in developer HUD out of broad client sweeps.
+const client=Object.keys(suites).filter(name=>name!=='directory'&&name!=='perf').join(' ');
+const full='world film portable directory perf '+client;
 
 // First matching rule per path. Unclassified files (including new CI or
 // configuration) run everything. A mixed PR gets the union, never just one.
 const rules=[
+  [/^devtool\/perf\/.*\.md$/, ''],
+  [/^devtool\/perf\//, 'perf'],
   [/^(docs\/(watch\/|reels\.md$)|tests\/(watch|reel)[.-])/, 'film'],
   [/^(docs\/screenshots\/|\.github\/(ISSUE_TEMPLATE\/|pull_request_template\.md$))|^((docs|tests)\/)?[^/]+\.md$/, ''],
   [/^(server\/go\/|\.dockerignore$)/, 'world'],

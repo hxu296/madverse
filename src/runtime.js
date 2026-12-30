@@ -37,7 +37,7 @@ import {DroneCatch} from './drone-catch.js';
 import {DronePilot} from './drone-pilot.js';
 import {defaultCharacter} from './characters.js';
 import {FrameGate} from './frame-gate.js';
-import {PerfProbe} from '../devtool/perf/probe.js';
+import {profiling} from '../devtool/perf/enabled.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
 const label=gl=>{
@@ -66,7 +66,6 @@ export class Runtime{
     this.frames=this.software?new FrameGate(ctx):null;
     this.renderer=new T.WebGLRenderer({canvas,context:ctx});
     this.renderer.info.autoReset=false;
-    this.perf=new PerfProbe(this);
     this.scene=new T.Scene();this.camera=new T.PerspectiveCamera(64,innerWidth/innerHeight,.065,11200);
     this.shadowEye=new T.Vector3();
     this.scale=1;this.time=12;this.frame=0;this.average=0;this.handling=0;
@@ -123,7 +122,6 @@ export class Runtime{
     plantMaterials(light);
     this.rays=new RayWorld(this);
     this.optics=new Optics(this.renderer,light.sun,this.software,this.compact,light);
-    this.optics.perf=this.perf;
     await breathe();
     this.threaded=threaded;
     if(!inside){
@@ -321,7 +319,11 @@ export class Runtime{
   }
   render(dt,{force=false,photo=false,save=false,zoom=1,primed=false,moveLens=false,settle=false}={}){
     const {camera,scene,renderer,player,light,q,drone}=this;
-    const perf=this.perf?.active?this.perf:null;
+    const perf=profiling&&this.perf?.active?this.perf:null;
+    if(profiling&&this.stream){
+      if(perf)(this.stream.lastBuilt??=[]).length=0;
+      else this.stream.lastBuilt=null;
+    }
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;

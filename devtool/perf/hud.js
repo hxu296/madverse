@@ -107,7 +107,7 @@ export class PerfHUD{
             <span data-k="spikeTitle">Recent Glitches &amp; Stutters</span>
             <button type="button" class="ph-btn" data-act="clear">Clear</button>
           </div>
-          <div class="ph-spikes" data-k="spikes"><span class="ph-dim">None detected — smooth so far</span></div>
+          <div class="ph-spikes" data-k="spikes"><span class="ph-dim">No events recorded</span></div>
         </div>
 
         <div class="ph-drawer" data-k="inspect" hidden></div>
@@ -280,16 +280,14 @@ export class PerfHUD{
     for(let i=0;i<p.count;i++){
       const rec=p.history[(start+i)%HISTORY];
       const v=p.hasGpuSample?rec.gpuTotal:rec.cpuTotal;
-      if(v==null)continue;
+      if(v==null){started=false;continue}
       const x=(HISTORY-p.count+i)*step;
       const y=yFor(v);
       if(!started){g.moveTo(x,y);started=true}else g.lineTo(x,y);
     }
-    if(started){
-      g.strokeStyle=p.hasGpuSample?'rgba(192,132,252,.9)':'rgba(52,211,153,.8)';
-      g.lineWidth=1.15;
-      g.stroke();
-    }
+    g.strokeStyle=p.hasGpuSample?'rgba(192,132,252,.9)':'rgba(52,211,153,.8)';
+    g.lineWidth=1.15;
+    g.stroke();
   }
 
   updateText(now){
@@ -297,7 +295,7 @@ export class PerfHUD{
     if(!els)return;
     const pacing=p.pacingStats();
     const fps=Math.round(pacing.fps);
-    els.fps.textContent=pacing.count?String(fps):'--';
+    els.fps.textContent=pacing.count?(pacing.fps<1?'<1':String(fps)):'--';
     els.fps.className='ph-fps ph-mono'+(fps<30?' bad':fps<50?' warn':'');
     els.ms.textContent=`${fmtMs(pacing.avg)} ms / frame`;
     els.p95.textContent=`p95 ${fmtMs(pacing.p95)} · worst ${fmtMs(pacing.max)} ms`;
@@ -411,7 +409,7 @@ export class PerfHUD{
     }
     const list=p.spikes;
     if(!list.length){
-      box.innerHTML='<span class="ph-dim">None detected — smooth so far</span>';
+      box.innerHTML='<span class="ph-dim">No events recorded</span>';
       return;
     }
     box.innerHTML=list.slice(0,4).map(s=>{

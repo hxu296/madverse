@@ -29,7 +29,7 @@ function buildPalette(){
   return lut;
 }
 
-const PALETTE=buildPalette();
+let palette;
 
 export class PerfHeatmap{
   constructor(probe,atlas){
@@ -42,14 +42,12 @@ export class PerfHeatmap{
     this.lastFetch=0;
     this.fetching=false;
     this.fetchFailed=false;
-    this.offscreen=document.createElement('canvas');
+    this.offscreen=null;
     this.legend=null;
 
     // Re-paint map when HUD visibility changes
-    const origSetHudVisible=probe.setHudVisible.bind(probe);
-    probe.setHudVisible=visible=>{
-      origSetHudVisible(visible);
-      if(visible)this.refresh(true);
+    probe.onHudVisibility=visible=>{
+      if(visible&&!atlas.el.hidden)this.refresh(true);
       this.syncLegend();
       this.atlas?.request();
     };
@@ -110,7 +108,7 @@ export class PerfHeatmap{
     // Also include recent live HUD spikes (if not yet persisted to sessionSpikes)
     if(!liveCount){
       for(const sp of this.probe.spikes){
-        if(!sp.pos||sp.pos.length<3)continue;
+        if(sp.indoor||!sp.pos||sp.pos.length<3)continue;
         pts.push({
           file:curFile,x:sp.pos[0],z:sp.pos[2],
           dtMs:sp.dt||0,tag:sp.tag||'gpu',title:sp.title||sp.tag,
@@ -166,13 +164,12 @@ export class PerfHeatmap{
     const lbl=this.legend.querySelector('[data-k="label"]');
     const btn=this.legend.querySelector('[data-act="toggle"]');
     lbl.textContent=totalEvents
-      ?`Frame-drop heatmap · ${totalEvents} drop${totalEvents>1?'s':''} (${Math.max(1,sessions)} log${sessions>1?'s':''})`
-      :'Frame-drop heatmap · no drops logged yet';
+      ?`Frame-drop heatmap · ${totalEvents} drop${totalEvents>1?'s':''}${sessions?` (${sessions} log${sessions>1?'s':''})`:' (live)'}`
+      :'Frame-drop heatmap · no drops yet';
     btn.textContent=this.enabled?'Hide':'Show';
   }
 
   draw(ctx,pos,k,w,h){
-    this.syncLegend();
     if(!this.active)return;
     this.refresh(false);
     const {pts}=this.mergedPoints();
@@ -180,11 +177,13 @@ export class PerfHeatmap{
 
     // 1. Render smooth thermal intensity field on a half-res offscreen canvas
     const scale=.5;
+    this.offscreen??=document.createElement('canvas');
     const ow=Math.max(1,Math.round(w*scale)),oh=Math.max(1,Math.round(h*scale));
     if(this.offscreen.width!==ow||this.offscreen.height!==oh){
       this.offscreen.width=ow;this.offscreen.height=oh;
     }
     const g=this.offscreen.getContext('2d',{willReadFrequently:true});
+    if(!g)return;
     g.clearRect(0,0,ow,oh);
 
     const radius=Math.max(14,Math.min(48,32*k))*scale;
@@ -210,14 +209,15 @@ export class PerfHeatmap{
     // Colorize alpha channel using the thermal palette
     const img=g.getImageData(0,0,ow,oh);
     const d=img.data;
+    palette??=buildPalette();
     for(let i=0;i<d.length;i+=4){
       const a=d[i+3];
       if(!a)continue;
       const idx=a*4;
-      d[i]=PALETTE[idx];
-      d[i+1]=PALETTE[idx+1];
-      d[i+2]=PALETTE[idx+2];
-      d[i+3]=PALETTE[idx+3];
+      d[i]=palette[idx];
+      d[i+1]=palette[idx+1];
+      d[i+2]=palette[idx+2];
+      d[i+3]=palette[idx+3];
     }
     g.putImageData(img,0,0);
 

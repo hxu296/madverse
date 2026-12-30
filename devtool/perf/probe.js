@@ -25,10 +25,7 @@ function isLocalPerfHost(){
   if(typeof location==='undefined')return false;
   if(!/^https?:$/.test(location.protocol))return false;
   if(!/^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname))return false;
-  try{
-    if(new URLSearchParams(location.search).get('perflog')==='0')return false;
-  }catch{}
-  return true;
+  return new URLSearchParams(location.search).get('perflog')==='1';
 }
 function makeSessionFile(){
   const stamp=new Date().toISOString().replace(/\.\d+Z$/,'Z').replace(/:/g,'-');
@@ -110,10 +107,17 @@ function percentile(sorted,p){
 }
 function round2(v){return Number((v||0).toFixed(2))}
 
-// Lightweight WebGL2 compile/link hook installed once on context creation.
-export function attachCompileHook(gl){
-  if(!gl||gl.__madverseCompileStats)return gl?.__madverseCompileStats||null;
-  const stats={
+// Preserve both native prototype methods and any own methods set by the renderer.
+function remember(gl,names){
+  const own=names.map(name=>Object.getOwnPropertyDescriptor(gl,name));
+  return ()=>names.forEach((name,i)=>{
+    if(own[i])Object.defineProperty(gl,name,own[i]);
+    else delete gl[name];
+  });
+}
+
+function attachCompileHook(gl,previous){
+  const stats=previous||{
     totalCompiles:0,totalLinks:0,totalMs:0,
     frameCompiles:0,frameLinks:0,frameMs:0,
     frameTags:new Set(),
@@ -129,6 +133,7 @@ export function attachCompileHook(gl){
       this.frameTags.clear();
     }
   };
+  stats.detach=remember(gl,['shaderSource','attachShader','compileShader','linkProgram','getProgramParameter']);
   const origSource=gl.shaderSource.bind(gl);
   const origAttach=gl.attachShader.bind(gl);
   const origCompile=gl.compileShader.bind(gl);
@@ -182,8 +187,15 @@ export function attachCompileHook(gl){
     }
     return origGetProgParam(program,pname);
   };
-  gl.__madverseCompileStats=stats;
   return stats;
+}
+
+// WebGL 2 source offsets and lengths are elements, not bytes. A zero length
+// means the entire remaining view. A numeric bufferData size has no payload.
+function bufferBytes(data,start=0,length=0){
+  const stride=data?.BYTES_PER_ELEMENT||1;
+  const available=Math.max(0,(data?.byteLength||0)-start*stride);
+  return length?Math.min(available,length*stride):available;
 }
 
 function estimateTexBytes(isSub,args){
@@ -234,6 +246,7 @@ class UploadTracker{
       bufferData:gl.bufferData,
       bufferSubData:gl.bufferSubData,
     };
+    this.restore=remember(gl,Object.keys(this.orig));
     gl.texImage2D=function(...args){
       const bytes=estimateTexBytes(false,args);
       const t0=performance.now();
@@ -255,8 +268,7 @@ class UploadTracker{
       const out=self.orig.bufferData.call(this,target,srcData,...rest);
       self.ms+=performance.now()-t0;
       self.bufCount++;
-      if(srcData&&typeof srcData==='object'&&typeof srcData.byteLength==='number')self.bufBytes+=srcData.byteLength;
-      else if(typeof srcData==='number')self.bufBytes+=srcData;
+      self.bufBytes+=bufferBytes(srcData,rest[1],rest[2]);
       return out;
     };
     gl.bufferSubData=function(target,offset,srcData,...rest){
@@ -264,31 +276,35 @@ class UploadTracker{
       const out=self.orig.bufferSubData.call(this,target,offset,srcData,...rest);
       self.ms+=performance.now()-t0;
       self.bufCount++;
-      if(srcData&&typeof srcData==='object'&&typeof srcData.byteLength==='number')self.bufBytes+=srcData.byteLength;
+      self.bufBytes+=bufferBytes(srcData,rest[0],rest[1]);
       return out;
     };
     this.installed=true;
   }
   uninstall(){
     if(!this.installed||!this.gl||!this.orig)return;
-    Object.assign(this.gl,this.orig);
+    this.restore();
+    this.restore=null;
     this.orig=null;
     this.installed=false;
   }
 }
 
 class GpuTimer{
-  constructor(gl,frameOnly=false){
+  constructor(gl,onSample){
     this.gl=gl;
-    this.ext=gl?.getExtension?.('EXT_disjoint_timer_query_webgl2')||null;
-    this.supported=!!this.ext;
-    this.frameOnly=frameOnly;
+    this.onSample=onSample;
+    this.supported=false;
+    this.frameOnly=false;
     this.pool=[];
     this.pending=[];
     this.current=null;
     this.activeQuery=null;
-    this.latest=null;
-    this.latestTotal=null;
+  }
+  enable(frameOnly){
+    this.ext=this.gl.getExtension('EXT_disjoint_timer_query_webgl2');
+    this.supported=!!this.ext;
+    this.frameOnly=frameOnly;
   }
   acquire(){return this.pool.length?this.pool.pop():this.gl.createQuery()}
   release(q){
@@ -331,14 +347,14 @@ class GpuTimer{
       this.current?.push(entry);
     }catch{this.release(entry.query)}
   }
-  endFrame(){
-    if(this.activeQuery)this.finishQuery();
+  endFrame(record,captured){
     if(!this.current)return;
     if(this.current.length){
-      this.pending.push(this.current);
+      // Attach the result to its originating frame, never to the frame
+      // that happened to poll it. A sample can arrive several frames late.
+      this.pending.push({queries:this.current,record,captured});
       while(this.pending.length>8){
-        const dropped=this.pending.shift();
-        for(const e of dropped)this.release(e.query);
+        for(const e of this.pending.shift().queries)this.release(e.query);
       }
     }
     this.current=null;
@@ -348,39 +364,31 @@ class GpuTimer{
     const {gl,ext}=this;
     if(gl.getParameter(ext.GPU_DISJOINT_EXT)){
       while(this.pending.length){
-        const dropped=this.pending.shift();
-        for(const e of dropped)this.release(e.query);
+        for(const e of this.pending.shift().queries)this.release(e.query);
       }
       return;
     }
     while(this.pending.length){
-      const frame=this.pending[0];
-      const last=frame[frame.length-1].query;
+      const frame=this.pending[0],{queries}=frame;
+      const last=queries[queries.length-1].query;
       if(!gl.getQueryParameter(last,gl.QUERY_RESULT_AVAILABLE))break;
       this.pending.shift();
-      if(this.frameOnly){
-        const ns=gl.getQueryParameter(frame[0].query,gl.QUERY_RESULT);
-        this.release(frame[0].query);
-        this.latest=null;
-        this.latestTotal=Number.isFinite(ns)?ns/1e6:0;
-      }else{
-        const sums={};
-        let total=0;
-        for(const e of frame){
-          const ns=gl.getQueryParameter(e.query,gl.QUERY_RESULT);
-          const ms=Number.isFinite(ns)?ns/1e6:0;
-          sums[e.name]=(sums[e.name]||0)+ms;
-          total+=ms;
-          this.release(e.query);
-        }
-        this.latest=sums;
-        this.latestTotal=total;
+      const sums=this.frameOnly?null:{};
+      let total=0;
+      for(const e of queries){
+        const ns=gl.getQueryParameter(e.query,gl.QUERY_RESULT);
+        const ms=Number.isFinite(ns)?ns/1e6:NaN;
+        if(sums)sums[e.name]=(sums[e.name]||0)+ms;
+        total+=ms;
+        this.release(e.query);
       }
+      if(Number.isFinite(total))this.onSample(frame,total,sums);
     }
   }
   reset(){
     if(this.activeQuery&&!this.gl?.isContextLost()){
       try{this.gl.endQuery(this.ext.TIME_ELAPSED_EXT)}catch{}
+      this.release(this.activeQuery.query);
     }
     this.activeQuery=null;
     if(this.current){
@@ -388,11 +396,10 @@ class GpuTimer{
       this.current=null;
     }
     while(this.pending.length){
-      const dropped=this.pending.shift();
-      for(const e of dropped)this.release(e.query);
+      for(const e of this.pending.shift().queries)this.release(e.query);
     }
-    this.latest=null;
-    this.latestTotal=null;
+    if(this.pool.length&&!this.gl.isContextLost())for(const q of this.pool)this.gl.deleteQuery(q);
+    this.pool.length=0;
   }
 }
 
@@ -400,12 +407,10 @@ export class PerfProbe{
   constructor(runtime){
     this.runtime=runtime;
     this.gl=runtime.renderer.getContext();
-    this.compile=attachCompileHook(this.gl);
+    this.compile=null;
     this.uploads=new UploadTracker(this.gl);
-    const dbg=this.gl?.getExtension?.('WEBGL_debug_renderer_info');
-    this.gpuRaw=dbg?this.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'';
-    this.gpuLabel=shortenGpu(this.gpuRaw);
-    this.gpu=new GpuTimer(this.gl,/ANGLE Metal/i.test(this.gpuRaw));
+    this.gpuLabel='WebGL2 GPU';
+    this.gpu=new GpuTimer(this.gl,(frame,total,sums)=>this.recordGpu(frame,total,sums));
     this.hud=null;
     this.hudVisible=false;
     this.capture=null;
@@ -428,7 +433,6 @@ export class PerfProbe{
     this.history=new Array(HISTORY);
     this.head=0;
     this.count=0;
-    this.emaFps=0;
     this.baselineMs=16.67;
     this.lastPrograms=0;
     this.lastRayGen=0;
@@ -441,7 +445,6 @@ export class PerfProbe{
 
     // Per-frame scratch accumulators
     this.inFrame=false;
-    this.frameStartTime=0;
     this.frameDt=0;
     this.cpuStarts={};
     this.cpuFrame={sim:0,stream:0,raybvh:0,render:0,ui:0};
@@ -473,18 +476,29 @@ export class PerfProbe{
     if(next===this.active)return;
     this.active=next;
     if(next){
+      const dbg=this.gl.getExtension('WEBGL_debug_renderer_info');
+      this.gpuRaw=dbg?this.gl.getParameter(dbg.UNMASKED_RENDERER_WEBGL):'';
+      this.gpuLabel=shortenGpu(this.gpuRaw);
+      this.gpu.enable(/ANGLE Metal/i.test(this.gpuRaw));
+      this.compile=attachCompileHook(this.gl,this.compile);
       this.uploads.install();
       this.startLongTaskObserver();
-      this.lastPrograms=this.runtime.renderer.info.programs?.length||0;
-      this.lastRayGen=this.runtime.rays?.generation||0;
-      this.lastRaf=0;
-      this.maxRafGapSinceRender=0;
+      this.resetPacing();
     }else{
+      this.compile.detach();
       this.uploads.uninstall();
       this.stopLongTaskObserver();
       this.gpu.reset();
       this.inFrame=false;
     }
+  }
+  resetPacing(){
+    this.lastRaf=0;
+    this.maxRafGapSinceRender=0;
+    this.longTaskMs=0;
+    this.longTaskObserver?.takeRecords();
+    this.lastPrograms=this.runtime.renderer.info.programs?.length||0;
+    this.lastRayGen=this.runtime.rays?.generation||0;
   }
   startLongTaskObserver(){
     if(this.longTaskObserver||typeof PerformanceObserver==='undefined')return;
@@ -505,6 +519,7 @@ export class PerfProbe{
   setHudVisible(visible){
     this.hudVisible=!!visible;
     this.syncActive();
+    this.onHudVisibility?.(this.hudVisible);
   }
   attachHud(hud){this.hud=hud}
   cycle(){this.hud?.cycle()}
@@ -529,10 +544,7 @@ export class PerfProbe{
   beginFrame(now,dt,preSimMs=0,preUiMs=0){
     if(!this.active)return;
     this.inFrame=true;
-    this.frameStartTime=now;
-    // Ignore huge resume/tab-switch gaps (>600ms) on the very first frame.
-    const rawDt=Math.max(.5,Math.min(1000,dt||16.67));
-    this.frameDt=(this.count===0&&rawDt>250)?16.67:rawDt;
+    this.frameDt=Math.max(.5,dt||16.67);
     this.compile?.resetFrame();
     this.uploads.resetFrame();
     this.gpu.beginFrame();
@@ -577,18 +589,37 @@ export class PerfProbe{
     this.passTris[key]=(this.passTris[key]||0)+Math.max(0,info.triangles-s.tris);
     this.cpuFrame.render+=dt;
   }
+  recordGpu({record,captured},total,sums){
+    record.gpuTotal=total;
+    if(record.sessionEntry)record.sessionEntry.gpuMs=round2(total);
+    if(captured){
+      captured.gpuTotal=round2(total);
+      if(sums)captured.gpu=Object.fromEntries(PASS_DEFS.map(p=>[p.id,round2(sums[p.id]||0)]));
+    }
+    const a=this.hasGpuSample?.14:1;
+    if(sums){
+      for(const p of PASS_DEFS){
+        this.emaGpu[p.id]=this.emaGpu[p.id]*(1-a)+(sums[p.id]||0)*a;
+      }
+      this.hasGpuPerPass=true;
+    }
+    this.emaGpu.total=this.emaGpu.total*(1-a)+total*a;
+    this.hasGpuSample=true;
+  }
   endFrame(now){
     if(!this.inFrame)return;
     this.inFrame=false;
-    this.gpu.endFrame();
+    // End the whole-frame timer before processing the capture itself.
+    if(this.gpu.activeQuery)this.gpu.finishQuery();
 
-    const rawDt=Math.max(this.frameDt,Math.min(1000,this.maxRafGapSinceRender||0));
+    // A long CPU submission affects the *next* frame interval. Measuring it
+    // as time elapsed on this frame too double-counts the same stall.
+    const dt=Math.max(this.frameDt,this.maxRafGapSinceRender);
     this.maxRafGapSinceRender=0;
     const longTaskMs=this.longTaskMs;
     this.longTaskMs=0;
 
     const cpuTotal=this.cpuFrame.sim+this.cpuFrame.stream+this.cpuFrame.raybvh+this.cpuFrame.render+this.cpuFrame.ui;
-    const dt=Math.max(rawDt,cpuTotal);
     const rInfo=this.runtime.renderer.info;
     const progCount=rInfo.programs?.length||0;
     const newProgs=this.count===0?0:Math.max(0,progCount-this.lastPrograms);
@@ -611,25 +642,7 @@ export class PerfProbe{
       this.recentUploadInfo={time:now,bytes:uploadBytes,ms:uploadMs,label};
     }
 
-    let gpuTotal=null;
-    let gpuPasses=null;
-    if(this.gpu.latestTotal!=null){
-      gpuTotal=this.gpu.latestTotal;
-      gpuPasses=this.gpu.latest;
-      const a=this.hasGpuSample?.14:1;
-      if(gpuPasses){
-        for(const p of PASS_DEFS){
-          this.emaGpu[p.id]=this.emaGpu[p.id]*(1-a)+(gpuPasses[p.id]||0)*a;
-        }
-        this.hasGpuPerPass=true;
-      }
-      this.emaGpu.total=this.emaGpu.total*(1-a)+gpuTotal*a;
-      this.hasGpuSample=true;
-    }
-
     const a=this.count>0?.14:1;
-    const instFps=1000/dt;
-    this.emaFps=this.count>0?this.emaFps*.88+instFps*.12:instFps;
     for(const c of CPU_DEFS){
       this.emaCpu[c.id]=this.emaCpu[c.id]*(1-a)+(this.cpuFrame[c.id]||0)*a;
     }
@@ -637,7 +650,7 @@ export class PerfProbe{
     this.emaUploadMs=this.emaUploadMs*(1-a)+(uploadMs+compileMs)*a;
 
     // Update adaptive baseline every 15 frames
-    if(this.count>=12&&this.count%15===0){
+    if(this.count>=12&&this.sessionFrames%15===0){
       const p=this.pacingStats();
       this.baselineMs=Math.max(8.3,Math.min(33.3,p.p50||16.67));
     }
@@ -661,13 +674,12 @@ export class PerfProbe{
       else if(this.passCpu.shadow>=4||this.passCalls.shadow>=20)tag='shadow';
       else if(longTaskMs>=35&&cpuTotal<10)tag='gc';
       else if(cpuTotal>=15)tag='cpu';
-      else if(gpuTotal!=null&&gpuTotal>=stutterThreshold*.75)tag='gpu';
       else if(dt>=stutterThreshold&&cpuTotal<6)tag='gc';
       else tag='gpu';
     }
 
     const rec={
-      dt,cpuTotal,gpuTotal,compileMs,newProgs,
+      dt,cpuTotal,gpuTotal:null,compileMs,newProgs,
       uploadMs,uploadBytes,texUploads,bufUploads,rayUploaded,longTaskMs,
       streamMs:this.cpuFrame.stream,raybvhMs:this.cpuFrame.raybvh,
       shadowCpu:this.passCpu.shadow,tag,
@@ -685,9 +697,8 @@ export class PerfProbe{
         this.appendSessionSpike(now,rec,spike,built,compileTags);
       }
     }
-    if(this.capture){
-      this.recordCaptureFrame(now,rec,gpuPasses,built,compileTags,spike);
-    }
+    if(this.capture)this.recordCaptureFrame(now,rec,built,compileTags,spike);
+    this.gpu.endFrame(rec,this.capture?.frames.at(-1));
     this.hud?.onFrame(now);
   }
 
@@ -737,7 +748,6 @@ export class PerfProbe{
       detail:spike.detail,
       dtMs,
       cpuMs:round2(rec.cpuTotal),
-      ...(rec.gpuTotal!=null?{gpuMs:round2(rec.gpuTotal)}:{}),
       ...(rec.uploadMs>=1?{uploadMs:round2(rec.uploadMs),uploadKB:Math.round((rec.uploadBytes||0)/1024)}:{}),
       ...(rec.compileMs>=1||rec.newProgs?{compileMs:round2(rec.compileMs),newProgs:rec.newProgs||0}:{}),
       ...(rec.longTaskMs>=35?{longTaskMs:round2(rec.longTaskMs)}:{}),
@@ -749,6 +759,7 @@ export class PerfProbe{
       ...(built.length?{builtTiles:built.slice(0,6)}:{}),
     };
 
+    rec.sessionEntry=entry;
     // Coalesce back-to-back spikes with the same cause & area within the window,
     // keeping the worst sample and incrementing burst count.
     const prev=this.sessionSpikes[this.sessionSpikes.length-1];
@@ -844,7 +855,7 @@ export class PerfProbe{
     if(!this.autoLog||this.sessionFlushDisabled||!this.sessionDirty||!this.sessionSpikes.length)return;
     this.sessionDirty=false;
     const body=JSON.stringify({file:this.sessionFile,data:this.buildSessionLog()});
-    const url='/__madverse_perf/log';
+    const url='/__madverse_perf/log?perflog=1';
     if(useBeacon&&typeof navigator!=='undefined'&&navigator.sendBeacon){
       try{navigator.sendBeacon(url,new Blob([body],{type:'application/json'}));return}catch{}
     }
@@ -884,17 +895,7 @@ export class PerfProbe{
       detail=`Redrew sun shadow map (${fmtMs(rec.shadowCpu)} ms CPU, ${this.passCalls.shadow} draws)`;
     }else if(rec.tag==='gpu'){
       title='Heavy GPU frame';
-      if(this.hasGpuPerPass&&this.gpu.latest){
-        let top='Main',topMs=0;
-        for(const p of PASS_DEFS){
-          const v=this.gpu.latest[p.id]||0;
-          if(v>topMs){topMs=v;top=p.label}
-        }
-        detail=`${top} pass took ${fmtMs(topMs)} ms (${fmtCount(rec.tris)} tris)`;
-      }else{
-        const gStr=rec.gpuTotal!=null?`GPU ${fmtMs(rec.gpuTotal)} ms · `:'';
-        detail=`${gStr}${fmtCount(rec.tris)} tris in ${rec.calls} draws`;
-      }
+      detail=`${fmtCount(rec.tris)} tris in ${rec.calls} draws`;
     }else if(rec.tag==='cpu'){
       title='Heavy game CPU';
       let top='Draw JS',topMs=0;
@@ -911,7 +912,7 @@ export class PerfProbe{
     const {state,drone}=this.runtime;
     const pos=drone?.flying?[drone.x,drone.y,drone.z]:[state.x,0,state.z];
     const entry={
-      time:now,dt:rec.dt,tag:rec.tag,title,detail,
+      time:now,dt:rec.dt,tag:rec.tag,title,detail,indoor:!!this.runtime.interior,
       pos:pos.map(v=>Math.round(v))
     };
     this.spikes.unshift(entry);
@@ -937,7 +938,7 @@ export class PerfProbe{
     this.syncActive();
     return {ok:true,label};
   }
-  recordCaptureFrame(now,rec,gpuPasses,built,compileTags,spike){
+  recordCaptureFrame(now,rec,built,compileTags,spike){
     const c=this.capture;
     if(!c)return;
     for(const t of compileTags)c.shaderTags.add(t);
@@ -953,8 +954,7 @@ export class PerfProbe{
         raybvh:round2(this.cpuFrame.raybvh),render:round2(this.cpuFrame.render),
         ui:round2(this.cpuFrame.ui)
       },
-      gpuTotal:rec.gpuTotal!=null?round2(rec.gpuTotal):null,
-      gpu:gpuPasses?Object.fromEntries(PASS_DEFS.map(p=>[p.id,round2(gpuPasses[p.id]||0)])):null,
+      gpuTotal:null,gpu:null,
       passCpu:Object.fromEntries(PASS_DEFS.map(p=>[p.id,round2(this.passCpu[p.id]||0)])),
       uploadMs:round2(rec.uploadMs),uploadBytes:rec.uploadBytes,
       calls:rec.calls,tris:rec.tris,
@@ -968,9 +968,12 @@ export class PerfProbe{
   }
   stopCapture({includeFrames=false,inspect=true}={}){
     const c=this.capture;
+    if(!c)return null;
+    this.gpu.poll();
+    // Return a stable snapshot even when the visible HUD keeps polling.
+    for(const frame of this.gpu.pending)frame.captured=null;
     this.capture=null;
     this.syncActive();
-    if(!c)return null;
     const durationMs=performance.now()-c.startedAt;
     const n=c.frames.length;
     const dts=c.frames.map(f=>f.dt).sort((a,b)=>a-b);
@@ -1010,6 +1013,7 @@ export class PerfProbe{
         byPhase:avgCpuByPhase,byPassSubmission:avgPassCpu,
       },
       gpuMs:gpus.length?{
+        samples:gpus.length,
         avg:round2(avg(gpus)),p95:round2(percentile(gpus,.95)),max:round2(gpus[gpus.length-1]||0),
         byPass:avgGpuByPass,
       }:null,
@@ -1181,7 +1185,7 @@ export class PerfProbe{
     dts.sort((a,b)=>a-b);
     return {
       count:dts.length,
-      fps:this.emaFps,
+      fps:sum?1000*dts.length/sum:0,
       avg:dts.length?sum/dts.length:0,
       p50:percentile(dts,.5),
       p95:percentile(dts,.95),
@@ -1217,7 +1221,7 @@ export class PerfProbe{
     if(p95Dt>Math.max(24,this.baselineMs*1.6)){
       return {text:`Occasional stutter · p95 ${fmtMs(p95Dt)} ms`,cls:'stream'};
     }
-    return {text:`Smooth · ${Math.round(this.emaFps||60)} FPS`,cls:''};
+    return {text:avgDt?`Smooth · ${Math.round(1000/avgDt)} FPS`:'Measuring…',cls:''};
   }
 
   labelRoot(root){
@@ -1246,7 +1250,6 @@ export class PerfProbe{
     const frustum=new T.Frustum().setFromProjectionMatrix(
       new T.Matrix4().multiplyMatrices(cam.projectionMatrix,cam.matrixWorldInverse)
     );
-    const sphere=new T.Sphere();
     const groups=new Map();
     let totalTris=0,totalCalls=0,totalVerts=0;
     for(const root of targetScene.children){
@@ -1256,19 +1259,16 @@ export class PerfProbe{
       root.traverseVisible(o=>{
         if(!o.isMesh||!o.geometry)return;
         const geo=o.geometry;
-        if(o.frustumCulled){
-          if(!geo.boundingSphere)geo.computeBoundingSphere();
-          if(geo.boundingSphere){
-            sphere.copy(geo.boundingSphere).applyMatrix4(o.matrixWorld);
-            if(!frustum.intersectsSphere(sphere))return;
-          }
-        }
+        // Instanced meshes use object bounds, including the placed instances.
+        if(!o.layers.test(cam.layers)||o.material?.visible===false)return;
+        if(o.frustumCulled&&!frustum.intersectsObject(o))return;
         const inst=o.isInstancedMesh?o.count:1;
         if(inst<=0)return;
         const posCount=geo.attributes.position?.count||0;
         const idxCount=geo.index?geo.index.count:posCount;
         const range=geo.drawRange;
-        const used=Math.min(idxCount,range?.count??idxCount);
+        const used=Math.min(idxCount-(range?.start||0),range?.count??idxCount);
+        if(used<=0)return;
         tris+=Math.floor(used/3)*inst;
         verts+=posCount*inst;
         calls+=1;

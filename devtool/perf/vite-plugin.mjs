@@ -4,6 +4,21 @@ import {join,resolve} from 'node:path';
 
 const SAFE_FILE=/^[0-9]{4}-[0-9]{2}-[0-9]{2}T[0-9]{2}-[0-9]{2}-[0-9]{2}Z-[0-9a-z]{4,12}-[0-9a-f]{6}\.json$/;
 const MAX_BYTES=2*1024*1024;
+const LOOPBACK=/^(?:localhost|127\.0\.0\.1|\[::1\])(?::\d+)?$/i;
+
+// A Vite server may also be listening on a LAN interface. Keep these local
+// development endpoints on loopback even when the game itself is shared.
+function local(req,write=false){
+  if(!['127.0.0.1','::1','::ffff:127.0.0.1'].includes(req.socket.remoteAddress))return false;
+  const {host,origin}=req.headers;
+  if(!LOOPBACK.test(host))return false;
+  if(origin||write){
+    if(origin!==`${req.socket.encrypted?'https':'http'}://${host}`)return false;
+  }
+  if(!write)return true;
+  return /^application\/json(?:;|$)/i.test(req.headers['content-type'])&&
+    new URLSearchParams(req.url.split('?')[1]).get('perflog')==='1';
+}
 
 function readGitMeta(cwd){
   const git=(...args)=>{
@@ -21,17 +36,17 @@ function aggregateLogsForHeatmap(logsDir){
   let sessions=0;
   const files=[];
   if(!existsSync(logsDir))return {sessions:0,files:[],points:[]};
-  for(const name of readdirSync(logsDir).filter(f=>f.endsWith('.json')).sort()){
+  for(const name of readdirSync(logsDir).filter(f=>SAFE_FILE.test(f)).sort()){
     let data;
     try{data=JSON.parse(readFileSync(join(logsDir,name),'utf8'))}catch{continue}
-    if(!Array.isArray(data?.spikes))continue;
+    if(data?.file!==name||data.schemaVersion!==1||!Array.isArray(data.spikes))continue;
     sessions++;
     files.push(name);
     const commit=data.game?.commitShort||'unknown';
     const gpu=data.device?.gpu||'GPU';
     for(const sp of data.spikes){
       const loc=sp?.location;
-      if(!loc||!Number.isFinite(loc.x)||!Number.isFinite(loc.z)||loc.interior)continue;
+      if(!loc||!Number.isFinite(loc.x)||!Number.isFinite(loc.z)||loc.interior||!Number.isFinite(sp.dtMs))continue;
       points.push({
         file:name,x:loc.x,z:loc.z,
         dtMs:sp.dtMs||0,tag:sp.tag||'gpu',title:sp.title||sp.tag||'Stutter',
@@ -45,6 +60,7 @@ function aggregateLogsForHeatmap(logsDir){
 function attachPerfMiddleware(middlewares,logsDir){
   middlewares.use('/__madverse_perf/logs',(req,res,next)=>{
     if(req.method!=='GET')return next();
+    if(!local(req)){res.statusCode=403;res.end();return}
     try{
       const summary=aggregateLogsForHeatmap(logsDir);
       res.statusCode=200;
@@ -57,6 +73,7 @@ function attachPerfMiddleware(middlewares,logsDir){
   });
   middlewares.use('/__madverse_perf/log',(req,res,next)=>{
     if(req.method!=='POST')return next();
+    if(!local(req,true)){res.statusCode=403;res.end();return}
     const chunks=[];
     let size=0;
     req.on('data',chunk=>{
@@ -71,7 +88,8 @@ function attachPerfMiddleware(middlewares,logsDir){
         const payload=JSON.parse(raw);
         const file=payload?.file;
         const data=payload?.data;
-        if(typeof file!=='string'||!SAFE_FILE.test(file)||!data||typeof data!=='object'){
+        if(typeof file!=='string'||!SAFE_FILE.test(file)||data?.file!==file||
+          data.schemaVersion!==1||!Array.isArray(data.spikes)||data.spikes.length>40){
           res.statusCode=400;res.end('invalid perf log payload');return;
         }
         mkdirSync(logsDir,{recursive:true});
@@ -89,16 +107,18 @@ function attachPerfMiddleware(middlewares,logsDir){
 
 export function perfDevtoolPlugin(){
   let logsDir=resolve(process.cwd(),'devtool/perf/logs');
-  let meta=readGitMeta(process.cwd());
   return {
     name:'madverse-perf-devtool',
+    apply(_config,{command,mode,isPreview}){
+      return mode==='perf'||(command==='serve'&&!isPreview);
+    },
     config(cfg){
       const root=cfg.root?resolve(cfg.root):process.cwd();
       logsDir=join(root,'devtool/perf/logs');
-      meta=readGitMeta(root);
       return {
+        server:{watch:{ignored:['**/devtool/perf/logs/*.json*']}},
         define:{
-          __MADVERSE_PERF_META__:JSON.stringify(meta),
+          __MADVERSE_PERF_META__:JSON.stringify(readGitMeta(root)),
         }
       };
     },
