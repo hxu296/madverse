@@ -61,6 +61,7 @@ const rules=[
   [/^src\/(room-|friend-room\.)/, 'rooms'],
   [/^(scripts\/(package|standalone)\.mjs|tests\/portable\.mjs|public\/credits\.txt)$/, 'portable'],
   [/^index\.html$/, 'film portable '+client],
+  [/^tests\/streaming\.mjs$/, 'campus foliage assets entry'],
   [/^(scripts\/startup-assets\.mjs|src\/(height-pack|atlas-pixels)\.js|tests\/(startup-cache|texture-upload)\.mjs)$/, 'portable assets entry'],
   [/^(package(-lock)?\.json|vite\.config\.js|src\/(main|runtime|math|game-assets|texture-loader|[^/]+-worker)\.js|scripts\/visitor-packs\.mjs)$/, 'portable '+client],
   [/^src\/activities\.js$/, 'portable entry layout flock'],

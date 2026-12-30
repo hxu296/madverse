@@ -302,6 +302,8 @@ async function joinWorld(){
   })
 }
 function screen(to,{unavailable=false}={}){
+  // A room transition or landing can finish after a context loss.
+  if(problem&&to!=='title')return;
   photoSession.reset();
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
@@ -421,24 +423,26 @@ async function enter(site,i=-1,peer,others){
   try{
     await frame();
     if(sunlightUpdate)await sunlightUpdate;
+    if(problem)return false;
     arrived=await indoors.enter(site,i,peer,others,()=>{
+      if(problem)throw problem;
       game.apply();
       loading.style.setProperty('--progress',.82);
       game.render(0,{force:true});game.frames?.submit()
     });
-    if(!arrived)return false;
+    if(!arrived||problem)return false;
     race.stop();
     mode('walk');zoom=1;
     loading.style.setProperty('--progress',1);
     await frame();
-    return true
+    return !problem
   }catch(err){
     console.warn('Indoor visit unavailable',err);
     return false
   }finally{
     loading.hidden=true;loading.style.removeProperty('--progress');
     if(!starting||arrived)screen('game');
-    if(!starting&&!arrived)toast(peer?'No clear spot nearby':'Could not open the door. Try again.',3200,'DoorOpen')
+    if(!starting&&!arrived&&!problem)toast(peer?'No clear spot nearby':'Could not open the door. Try again.',3200,'DoorOpen')
   }
 }
 const hotdogBtn=document.createElement('button');
@@ -593,10 +597,12 @@ async function travel(destination=origin,to,activity){
     if(!visit&&game.interior&&game.prepareOutside){
       try{await game.prepareOutside()}
       catch(err){
+        if(problem)throw problem;
         console.warn('Could not finish loading the outdoor scene.',err);
         screen('game');toast('Could not load the campus. Try stepping outside again.',3500,'DoorOpen');
         return
       }
+      if(problem)throw problem;
     }
     race.stop();
     if(activity||course)flock.stop();
@@ -609,6 +615,7 @@ async function travel(destination=origin,to,activity){
       // a frame compiling the outdoor scene just to cover it immediately.
       view='title';
       if(await enter(visit)){friends.welcome();if(table)playPool();return}
+      if(problem)throw problem;
       view='loading';loading.hidden=false;
       loading.querySelector('strong').textContent=destination.name
     }
@@ -625,6 +632,7 @@ async function travel(destination=origin,to,activity){
     });
     loading.style.setProperty('--progress',1);
     await frame();
+    if(problem)throw problem;
     screen('game');
     if(seating&&indoors.seat)indoors.sit();
     if(!course&&!flock.hunt&&!play)firstWalk();
@@ -1284,8 +1292,11 @@ document.addEventListener('visibilitychange',()=>{
   if(!document.hidden&&active()&&!queued)queued=requestAnimationFrame(update)
 });
 canvas.addEventListener('webglcontextlost',e=>{
+  // Only a fresh runtime can rebuild the lost textures. Dismissing the
+  // error during startup must not resume an incomplete scene.
+  problem=Error('The graphics context was lost. Reload to continue with your saved discoveries.');
   e.preventDefault();pool?.close(false);stop();screen('title');
-  popup('error','The graphics context was lost. Reload to continue with your saved discoveries.')
+  popup('error',problem.message)
 });
 
 decorate();

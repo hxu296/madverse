@@ -51,6 +51,9 @@ try{
       }
       const indexCount=Array.from(s.forests.values()).reduce((n,a)=>n+a.tiles.size,0);
       const palette=g.light.u.palette.value.image.width,close=g.light.u.closeTex.value.image.width;
+      for(const key of ['palette','reliefMap','closeTex']){
+        if(g.light.u[key].value.image.data)throw Error('Retained CPU texture after upload: '+key)
+      }
       return {where,progress:progress.length,order:progress.every((n,i)=>n>=(progress[i-1]||0))&&progress.at(-1)===1,
         before,backlog,minDist,compact:g.compact,palette,close,indexCount,registered,
         residual:s.jobs.length,loadMs:Math.round(t1-t),readMs:Math.round(t2-t1),
@@ -69,5 +72,23 @@ try{
     assert.ok(info.changed<.004,'Deferred chunks changed the view');
     assert.ok(info.deviation<.27,'Visible difference after streaming')
   }
+  // A late arrival must not cover the recovery prompt with a game whose
+  // GPU textures are gone. A second Play cannot reuse the old renderer.
+  const visits=await page.evaluate(async()=>{
+    const {game,travel,view}=tour;
+    let entries=0;
+    game.arrive=async()=>{
+      entries++;
+      game.canvas.dispatchEvent(new Event('webglcontextlost',{cancelable:true}))
+    };
+    for(let i=0;i<2;i++){
+      await travel();
+      if(view()!=='title'||!document.querySelector('#hud').hidden||
+        !document.querySelector('#panel[open] [data-do=reload]'))throw Error('Lost graphics resumed');
+      document.querySelector('#panel [data-do=dismiss]').click()
+    }
+    return entries
+  });
+  assert.equal(visits,1);
   assert.deepEqual(errors,[])
 }finally{await browser.close()}

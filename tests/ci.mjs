@@ -78,6 +78,10 @@ test('the far shore and skyline run their own check',()=>{
 });
 
 test('startup data and waterfront changes stay on the client',()=>{
+  const stream=select(['tests/streaming.mjs']);
+  includes(stream.node,'atlas-pixels asset-recovery');
+  includes(stream.browser,'release-recovery facade-fallback leaf-lighting');
+  assert.ok(!stream.world&&!stream.film&&!stream.portable);
   for(const file of ['src/atlas-pixels.js','scripts/startup-assets.mjs','src/height-pack.js']){
     const plan=select([file]);
     includes(plan.node,'height-pack atlas-pixels asset-recovery');

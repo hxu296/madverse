@@ -256,6 +256,10 @@ export class Runtime{
       const {palette,reliefMap,closeTex}=this.light.u;
       for(const map of [palette,reliefMap,closeTex]){
         this.renderer.initTexture(map.value);
+        // These arrays are immutable and shared by every district. By
+        // now the CPU has sampled the foliage, even on an indoor start.
+        // WebGL owns its copy. Keep the dimensions, drop the source bytes.
+        map.value.image.data=null;
         await breathe()
       }
       this.uploaded=true
