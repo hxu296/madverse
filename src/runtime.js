@@ -37,6 +37,7 @@ import {DroneCatch} from './drone-catch.js';
 import {DronePilot} from './drone-pilot.js';
 import {defaultCharacter} from './characters.js';
 import {FrameGate} from './frame-gate.js';
+import {warmupShaders} from './shader-warmup.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
 const label=gl=>{
@@ -185,7 +186,8 @@ export class Runtime{
     await breathe();
     await prepareFacades(light,world,this.camera);
     this.stream=new WorldStream(scene,world,light,this.q,this.districts);
-    this.outdoors=true
+    this.outdoors=true;
+    warmupShaders(this)
   }
   async prepareOutside(){
     if(this.outdoors)return;
