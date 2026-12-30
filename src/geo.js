@@ -10,7 +10,7 @@ import {clearHospital,childrensId} from './childrens-site.js';
 import {selleryPaving} from './district-sellery.js';
 import {courtPaving,courtFloor,courtBlock,courtEntrance} from './white-site.js';
 import {finish,prepareScenery} from './scenery-build.js';
-import {asset} from './game-assets.js';
+import {asset,inflate} from './game-assets.js';
 import {packedHeight,unpackHeight} from './height-pack.js';
 import {francesSidewalks,outdoorDining} from './frances-site.js';
 import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js';
@@ -87,14 +87,9 @@ export class Grid {
   }
 }
 const empty=[];
-export {file} from './game-assets.js';
+export {file,inflate} from './game-assets.js';
 export function unpack(name,folder='world'){
   return asset(folder+'/'+name+'.gz',inflate)
-}
-export async function inflate(response){
-  const buf=await response.arrayBuffer();
-  if(new Uint8Array(buf)[0]!==31)return buf;
-  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 async function heights(campus){
   // An unavailable campus already fails readCampus(). Do not mistake an

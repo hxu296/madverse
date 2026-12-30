@@ -1,19 +1,43 @@
 import * as T from 'three';
-import {inflate} from './geo.js';
-import {asset,imageFromBlob} from './game-assets.js';
+import {asset,inflate,imageFromBlob} from './game-assets.js';
+
+export const packedVisitors='world/visitors-v1.gz';
+
+// Adjacent triangles generally reuse nearby vertices. The hosted copy
+// stores separate low/high byte differences so gzip can compress the
+// long runs of equal high bytes. Restore each index in the original
+// buffer before exposing it to Three. Vertex data passes through as-is.
+function restoreIndices(index){
+  const {array}=index,n=array.length;
+  const deltas=new Uint8Array(array.buffer,array.byteOffset,n*2).slice();
+  let lo=0,hi=0;
+  for(let i=0;i<n;i++){
+    lo=(lo+deltas[i])&255;
+    hi=(hi+deltas[n+i])&255;
+    array[i]=lo|(hi<<8)
+  }
+}
 
 // Aligned streams are kept in one immutable array buffer. Per-visitor
 // pose palettes live on the actor. This prevents a tessellated head or
 // jacket from being duplicated for every instance of the same model.
-export function decodeVisitors(bytes){
-  const header=new DataView(bytes).getUint32(0,true);
+export function decodeVisitors(bytes,packed=false){
+  const view=new DataView(bytes);
+  let header=view.getUint32(0,true);
+  if(packed){
+    if(!(header&0x80000000))throw Error('Unexpected visitor encoding');
+    header&=0x7fffffff;
+    view.setUint32(0,header,true)
+  }
   const list=JSON.parse(new TextDecoder().decode(new Uint8Array(bytes,4,header)));
   const models=new Map();
   let offset=4+header;
   const stream=(type,n,size,normalized=false)=>{
     const array=new type(bytes,offset,n*size);
     offset=(offset+array.byteLength+3)&~3;
-    return new T.BufferAttribute(array,size,normalized)
+    const attr=new T.BufferAttribute(array,size,normalized);
+    if(packed&&type===Uint16Array)restoreIndices(attr);
+    return attr
   };
   for(const {id,joints,vertices:n,indices,opacity} of list){
     const geometry=new T.BufferGeometry();
@@ -137,11 +161,18 @@ async function maps(response){
   return images
 }
 
+async function loadModels(revision){
+  if(!globalThis.MENDOTA_FILES&&globalThis.MENDOTA_ASSETS?.[packedVisitors]){
+    try{return await asset(packedVisitors+revision,async r=>decodeVisitors(await inflate(r),true))}
+    catch{/* The previous host may still serve just the original mesh. */}
+  }
+  return asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r)))
+}
 export async function loadVisitors(compact=false){
   // Change both hosted cache keys together when garment masks or UVs change.
   const revision='?v=fall2';
   const [models,files]=await Promise.all([
-    asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r))),
+    loadModels(revision),
     asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps)
   ]);
   for(const [id,actor] of models){

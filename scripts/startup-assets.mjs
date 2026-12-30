@@ -1,6 +1,7 @@
 import {createHash} from 'node:crypto';
 import {readFileSync} from 'node:fs';
 import {gunzipSync,gzipSync} from 'node:zlib';
+import {decodeVisitors,packedVisitors} from '../src/visitor-library.js';
 import {sheets} from '../src/atlas-pixels.js';
 import {packedHeight,packHeight} from '../src/height-pack.js';
 
@@ -13,14 +14,36 @@ export function heightAsset(){
   return gzipSync(packHeight(words,cols))
 }
 
-// Only the hosted build needs a second encoding of the survey. Keep
-// world/height.gz available to older tabs and the offline package.
+export function visitorAsset(){
+  const raw=gunzipSync(read('world/visitors.gz'));
+  const bytes=raw.buffer.slice(raw.byteOffset,raw.byteOffset+raw.byteLength);
+  for(const model of decodeVisitors(bytes).values()){
+    for(const mesh of [model.geometry,model.distant]){
+      if(!mesh)continue;
+      const {array,count:n}=mesh.index;
+      const indices=array.slice(),out=new Uint8Array(bytes,array.byteOffset,n*2);
+      let prev=0;
+      for(let i=0;i<n;i++){
+        const next=indices[i];
+        out[i]=next-prev;
+        out[i+n]=(next>>8)-(prev>>8);
+        prev=next
+      }
+    }
+  }
+  const view=new DataView(bytes);
+  view.setUint32(0,view.getUint32(0,true)|0x80000000,true);
+  return gzipSync(new Uint8Array(bytes))
+}
+
+// Keep the originals available to older tabs and offline copies.
 export function startupAssets(){
   return {
     name:'campus-startup',
     apply:'build',
     generateBundle(){
-      this.emitFile({type:'asset',fileName:packedHeight,source:heightAsset()})
+      this.emitFile({type:'asset',fileName:packedHeight,source:heightAsset()});
+      this.emitFile({type:'asset',fileName:packedVisitors,source:visitorAsset()})
     },
     transformIndexHtml(html,{bundle}){
       // Version each startup file independently. The title and entry
@@ -32,7 +55,7 @@ export function startupAssets(){
       }
       for(const name of ['campus','height','backdrop','light','afternoon','visitors'])
         stamp('world/'+name+'.gz');
-      stamp(packedHeight);
+      stamp(packedHeight);stamp(packedVisitors);
       stamp('art/woodland.gz');
       for(const folder of ['art/','art/compact/']){
         stamp(folder+'visitors.bin');

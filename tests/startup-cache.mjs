@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {createHash} from 'node:crypto';
 import {createServer} from 'node:http';
+import {packedVisitors} from '../src/visitor-library.js';
 import {packedHeight} from '../src/height-pack.js';
 
 const read=path=>readFileSync(new URL('../dist/'+path,import.meta.url));
@@ -41,7 +42,7 @@ try{
     hits.length=0;
     await page.goto(origin+'?'+phase);
     const paths=Object.keys(keys).filter(p=>!p.includes('compact/')&&!p.includes('afternoon')&&
-      !p.includes('-late')&&p!=='world/height.gz');
+      !p.includes('-late')&&p!=='world/height.gz'&&p!=='world/visitors.gz');
     const sizes=await page.evaluate(async({paths,phase})=>{
       const title=document.getElementById('title');
       const play=document.getElementById('play');
@@ -49,7 +50,7 @@ try{
       if(phase==='early'||phase==='cold')play.click();
       title.dispatchEvent(new Event('title-ready'));
       title.dispatchEvent(new Event('campus-loading'));
-      const result=await Promise.all(paths.map(async p=>(await asset(p.includes('visitors.')?p+'?v=fall2':p)).byteLength));
+      const result=await Promise.all(paths.map(async p=>(await asset(p.includes('visitors')?p+'?v=fall2':p)).byteLength));
       play.click();
       if(Object.keys(window.MENDOTA_MAP||{}).length)throw Error('Unused map downloads');
       return result
@@ -58,6 +59,6 @@ try{
     assert.deepEqual(hits.map(h=>h.path).sort(),phase==='cold'?paths.sort():phase==='updated'?[changed]:[]);
     console.log(phase,hits.length,'requests,',hits.reduce((n,h)=>n+h.size,0),'bytes')
   }
-  assert.ok(keys[packedHeight]);
+  assert.ok(keys[packedHeight]&&keys[packedVisitors]);
   assert.deepEqual(errors,[])
 }finally{await browser.close();server.close()}

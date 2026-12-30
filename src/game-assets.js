@@ -34,6 +34,12 @@ export async function asset(path,read=reply=>reply.arrayBuffer(),retrying=false)
   }
 }
 
+export async function inflate(response){
+  const buf=await response.arrayBuffer();
+  if(new Uint8Array(buf)[0]!==31)return buf;
+  return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
+}
+
 export async function imageFromBlob(blob){
   const url=URL.createObjectURL(blob);
   try{

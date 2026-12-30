@@ -3,10 +3,18 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {visitorPack} from '../scripts/visitor-packs.mjs';
-import {loadVisitors} from '../src/visitor-library.js';
+import {visitorAsset} from '../scripts/startup-assets.mjs';
+import {decodeVisitors,loadVisitors,packedVisitors} from '../src/visitor-library.js';
 
 const rig=readFileSync(new URL('../public/world/visitors.gz',import.meta.url));
 const raw=gunzipSync(rig);
+const alternate=visitorAsset();
+const restored=Uint8Array.from(gunzipSync(alternate));
+assert.throws(()=>decodeVisitors(restored.buffer));
+decodeVisitors(restored.buffer,true);
+assert.ok(Buffer.from(restored).equals(raw));
+assert.ok(alternate.length<rig.length);
+console.log('All near and far visitor streams match,',rig.length,'to',alternate.length,'bytes');
 const real=globalThis.fetch;
 const Image=globalThis.Image;
 const rigPath='world/visitors.gz';
@@ -42,6 +50,22 @@ function partial(art,progress,stall=false){
 }
 try{
   globalThis.Image=Picture;
+  for(const missing of [false,true]){
+    const art=visitorPack(true),seen=[];
+    globalThis.MENDOTA_ASSETS={[packedVisitors]:'test'};
+    globalThis.fetch=async url=>{
+      const path=url.split('?')[0].slice(2);
+      seen.push(path);
+      if(path===packedVisitors)return missing?new Response('',{status:404}):new Response(alternate);
+      if(path===rigPath)return new Response(rig);
+      assert.equal(path,'art/compact/visitors.bin');
+      return new Response(art)
+    };
+    const actors=await loadVisitors(true);
+    assert.equal(actors.size,13);
+    assert.deepEqual(seen.filter(k=>k!==packedVisitors),missing?['art/compact/visitors.bin',rigPath]:['art/compact/visitors.bin']);
+    delete globalThis.MENDOTA_ASSETS
+  }
   for(const [compact,damaged] of [[false,'gzip'],[true,'mesh'],[false,'index'],[true,'decode'],[true,'legacy'],[false,'offline']]){
     const artPath='art/'+(compact?'compact/':'')+'visitors.bin';
     const art=visitorPack(compact);
@@ -95,6 +119,7 @@ try{
   globalThis.fetch=real;
   if(Image)globalThis.Image=Image;
   else delete globalThis.Image;
-  delete globalThis.MENDOTA_FILES
+  delete globalThis.MENDOTA_FILES;
+  delete globalThis.MENDOTA_ASSETS
 }
 console.log('Visitor rig and texture downloads recovered separately, offline paths unchanged');
