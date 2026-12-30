@@ -239,11 +239,13 @@ export class WorldStream{
     }
     const start=performance.now();
     let near=false;
+    this.lastBuilt=[];
     while(this.jobs.length&&(sync||performance.now()-start<4)){
       const job=this.queue&&!sync?this.queue.take(this.jobs):this.jobs.shift();
       if(!job)break;
       if(job.kind!=='g'&&job.d<99)near=true;
-      this.build(job)
+      this.build(job);
+      this.lastBuilt.push(`${job.id} L${job.lod}`)
     }
     this.flushCanopy();
     const reorient=cam&&(!this.rotation||Math.abs(this.rotation.dot(cam.quaternion))<.99935||
