@@ -1,7 +1,7 @@
 import {Batch,shade,unit} from './mesh.js';
 import {picnic} from './street.js';
 import {stations,marinaEdge,pathLevel,wallZ,wallTop,sideEnd,wallStart,bankEnd,rampEnd,
-  patio,point,pitch,runs,rise,stairLevel,dockRun,dockAccess,dockHeight,curbEnd} from './marina-grade.js';
+  patio,point,pitch,runs,rise,stairLevel,dockRun,dockLip,dockAccess,dockHeight,curbEnd} from './marina-grade.js';
 
 // See docs/lakefront.md for the UW and county views. This is a single
 // static mesh sharing the existing brick, concrete and metal materials.
@@ -17,14 +17,14 @@ function apron(m,x,X){
     m.quad([x,y,z-d],[X,Y,Z-d],[X,Y,Z-D],[x,y,z-D],color,5,(X-x)*.53,(D-d)*.53,x*.53,d*.53,up)
   };
   if(dockAccess((x+X)*.5)){
-    slab(0,.014,a,b,cap);
+    slab(0,dockLip,a,b,cap);
     for(let j=0;j<4;j++){
-      const d=j*dockRun,y=dockHeight(x,j),Y=dockHeight(X,j);
+      const d=dockLip+j*dockRun,y=dockHeight(x,j),Y=dockHeight(X,j);
       const h=dockHeight(x,j+1),H=dockHeight(X,j+1);
-      face(d+.014,h-.009,H-.009,y,Y,0xbbb6a8);
-      if(j<3)slab(d+.014,d+dockRun+.014,h,H,cap);
+      face(d,h-.009,H-.009,y,Y,0xbbb6a8);
+      if(j<3)slab(d,d+dockRun,h,H,cap);
       for(const u of [x,X])if(!dockAccess(u+(u===x?-.001:.001))){
-        const v=marinaEdge(u)-d-.014;
+        const v=marinaEdge(u)-d;
         if(j<3)m.quad([u,.856,v],[u,.856,v-dockRun],[u,dockHeight(u,j+1),v-dockRun],
           [u,dockHeight(u,j+1),v],cap,10,.25,.5,0,0,[u===x?-1:1,0,0])
       }

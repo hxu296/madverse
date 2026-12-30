@@ -61,7 +61,8 @@ function bankHeight(x,z,raw){
 export function marinaHeight(x,z,raw){
   if(z<0&&x>=-114.4&&x< -38){
     const d=marinaEdge(x)-z;
-    if(d>0&&d<=dockRun*3&&dockAccess(x))return dockHeight(x,Math.ceil(d/dockRun))
+    if(d>0&&d<=dockLip+3*dockRun&&dockAccess(x))
+      return d<=dockLip?pathLevel(x):dockHeight(x,Math.ceil((d-dockLip)/dockRun))
   }
   if(x>=bankEnd&&x<-55&&z>=patio.z&&z< -8){
     const v=c*(z-patio.z)-s*(x-patio.x);
@@ -74,7 +75,7 @@ export function marinaHeight(x,z,raw){
 // The transverse connection at the foot of the stair and the gaps in
 // the sheet piling. Keep the centre of the Temin path clear of steps.
 export const crossings=[[-110,-107.6],[-79.4,-76.4],[-56.8,-53.8]];
-export const dockRun=.292;
+export const dockRun=.292,dockLip=.014;
 export const dockHeight=(x,n)=>pathLevel(x)+(.86-pathLevel(x))*n/4;
 export const dockAccess=x=>crossings.some(([a,b])=>x>=a&&x<=b);
 export const curbEnd=-37.4;
@@ -85,7 +86,7 @@ export function marinaWall(x,z,r){
     const d=marinaEdge(x)-z,margin=1.04*r+.05;
     if(Math.abs(d)<margin){
       if(!crossings.some(([a,b])=>x>=a+r&&x<=b-r))return true
-    }else if(d>0&&d<2*dockRun+margin){
+    }else if(d>0&&d<dockLip+2*dockRun+margin){
       // The first two treads are too high to board from the side.
       for(const [a,b] of crossings)
         if(Math.abs(x-a)<r+.012||Math.abs(x-b)<r+.012)return true

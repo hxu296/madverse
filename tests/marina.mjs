@@ -9,7 +9,7 @@ import {Player} from '../src/player.js';
 import {Street} from '../src/street.js';
 import {Terrace} from '../src/terrace.js';
 import {terrainGeo} from '../src/ground.js';
-import {marinaEdge,pathLevel,wallZ,point,patio,crossings,dockRun,runs,pitch} from '../src/marina-grade.js';
+import {marinaEdge,pathLevel,wallZ,point,patio,crossings,dockRun,dockLip,runs,pitch} from '../src/marina-grade.js';
 const data=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
 const h=data('height'),w=new Campus(JSON.parse(data('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
 const scene=new T.Scene(),solid=new T.ShaderMaterial({side:T.DoubleSide});
@@ -96,9 +96,11 @@ for(const {v,n} of runs)for(let k=0;k<n;k++){
   const start=v+k*pitch,end=Math.min(patio.depth,start+pitch);
   surface(mesh,...point(mid,(start+end)*.5),6)
 }
-for(const [a,b] of crossings)for(let n=0;n<3;n++){
-  const x=a*.4+b*.6;
-  surface(mesh,x,marinaEdge(x)-(n+.5)*dockRun,2)
+for(const [a,b] of crossings){
+  const x=a*.4+b*.6,z=marinaEdge(x)-dockLip;
+  // Check contact just before every drop, including the lip at the top.
+  for(let n=0;n<=3;n++)surface(mesh,x,z-n*dockRun+dockLip/2,2);
+  for(let n=0;n<3;n++)surface(mesh,x,z-(n+.5)*dockRun,2)
 }
 for(const step of [2,4,8,16]){
   const ground=new T.Mesh(terrainGeo(w,-128,-128,step,16/step),solid);
