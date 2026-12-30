@@ -32,6 +32,21 @@ assert.equal(frame(0),full);assert.equal(frame(0),full);
 optics.capturing=true;
 assert.equal(frame(0),resolved);
 
+// Verify 2x MSAA selection on drivers exposing 2x RGBA16F samples, with 4x for photo capture.
+const gl2x={
+  RENDERBUFFER:0x8D41,RGBA16F:0x881A,SAMPLES:0x80A9,
+  getExtension:()=>true,
+  getInternalformatParameter:()=>Int32Array.from([4,2])
+};
+const opt2x=new Optics({...renderer,getContext:()=>gl2x},new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}});
+opt2x.reflections.render=opt2x.rays.render=()=>{};
+opt2x.render(null,camera,0,2,-1);
+assert.equal(opt2x.samples,2,'High interactive mode selects 2x MSAA when supported');
+assert.equal(opt2x.u.spatialWeight.value,0,'2x MSAA retains sample coverage alongside TAA');
+opt2x.capturing=true;
+opt2x.render(null,camera,0,2,0);
+assert.equal(opt2x.samples,4,'Still photo capture keeps 4x MSAA');
+
 
 const src=optics.final.fragmentShader;
 const luma=src.match(/float luma\([^}]*\}/)[0];
