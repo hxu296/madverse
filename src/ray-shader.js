@@ -39,54 +39,59 @@ vec3 rayWall(vec3 col,vec3 p,vec3 n,vec2 sub,float id,float mip){
   }
   return col*base;
 }
-RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
+RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit,bool shadow){
   RayHit closest;
   closest.range=farLimit;
   closest.normal=vec3(0.,1.,0.);
   closest.diffuse=vec3(0.);
   closest.layer=0.;
   vec3 recip=mix(vec3(-1.),vec3(1.),greaterThanEqual(dir,vec3(0.)))/max(abs(dir),vec3(1.e-8));
-  vec3 negOrigin=-origin*recip;
   // The small moving trees and the static tree share one threaded
   // layout. Compare distances across them, retaining the nearest hit.
   int node=int(rayMoving.x),stationary=int(rayHeader.x);
   int end=rayMoving.y>.5?int(rayMoving.y):stationary;
   float wall=-1.;
   vec2 wallUV=vec2(0.);
-  // Stackless preorder traversal keeps per-thread register pressure low on
-  // tile-based GPUs; FMA slab tests avoid per-node origin subtractions.
+  // The budget bounds the worst case along a dense floor of fallen twigs.
+  // Branches are threaded, so the shader needs no large per-fragment stack.
   for(int visit=0;visit<384;visit++){
     if(node>=end){
       if(end==stationary||stationary==0)break;
       node=0;end=stationary;
     }
     vec4 lo=rayRead(node),hi=rayRead(node+1);
-    vec3 a=lo.xyz*recip+negOrigin,b=hi.xyz*recip+negOrigin;
+    // Subtract before scaling to preserve small offsets on near-parallel rays.
+    vec3 a=(lo.xyz-origin)*recip,b=(hi.xyz-origin)*recip;
     vec3 t0=min(a,b),t1=max(a,b);
     float enter=max(start,max(t0.x,max(t0.y,t0.z)));
     float leave=min(closest.range,min(t1.x,min(t1.y,t1.z)));
     if(enter>leave){node=int(lo.w);continue;}
     if(hi.w==0.){node+=2;continue;}
     node=int(lo.w);
-    int f=int(hi.w);
-    int count=f&7,first=f>>3;
+    int f=int(hi.w),count=f&7,first=end+4*(f>>3);
     for(int k=0;k<5;k++){
       if(k>=count)break;
-      int o=end+4*(first+k);
+      int o=first+4*k;
       vec4 v0=rayRead(o),edge1=rayRead(o+1),edge2=rayRead(o+2);
       // Two-sided Möller–Trumbore with coordinates for foliage coverage.
       vec3 pv=cross(dir,edge2.xyz);
       float det=dot(edge1.xyz,pv);
       if(abs(det)<.00000016)continue;
-      float invDet=1./det;
       vec3 delta=origin-v0.xyz;
-      float u=dot(delta,pv)*invDet;
+      float u=dot(delta,pv)/det;
       if(u<0.||u>1.)continue;
       vec3 qv=cross(delta,edge1.xyz);
-      float v=dot(dir,qv)*invDet;
+      float v=dot(dir,qv)/det;
       if(v<0.||u+v>1.)continue;
-      float t=dot(edge2.xyz,qv)*invDet;
+      float t=dot(edge2.xyz,qv)/det;
       if(t<start||t>=closest.range)continue;
+      // Sun rays need the nearest distance and layer, including gaps in
+      // leaves and punched metal. Opaque faces need no fourth atlas read.
+      if(shadow&&edge1.w==0.){
+        closest.range=t;
+        closest.layer=0.;
+        continue;
+      }
       vec4 meta=rayRead(o+3);
       vec3 n=normalize(cross(edge1.xyz,edge2.xyz))*sign(det);
       vec3 col=rayColor(v0.w);
@@ -113,7 +118,7 @@ RayHit rayTrace(vec3 origin,vec3 dir,float start,float farLimit){
       closest.layer=edge1.w;
     }
   }
-  if(wall>=1.){
+  if(!shadow&&wall>=1.){
     float t=closest.range;
     closest.diffuse=rayWall(closest.diffuse,origin+dir*t,closest.normal,wallUV,wall,
       clamp(log2(max(1.,t*1.05)),.81,3.48));
