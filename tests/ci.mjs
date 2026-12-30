@@ -77,6 +77,20 @@ test('the far shore and skyline run their own check',()=>{
   includes(select(['src/horizon.js']).node,'horizon landmarks')
 });
 
+test('startup data and waterfront changes stay on the client',()=>{
+  for(const file of ['src/atlas-pixels.js','scripts/startup-assets.mjs','src/height-pack.js']){
+    const plan=select([file]);
+    includes(plan.node,'height-pack atlas-pixels asset-recovery');
+    includes(plan.browser,'release-recovery');
+    assert.ok(plan.portable&&!plan.world&&!plan.film)
+  }
+  for(const file of ['src/marina-grade.js','src/marina.js','src/quay.js','src/ground.js','src/lake.js','src/terrace-seats.js']){
+    const plan=select([file]);
+    includes(plan.node,'marina terrain-stream lake-audit terrace-cache');
+    assert.ok(!plan.world&&!plan.film)
+  }
+});
+
 test('the flock, map and HUD run the relevant hunt checks',()=>{
   for(const path of ['src/flamingo-model.js','src/flamingo.css','src/atlas.js','tests/flamingo-live.mjs']){
     const plan=select([path]);
