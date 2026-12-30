@@ -2,6 +2,14 @@
 
 Madverse uses an autumn campus with **Summer piers** on for new visits. For a view closer to the [October 22, 2023 UW aerial](https://news.wisc.edu/content/uploads/2024/04/Aerial-Memorial-Union-2023-10-22JM-4182.jpg), switch the piers off in Settings. The temporary docks, games and fall colors do not document the same day.
 
+## West to Tong Family Marina
+
+From the [Lakeside Steps](https://odysa.github.io/madverse/?start=steps&mode=walk), go west past the short cedar dock toward College Library. The [Howard Temin Lakeshore Path](https://www.openstreetmap.org/way/1292203469) runs between the marina and the retaining wall. Look for the steps down to the dock and the [two flights up](https://www.openstreetmap.org/way/565242593) beside the brick wall. The path and the upper picnic tables are on different levels.
+
+The path and wall follow the [2024](https://dcimapapps.danecounty.gov/arcgisimg/rest/services/ColorOrtho3Inch2024Web/ImageServer/exportImage?bbox=-9952103.2665%2C5323691.1552%2C-9951993.9154%2C5323750.1406&bboxSR=3857&imageSR=3857&size=800%2C430&format=jpg&f=image) and [2026 county aerials](https://dcimapapps.danecounty.gov/arcgisimg/rest/services/ColorOrtho3Inch2026Web/ImageServer/exportImage?bbox=-9952159.3090%2C5323673.3225%2C-9951978.8796%2C5323776.2040&bboxSR=3857&imageSR=3857&size=924%2C525&format=jpg&f=image). The [mapped rail](https://www.openstreetmap.org/way/1444072365) encloses about 10.9 by 6.7 m. Compare the [lake view](https://news.wisc.edu/content/uploads/2022/07/16Lakefront_Live_Terrace22_1886.jpg), [path in July](https://news.wisc.edu/content/uploads/2025/07/Sighting-2025-07-03XS-9193.jpg) and [October view of the canopy and stairs](https://news.wisc.edu/content/uploads/2026/10/Underwater-Pumpkin-Carving-2026-10-10TW-0420.jpg).
+
+The [2017 elevation survey](https://usgs-lidar-public.s3.amazonaws.com/WI_DaneCo_2017/ept.json) predates the [marina reconstruction](https://union.wisc.edu/about/news/marina-update-may2019). The model estimates the path at 1.56 m above lake level beside the stairs and the upper landing at 4.60 m. The 19 risers, dock access openings, rail ends, canopy, furniture and transition back to the Union are estimates. The [marina checks](../tests/marina.mjs) compare foot height with the rendered surfaces and follow the mapped path in both directions.
+
 ## Follow the shore east
 
 1. [Start at the Lakeside Steps](https://odysa.github.io/madverse/?start=steps&mode=walk). Step north to reach three broad stone tiers. The model places their tops 0.69, 0.45 and 0.22 m above its fixed lake level, below a 0.91 m promenade. These are estimates from the [UW plan](https://news.wisc.edu/content/uploads/2020/05/UW-Lakefront.pdf) and [shoreline view](https://news.wisc.edu/content/uploads/2026/09/Convocation-Ice-Cream-2026-09-01TW-0248.jpg). Lake level varies in real life.

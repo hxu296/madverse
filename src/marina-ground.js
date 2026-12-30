@@ -49,7 +49,14 @@ export function marinaGround(w,step,scale){
     bank.push(ground(0));
     const skirt=vertex(x,0,w.altitude(X,0)-drop);
     if(last){
-      zip(last.water,water);zip(last.walk,walk);zip(last.bank,bank);
+      zip(last.water,water);
+      // Connect both sides of the level path before the irregular lawn.
+      // Their z order alone can pull a sliver of the hill into the path.
+      if(x<=bankEnd){
+        indices.push(last.lip,last.walk[1],lip,last.walk[1],walk[1],lip);
+        zip(last.walk.slice(1),walk.slice(1))
+      }else zip(last.walk,walk);
+      zip(last.bank,bank);
       indices.push(last.toe,last.lip,toe,last.lip,lip,toe);
       if(hi!==lo||last.hi!==last.lo)indices.push(last.lo,last.hi,lo,last.hi,hi,lo);
       indices.push(last.bank.at(-1),last.skirt,skirt,skirt,bank.at(-1),last.bank.at(-1))

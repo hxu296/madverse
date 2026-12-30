@@ -1,6 +1,7 @@
 import {Batch,shade,unit} from './mesh.js';
+import {picnic} from './street.js';
 import {stations,marinaEdge,pathLevel,wallZ,wallTop,sideEnd,wallStart,bankEnd,rampEnd,
-  patio,pitch,runs,rise,stairLevel,dockRun,dockAccess,dockHeight,curbEnd} from './marina-grade.js';
+  patio,point,pitch,runs,rise,stairLevel,dockRun,dockAccess,dockHeight,curbEnd} from './marina-grade.js';
 
 // See docs/lakefront.md for the UW and county views. This is a single
 // static mesh sharing the existing brick, concrete and metal materials.
@@ -16,6 +17,7 @@ function apron(m,x,X){
     m.quad([x,y,z-d],[X,Y,Z-d],[X,Y,Z-D],[x,y,z-D],color,5,(X-x)*.53,(D-d)*.53,x*.53,d*.53,up)
   };
   if(dockAccess((x+X)*.5)){
+    slab(0,.014,a,b,cap);
     for(let j=0;j<4;j++){
       const d=j*dockRun,y=dockHeight(x,j),Y=dockHeight(X,j);
       const h=dockHeight(x,j+1),H=dockHeight(X,j+1);
@@ -36,7 +38,7 @@ function apron(m,x,X){
   const g=edge?.194:0;
   m.quad([x,a+h-.022,z-.025],[X,b+h-.022,Z-.025],[X,b+h,Z-.006],
     [x,a+h,z-.006],cap,10,(X-x)*.41,.022,0,0,unit([n[0],1,n[2]]));
-  if(!edge)return;
+  if(!edge){slab(0,.006,a,b,cap);return}
   slab(-g,.006,a+h,b+h,cap);
   face(-g,a-.007,b-.007,a+h,b+h,0xc1bcaf);
   for(const u of [x,X])if(u===curbEnd||u===-114.4||dockAccess(u)){
@@ -57,10 +59,9 @@ function retainingWall(m,w,x,X){
   band(.025,.025,1,1,a-.172,b-.172,0xb8b2a7);
   band(.096,.096,a-.174,b-.174,a+.07,b+.07,0xd4cdbf);
   band(.096,-.13,a+.07,b+.07,a+.07,b+.07,0xddd5c8);
-  if(X>rampEnd-1)return;
   const posts=Math.ceil(L/1.84);
   for(const h of [.23,1.099])m.tube([x,a+h,z],[X,b+h,Z],.032,.032,iron,6);
-  for(let i=0;i<posts;i++){
+  for(let i=0;i<posts+(X===rampEnd||X===bankEnd?1:0);i++){
     const f=i/posts;
     m.box(x+(X-x)*f,a+(b-a)*f+.584,z+(Z-z)*f,.053,1.049,.053,iron)
   }
@@ -135,6 +136,50 @@ function stairs(m){
   m.at()
 }
 
+// The October lake-level view shows an arched green awning beside
+// the lower flight. Its supports sit behind the through path.
+function awning(m,w){
+  const middle=patio.width+patio.stair+4.3,half=4,edge=3.89;
+  const [x,z]=point(middle,0),y=3.96;
+  m.at(x,0,z,patio.angle);
+  const roof=u=>y+1.14*(1-(u/half)**2);
+  const green=0x355947,trim=0x8d957b,canvas=0xeec643;
+  for(let i=0;i<18;i++){
+    const u=(i/9-1)*half,U=((i+1)/9-1)*half,h=roof(u),H=roof(U);
+    m.quad([u,h,-.15],[u,h,edge],[U,H,edge],[U,H,-.15],green);
+    for(const v of [.16,edge-.13]){
+      m.quad([u,y-.06,v],[u,h,v],[U,H,v],[U,y-.06,v],canvas);
+      m.tube([u,h-.007,v],[U,H-.007,v],.026,.026,trim,5)
+    }
+    if(i%2)m.tube([u,h-.037,-.15],[u,h-.037,edge],.021,.021,trim,5)
+  }
+  const sun=(r,a,d)=>[r*Math.cos(a),y+.015+r*Math.sin(a),d];
+  for(let i=0;i<16;i++){
+    const a=i*Math.PI/16,b=(i+1)*Math.PI/16;
+    m.tri([0,y+.015,.15],sun(1.035,b,.15),sun(1.035,a,.15),0xd35e29);
+    m.tri(sun(.324,(a+b)*.5,.14),sun(.936,b-.036,.14),sun(.936,a+.036,.14),green)
+  }
+  for(const u of [-1,1]){
+    for(const v of [.2,edge-.19]){
+      const X=u*(half-.17),[a,b]=point(middle+X,v),foot=pathLevel(a);
+      m.tube([X,foot-.018,v],[X,y+.09,v],.033,.033,trim,7);
+      m.cyl(X,foot+.026,v,.09,.058,iron,7);
+      w.circle(a,b,.052,'post')
+    }
+    const U=u*2.28,[a,b]=point(middle+U,.18),floor=pathLevel(a);
+    m.cyl(U,floor+.385,.18,.175,.788,cap,10,.17,10);
+    m.cyl(U,floor+.604,.18,.18,.046,iron,10);
+    m.oval(U,floor+.774,.18,.17,.14,.17,10,3,10,.5);
+    w.circle(a,b,.179,'post',{height:.91})
+  }
+  for(const u of [-2.54,0,2.54]){
+    const [a,b]=point(middle+u,2.04);
+    m.at(a,pathLevel(a),b,patio.angle);picnic(m);
+    for(const dx of [-.69,0,.69])w.circle(...point(middle+u+dx,2.04),.64,'furniture',{height:.81})
+  }
+  m.at()
+}
+
 export function marina(group,w,light){
   const m=new Batch();
   for(let i=1;i<stations.length;i++){
@@ -142,7 +187,7 @@ export function marina(group,w,light){
     if(x>=-114.4)apron(m,x,X);
     if(x>=wallStart&&X<=bankEnd||x>=sideEnd&&X<=rampEnd)retainingWall(m,w,x,X)
   }
-  platform(m);stairs(m);
+  platform(m);stairs(m);awning(m,w);
   const mesh=m.mesh(light.solid);
   mesh.name='Tong Family Marina landings';
   group.add(mesh)
