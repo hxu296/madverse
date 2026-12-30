@@ -87,7 +87,9 @@ export class Runtime{
     // While the texture worker is decoding, the main thread can already
     // build the campus. No material is drawn until both are complete.
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
-      .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
+      .then(([world,bounce])=>{
+        if(!this.cancelled)return this.build(world,bounce,afternoon,threaded,inside)
+      });
     const [,palette,visitors,crowns,outside]=await Promise.all([
       geometry,loadPalette(compact,afternoon,this.textureWorker,inside),
       loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
@@ -140,7 +142,7 @@ export class Runtime{
     this.bridge=new ParkBridge(this.scene,world,light);
     // The facade shader only needs the shared uniform wrappers. Start
     // its driver check while the vehicles and atlas are still loading.
-    if(!inside)await Promise.all([this.vehicles(),prepareFacades(light,world,this.camera)])
+    if(!inside&&!this.cancelled)await Promise.all([this.vehicles(),prepareFacades(light,world,this.camera)])
   }
   async vehicles(){
     const {light}=this;
@@ -248,6 +250,16 @@ export class Runtime{
   }
   async arrive(p,progress,beforePrime){
     if(!this.outdoors)await this.prepareOutside();
+    if(!this.uploaded){
+      // Queue the large outdoor arrays before district priming. Leave
+      // their GPU storage unallocated while the player is on the title.
+      const {palette,reliefMap,closeTex}=this.light.u;
+      for(const map of [palette,reliefMap,closeTex]){
+        this.renderer.initTexture(map.value);
+        await breathe()
+      }
+      this.uploaded=true
+    }
     this.relocate(p);
     beforePrime?.();
     this.size(0,false,false,true);

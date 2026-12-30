@@ -24,18 +24,20 @@ class Picture{
 }
 // Hold back the tail until the reader asks for it. The four-byte prefix,
 // JSON and second WebP all cross chunk boundaries.
-function partial(art,progress){
+function partial(art,progress,stall=false){
   const end=4+art.readUInt32LE(0);
   const first=end+JSON.parse(art.toString('utf8',4,end))[0][1];
   const cuts=[0,2,12,first+7,art.length],before=started;
   let i=0;
   return new Response(new ReadableStream({
     pull(stream){
+      if(stall&&i===3)return;
       if(i===3)progress.push(started-before);
       stream.enqueue(art.subarray(cuts[i],cuts[i+1]));
       i++;
       if(i===4)stream.close()
-    }
+    },
+    cancel(){if(stall)progress.push('cancelled')}
   },{highWaterMark:0}))
 }
 try{
@@ -63,6 +65,7 @@ try{
       if(!attempt){
         if(!i&&damaged==='gzip')return new Response(rig.subarray(0,1024));
         if(!i&&damaged==='mesh')return new Response(raw.subarray(0,raw.length-8));
+        if(i&&damaged==='decode')return partial(art,progress,true);
         if(i&&damaged==='index')return new Response(art.subarray(0,art.length-9))
       }
       if(!i)return new Response(damaged==='mesh'?raw:rig);
@@ -80,6 +83,7 @@ try{
       }
     }
     assert.deepEqual(counts,[badRig?2:1,damaged==='index'||damaged==='decode'?2:1]);
+    if(damaged==='decode')assert.equal(progress[0],'cancelled');
     if(damaged!=='legacy')assert.equal(progress.at(-1),1,'First WebP should start decoding before the tail is read');
     if(offline)assert.deepEqual(urls,Object.values(local));
     else{

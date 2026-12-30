@@ -78,12 +78,11 @@ export function visitorTextures(buffer){
 
 // Hand each WebP to the decoder as soon as its last byte arrives. A
 // network chunk can straddle the header or contain several whole images.
-async function* textureBlobs(response){
-  if(!response.body?.getReader){
+async function* textureBlobs(response,reader){
+  if(!reader){
     yield* visitorTextures(await response.arrayBuffer());
     return
   }
-  const reader=response.body.getReader();
   let chunk;
   async function available(){
     while(!chunk?.length){
@@ -120,11 +119,18 @@ async function* textureBlobs(response){
 // images while the other download recovers.
 async function maps(response){
   const images=new Map(),pending=[];
+  const reader=response.body?.getReader?.();
   let failure;
-  for await(const [id,blob] of textureBlobs(response)){
+  for await(const [id,blob] of textureBlobs(response,reader)){
     if(failure)throw failure;
-    // Observe errors immediately, even while waiting for the next chunk.
-    pending.push(imageFromBlob(blob).then(image=>images.set(id,image),error=>{failure=error}))
+    // Wake a blocked read on decode failure. A stalled tail must not
+    // prevent a fresh request for this pack.
+    pending.push(imageFromBlob(blob).then(image=>{
+      if(!failure)images.set(id,image)
+    },error=>{
+      failure=error||Error('Invalid visitor image');
+      reader?.cancel().catch(()=>{})
+    }))
   }
   await Promise.all(pending);
   if(failure)throw failure;

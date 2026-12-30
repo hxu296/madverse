@@ -3,6 +3,7 @@ import {readFileSync,readdirSync,writeFileSync,mkdirSync,renameSync,rmSync} from
 import {rolldown} from 'rolldown';
 import {extname,dirname,join,posix,resolve,relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {packedHeight} from '../src/height-pack.js';
 
 export const root=fileURLToPath(new URL('../',import.meta.url));
 const mime={
@@ -52,7 +53,7 @@ async function flatten(dist,entry,consumed){
 
 export async function standalone(dist=join(root,'dist')){
   const read=name=>readFileSync(join(dist,name));
-  const consumed=new Set(['index.html','credits.txt']);
+  const consumed=new Set(['index.html','credits.txt',packedHeight]);
   const inline=name=>{
     const worker=/^assets\/(?:ray|district|texture)-worker-[\w-]+\.js$/.test(name);
     const type=worker?'text/javascript':mime[extname(name).toLowerCase()];

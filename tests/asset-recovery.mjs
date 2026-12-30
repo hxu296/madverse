@@ -17,6 +17,29 @@ try{
     await assert.rejects(()=>asset('art/visitors.bin'),status===0?/Connection lost/:new RegExp(String(status)));
     assert.equal(tried,status===404?1:3)
   }
+  // The production build versions only common startup data. Preserve the
+  // visitor rig/texture revision and bypass stale negative responses on retry.
+  globalThis.MENDOTA_ASSETS={'world/campus.gz':'one','art/visitors.bin':'two'};
+  const seen=[];
+  globalThis.fetch=async(url,opts)=>{
+    seen.push([url,opts?.cache]);
+    if(seen.length===1)return new Response('',{status:404});
+    if(seen.length===3)return new Response('',{headers:{'content-type':'text/html'}});
+    return new Response('')
+  };
+  await asset('world/campus.gz');
+  await asset('art/visitors.bin?v=fall2');
+  await asset('sound/lake.mp3');
+  globalThis.MENDOTA_FILES={'world/campus.gz':'data:application/gzip,local'};
+  await asset('world/campus.gz');
+  delete globalThis.MENDOTA_FILES;
+  delete globalThis.MENDOTA_ASSETS;
+  assert.deepEqual(seen,[
+    ['./world/campus.gz?mv=one','force-cache'],['./world/campus.gz?mv=one','reload'],
+    ['./art/visitors.bin?v=fall2&mv=two','force-cache'],
+    ['./art/visitors.bin?v=fall2&mv=two','reload'],['./sound/lake.mp3',undefined],
+    ['data:application/gzip,local',undefined]
+  ]);
   let native=0,requests=0,decoded=0,blob;
   const path='inside/rath-probes.webp';
   const loader={async loadAsync(url){
@@ -59,9 +82,9 @@ try{
     await page.routeWebSocket(u=>u.protocol==='ws:',()=>{});
     const routes=[
       /\/art\/(?:compact\/)?visitors\.bin(?:\?.*)?$/,
-      /\/world\/campus\.gz$/,
-      /\/art\/(?:compact\/)?daylight\.webp$/,
-      /\/art\/(?:compact\/)?natural\.webp$/,
+      /\/world\/campus\.gz(?:\?.*)?$/,
+      /\/art\/(?:compact\/)?daylight\.webp(?:\?.*)?$/,
+      /\/art\/(?:compact\/)?natural\.webp(?:\?.*)?$/,
       /\/inside\/rath-probes\.webp$/
     ];
     const requested=new Map(),counts=[0,0,0,0,0],errors=[];

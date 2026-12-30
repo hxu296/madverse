@@ -328,6 +328,7 @@ function screen(to,{unavailable=false}={}){
 }
 async function prepare(startsInside=!!initialVisit){
   if(booting)return booting;
+  title.dispatchEvent(new Event('campus-loading'));
   booting=(async()=>{
     try{
       game=await new Runtime(canvas,state,settings,audio,toast).prepare(startsInside);

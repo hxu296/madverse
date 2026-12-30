@@ -11,6 +11,7 @@ import {selleryPaving} from './district-sellery.js';
 import {courtPaving,courtFloor,courtBlock,courtEntrance} from './white-site.js';
 import {finish,prepareScenery} from './scenery-build.js';
 import {asset} from './game-assets.js';
+import {packedHeight,unpackHeight} from './height-pack.js';
 import {francesSidewalks,outdoorDining} from './frances-site.js';
 import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js';
 import {onStateMall} from './state-street.js';
@@ -95,12 +96,33 @@ export async function inflate(response){
   if(new Uint8Array(buf)[0]!==31)return buf;
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
+async function heights(campus){
+  // An unavailable campus already fails readCampus(). Do not mistake an
+  // unrelated map failure for bad elevation bytes and fetch both grids.
+  const extent=campus.then(data=>data.bounds,()=>null);
+  async function check(words,cols){
+    const bounds=await extent;
+    if(!bounds)return words;
+    const [x,z,X,Z]=bounds;
+    const width=(X-x)/2+1;
+    if((cols!==undefined&&cols!==width)||words.length!==width*((Z-z)/2+1))
+      throw Error('The height grid and survey extents differ.');
+    return words
+  }
+  if(!globalThis.MENDOTA_FILES&&globalThis.MENDOTA_ASSETS?.[packedHeight]){
+    try{
+      return await asset(packedHeight,async response=>{
+        const {words,cols}=unpackHeight(await inflate(response));
+        return check(words,cols)
+      })
+    }catch{/* An older host may still have only the original grid. */}
+  }
+  return asset('world/height.gz',async r=>check(new Int16Array(await inflate(r))))
+}
 export async function readCampus(){
-  const [data,raw,backdrop]=await Promise.all([
-    unpack('campus').then(pack=>JSON.parse(new TextDecoder().decode(pack))),
-    unpack('height'),unpack('backdrop')
-  ]);
-  return prepareScenery(Campus,data,new Int16Array(raw),new Uint8Array(backdrop))
+  const campus=asset('world/campus.gz',async r=>JSON.parse(new TextDecoder().decode(await inflate(r))));
+  const [data,elevation,backdrop]=await Promise.all([campus,heights(campus),unpack('backdrop')]);
+  return prepareScenery(Campus,data,elevation,new Uint8Array(backdrop))
 }
 // District workers receive the assembled terrain and street grids. Share
 // these queries without shipping the campus builder or its source data.

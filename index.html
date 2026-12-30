@@ -291,6 +291,27 @@
     // Reflect mode changes immediately and hand off one pending action.
     (function(){
       const title=document.getElementById('title');
+      // An early Play or background preparation can start the three
+      // shared maps before WebGL initialization. The loader consumes
+      // these same promises and retries any failed requests.
+      if(window.MENDOTA_ASSETS&&/^https?:$/.test(location.protocol)){
+        const play=document.getElementById('play');
+        function start(){
+          play.removeEventListener('click',start);
+          title.removeEventListener('campus-loading',start);
+          if(window.MENDOTA_FILES)return;
+          const pending=window.MENDOTA_MAP={};
+          for(const path of ['world/campus.gz','world/height-v1.gz','world/backdrop.gz']){
+            const key=window.MENDOTA_ASSETS[path];
+            if(!key)continue;
+            const url='./'+path+'?mv='+key;
+            pending[url]=fetch(url,{cache:'force-cache'});
+            pending[url].catch(()=>{})
+          }
+        }
+        play.addEventListener('click',start);
+        title.addEventListener('campus-loading',start)
+      }
       let mode,action;
       function choose(event){
         const button=event.target.closest('button[data-do]');
@@ -302,16 +323,6 @@
         }else{
           action=button;
           action.setAttribute('aria-busy','true');
-          // An early Play can get the common map files in flight while
-          // the game script finishes. Don't compete with the title page.
-          if(button.id==='play'&&/^https?:$/.test(location.protocol)&&!window.MENDOTA_FILES){
-            for(const name of ['campus','height','backdrop']){
-              const link=document.createElement('link');
-              link.rel='preload';link.as='fetch';link.crossOrigin='anonymous';
-              link.href='./world/'+name+'.gz';
-              document.head.append(link)
-            }
-          }
         }
       }
       title.addEventListener('click',choose);
