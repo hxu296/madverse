@@ -7,32 +7,37 @@ let cache=new Map();
 let coverCtx=null;
 
 function extractCover(bitmap){
-  try{
-    if(!coverCtx&&typeof OffscreenCanvas==='function'){
-      const c=new OffscreenCanvas(128,128);
-      coverCtx=c.getContext('2d',{willReadFrequently:true,alpha:false});
-    }
-    if(!coverCtx)return null;
-    coverCtx.fillStyle='#000';
-    coverCtx.fillRect(0,0,128,128);
-    coverCtx.drawImage(bitmap,0,0,128,128);
-    return coverCtx.getImageData(0,0,128,128).data;
-  }finally{
-    bitmap?.close?.();
+  if(!coverCtx){
+    const c=new OffscreenCanvas(128,128);
+    coverCtx=c.getContext('2d',{willReadFrequently:true,alpha:false});
+    coverCtx.imageSmoothingQuality='high'
   }
+  // Match terrainCover's filtering, including the two-pixel gutter.
+  coverCtx.fillStyle='#000';
+  coverCtx.fillRect(0,0,128,128);
+  coverCtx.drawImage(bitmap,2,2,bitmap.width-4,bitmap.height-4,0,0,128,128);
+  const pixels=coverCtx.getImageData(0,0,128,128).data;
+  if(coverCtx.isContextLost?.())throw Error('Terrain readback lost');
+  return pixels
 }
 
 self.onmessage=({data:job})=>{
-  const retain=job.keepKeys||job.keys;
-  const next=new Map();
-  for(const key of retain)if(cache.has(key))next.set(key,cache.get(key));
-  for(const item of job.added){
-    if(item.coverBitmap){
-      item.cover=extractCover(item.coverBitmap);
-      delete item.coverBitmap;
+  // Only replace the cache after every snapshot works. A failed worker
+  // readback can then retry with the same known geometry on the main thread.
+  try{
+    for(const item of job.added)if(item.coverBitmap)item.cover=extractCover(item.coverBitmap)
+  }catch{
+    self.postMessage({retryCover:true});
+    return
+  }finally{
+    for(const item of job.added)if(item.coverBitmap){
+      item.coverBitmap.close();
+      delete item.coverBitmap
     }
-    next.set(item.id,item);
   }
+  const next=new Map();
+  for(const key of job.keepKeys)if(cache.has(key))next.set(key,cache.get(key));
+  for(const item of job.added)next.set(item.id,item);
   cache=next;
   const active=[];
   for(const key of job.keys){

@@ -30,10 +30,11 @@ function geometryKind(game,mesh,root,group){
 // the primary draw stream. CanvasTexture uses top-left UVs for this map.
 let cover;
 const coverCache=new WeakMap();
-function terrainCover(mesh){
-  const source=mesh.material.uniforms?.groundMap?.value?.image;
+function terrainCover(texture){
+  // A released tile's canvas can be repainted for a different tile.
+  const source=texture?.image;
   if(!source)return null;
-  const cached=coverCache.get(source);
+  const cached=coverCache.get(texture);
   if(cached)return cached.slice();
   if(!cover){
     const temp=document.createElement('canvas');
@@ -45,7 +46,7 @@ function terrainCover(mesh){
   cover.fillStyle='#000';cover.fillRect(0,0,128,128);
   cover.drawImage(source,2,2,size,size,0,0,128,128);
   const pixels=cover.getImageData(0,0,128,128).data;
-  coverCache.set(source,pixels);
+  coverCache.set(texture,pixels);
   return pixels.slice()
 }
 export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,asyncCover=false}={}){
@@ -69,6 +70,7 @@ export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,as
   const scanRadius=Math.max(distance,keepDistance);
   for(const root of game.scene.children){
     const group=batches.exec(root.name)?.[1];
+    let retainOnly=false;
     if(group==='g'||group==='t'){
       const [x,z]=root.name.slice(1).split('_').map(Number);
       const step=group==='g'?128:48;
@@ -77,7 +79,8 @@ export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,as
       const margin=group==='g'?0:33;
       const dx=Math.max(0,step*x-eye.x,eye.x-step*(x+1));
       const dz=Math.max(0,step*z-eye.z,eye.z-step*(z+1));
-      if(dx*dx+dz*dz>(scanRadius+margin)**2)continue
+      if(dx*dx+dz*dz>(scanRadius+margin)**2)continue;
+      retainOnly=dx*dx+dz*dz>(distance+margin)**2
     }
     root.traverseVisible(m=>{
       if(!m.isMesh||m.isInstancedMesh||m.isSkinnedMesh||!(m.layers.mask&1))return;
@@ -89,7 +92,7 @@ export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,as
       const limit=(kind==='leaves'?34:distance)+1.2;
       const sphereDist=geo.boundingSphere.distanceToPoint(eye);
       const id=geo.id;
-      if(sphereDist>limit){
+      if(retainOnly||sphereDist>limit){
         // Retain recently transferred meshes in a hysteresis band so curves
         // and slight back-and-forth motion do not evict and re-copy buffers.
         if(known.has(id)&&sphereDist<=limit+(keepDistance-distance))keepKeys.push(id);
@@ -99,16 +102,15 @@ export function nearbyGeometry(game,eye,distance,known,{keepDistance=distance,as
       keepKeys.push(id);
       if(known.has(id))return;
       const needUV=kind==='leaves'||kind==='facade'||kind==='chairs'||kind==='garden';
-      let coverData=null;
       const item={id,kind,cover:null,index:copy(geo.index.array),position:copy(a.position.array),
         tint:copy(a.tint?.array),tile:copy(a.tile?.array),uv:needUV?copy(a.uv?.array):null};
       if(kind==='ground'){
-        const source=m.material.uniforms?.groundMap?.value?.image;
-        if(asyncCover&&source&&!coverCache.has(source)&&source.width>4&&source.height>4){
-          pendingCovers.push({item,mesh:m,source})
+        const texture=m.material.uniforms?.groundMap?.value,source=texture?.image;
+        if(asyncCover&&source&&!coverCache.has(texture)&&source.width>4&&source.height>4){
+          pendingCovers.push({item,source})
         }else{
-          coverData=terrainCover(m);
-          if(coverData){item.cover=coverData;transfer.push(coverData.buffer);bytes+=coverData.byteLength}
+          item.cover=terrainCover(texture);
+          if(item.cover){transfer.push(item.cover.buffer);bytes+=item.cover.byteLength}
         }
       }
       added.push(item)
@@ -188,9 +190,11 @@ export class RayWorld{
       this.u.rayMoving.value.set(0,0)
     }
     if(this.active)this.motion();
-    // Leave ample headroom below the 16.6 m (275) hard shutoff even at max
-    // bike speed (~10.3 m/s) while avoiding unnecessary 10 MB rebuilds.
-    const rebuildDist2=q===2?110:q===1?90:58;
+    // Keep the original headroom under the 16.6 m cutoff for fast
+    // travel, a slow worker, or a field that is still being built.
+    const relaxed=!this.busy&&this.stats?.totalMs<300&&!game.drone?.flying&&
+      game.state?.mode!=='hotdog'&&game.state?.speed<8;
+    const rebuildDist2=relaxed?(q===2?110:q===1?90:58):(q>0?58:47);
     if(requested&&requested.q===q&&eye.distanceToSquared(requested.point)<rebuildDist2)return;
     this.requested=this.next={point:eye.clone(),q};
     if(!this.busy)this.run()
@@ -200,9 +204,17 @@ export class RayWorld{
     if(this.game.kayak.afloat)extra.push(...this.boat.update(this.game.kayak));
     this.people.update(this.game,this.start,this.maxPeople,extra)
   }
-  run(){
+  retryCover(){
+    // Recollect from live textures. An old tile may already be retired.
+    this.syncCover=true;
+    this.next??=this.busy;
+    this.busy=null;
+    this.run()
+  }
+  async run(){
     const job=this.next;
     if(!job)return;
+    let start=performance.now(),bitmaps;
     try{
       if(!this.worker){
         const {worker,url}=openModule(fieldUrl,'Local reflections');
@@ -213,10 +225,10 @@ export class RayWorld{
       }
       const worker=this.worker;
       this.busy=job;this.next=null;
-      job.started=performance.now();
+      job.started??=start;job.submitMs??=0;job.bytes??=0;
       const {q,point}=job;
       const distance=[32,44,54][q],limit=[24000,51000,86000][q];
-      const asyncCover=typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function';
+      const asyncCover=!this.syncCover&&typeof createImageBitmap==='function'&&typeof OffscreenCanvas==='function';
       const {added,keys,keepKeys,bytes,transfer,pendingCovers}=nearbyGeometry(
         this.game,point,distance,this.known,{keepDistance:distance+28,asyncCover}
       );
@@ -225,48 +237,46 @@ export class RayWorld{
       job.vehicles=vehicleLimit(this.game);
       const extraRows=motionRows(job.people+job.vehicles+2);
       const prevRows=this.atlases[this.atlasSlot^1]?.image?.height||this.u.rayAtlas.value?.image?.height||0;
-      const collectMs=performance.now()-job.started;
-      const dispatch=()=>{
-        if(this.busy!==job||this.worker!==worker)return;
-        const postStart=performance.now();
-        this.known=new Set(keepKeys);
-        worker.postMessage({eye:point.toArray(),distance,limit,keys,keepKeys,added,extraRows,prevRows},transfer);
-        job.submitMs=collectMs+(performance.now()-postStart);
-        job.bytes=bytes
-      };
-      if(!pendingCovers.length){
-        dispatch();
-        return
-      }
-      // Extract 128x128 terrain thumbnails off the main thread via ImageBitmap
-      // so GPU-backed ground canvases never force a synchronous readback stall.
-      Promise.all(pendingCovers.map(({source})=>{
-        const size=source.width-4;
-        return createImageBitmap(source,2,2,size,size,{resizeWidth:128,resizeHeight:128,resizeQuality:'high'})
-          .catch(()=>null)
-      })).then(bitmaps=>{
+      let bitmapBytes=0;
+      if(pendingCovers.length){
+        // Snapshot now, resize in the worker. Resizing in createImageBitmap
+        // can block the main thread and changes the road/grass mask colors.
+        const pending=pendingCovers.map(async({source})=>{
+          try{return await createImageBitmap(source)}catch{return null}
+        });
+        job.submitMs+=performance.now()-start;
+        bitmaps=await Promise.all(pending);
+        start=performance.now();
         if(this.busy!==job||this.worker!==worker){
-          for(const bm of bitmaps)bm?.close?.();
+          for(const bm of bitmaps)bm?.close();
           return
         }
-        for(let i=0;i<pendingCovers.length;i++){
-          const bm=bitmaps[i],{item,mesh}=pendingCovers[i];
-          if(bm){
-            item.coverBitmap=bm;
-            transfer.push(bm);
-          }else{
-            const fallback=terrainCover(mesh);
-            if(fallback){item.cover=fallback;transfer.push(fallback.buffer)}
-          }
+        for(let i=0;i<bitmaps.length;i++){
+          const bm=bitmaps[i];
+          if(!bm)throw Error('Terrain snapshot unavailable');
+          pendingCovers[i].item.coverBitmap=bm;
+          bitmapBytes+=4*bm.width*bm.height;
+          transfer.push(bm)
         }
-        dispatch()
-      }).catch(e=>{if(this.worker===worker)this.fail(e.message)})
-    }catch(e){this.fail(e.message)}
+      }
+      job.keepKeys=keepKeys;
+      worker.postMessage({eye:point.toArray(),distance,limit,keys,keepKeys,added,extraRows,prevRows},transfer);
+      job.submitMs+=performance.now()-start;
+      // Account for the RGBA size even when a bitmap handle transfers zero-copy.
+      job.bytes+=bytes+bitmapBytes
+    }catch(e){
+      if(!bitmaps)return this.fail(e.message);
+      for(const bm of bitmaps)bm?.close();
+      job.submitMs+=performance.now()-start;
+      this.retryCover()
+    }
   }
   finish(result){
     const job=this.busy;
-    this.busy=false;
     if(!job)return;
+    if(result.retryCover)return this.retryCover();
+    this.busy=false;
+    this.known=new Set(job.keepKeys);
     if(!this.next||job.point.distanceToSquared(this.next.point)<184){
       const {data,width,rows,...counts}=result;
       // Double-buffer the ray atlas so uploads never overwrite a texture
