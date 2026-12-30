@@ -15,8 +15,11 @@ export function highlightSupport(renderer,compact){
   return {single:true,multi,two}
 }
 export function keepHighlights(support,width,height,samples,quality){
-  if(quality<1||width*height>4.45e6)return false;
-  return samples===0?support.single:support.multi
+  if(quality<1)return false;
+  // 2x MSAA halves renderbuffer storage versus 4x, keeping Retina High
+  // (up to 5.0M px) inside the same HDR VRAM budget as 4x at 4.45M px.
+  if(width*height>(samples===2?5.2e6:4.45e6))return false;
+  return samples===0?support.single:samples===2?support.two:support.multi
 }
 
 // Preserve a display-referred midtone curve. Curved highlight rolloff
