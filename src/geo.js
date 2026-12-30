@@ -28,18 +28,15 @@ import {hillWalks} from './hill-paths.js';
 import {preparePiers,pierLayout,waterfrontHeight,swim,isShore} from './waterfront.js';
 import {marinaWall} from './marina-grade.js';
 import {WaterAccess,berthRadius,paddleRadius} from './water-access.js';
+import {random,clamp} from './math.js';
+export {random,clamp};
 /** Local coordinates are meters east (x) and south (z) of 43.077 N, 89.4 W.
  * Heights are relative to Lake Mendota. Rings are flat [x,z,x,z,…] arrays. */
 export const PI=Math.PI, TAU=PI*2, RAD=PI/180;
-export const clamp=(v,a=0,b=1)=>Math.max(a,Math.min(b,v));
 export const mix=(a,b,t)=>a+(b-a)*t;
 export const dist=(x,z,X,Z)=>Math.hypot(X-x,Z-z);
 export const wrap=a=>Math.atan2(Math.sin(a),Math.cos(a));
 export const coords=(x,z)=>[43.077-z/111100, -89.4+x/81440];
-export function random(seed) {
-  return () => {let n=seed=(seed+0x6d2b79f5)|0; n=Math.imul(n^n>>>15,1|n);
-    n=(n+Math.imul(n^n>>>7,61|n))^n;return ((n^n>>>14)>>>0)/4294967296};
-}
 export function bbox(p){
   let a=Infinity,b=Infinity,c=-Infinity,d=-Infinity;
   for(let i=0;i<p.length;i+=2){a=Math.min(a,p[i]);b=Math.min(b,p[i+1]);c=Math.max(c,p[i]);d=Math.max(d,p[i+1])}

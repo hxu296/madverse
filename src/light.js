@@ -30,6 +30,7 @@ export async function loadPalette(compact=false,afternoon=false,worker=null,colo
   const palette=layers(sheets.pixels,side,76);
   const skies=new T.Texture(sky);skies.wrapS=T.RepeatWrapping;skies.needsUpdate=true;
   palette.userData={compact,afternoon,skies,threaded:sheets.threaded};
+  if(sheets.shoots)Object.assign(palette.userData,{shoots:sheets.shoots,tissue:sheets.tissue});
   if(!colorsOnly)Object.assign(palette.userData,surfaceLayers(side,sheets));
   return palette
 }

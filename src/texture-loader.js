@@ -37,21 +37,42 @@ async function threaded(source,side,downloads,part){
 export async function loadSheets(compact,source=null,part='all'){
   const side=compact?256:512;
   const folder=compact?'art/compact/':'art/';
-  const downloads=sheetIds(part).map(i=>[i,asset(folder+sheets[i]+'.webp',r=>r.blob())]);
+  const path=i=>folder+sheets[i]+'.webp';
+  const downloads=sheetIds(part).map(i=>[i,asset(path(i),r=>r.blob())]);
   if(source&&typeof Worker==='function'&&typeof OffscreenCanvas==='function'&&typeof createImageBitmap==='function'){
     try{
       const data=await threaded(source,side,downloads,part);
       return {...data,threaded:true}
     }catch{/* Older WebKit and blocked workers use the same downloaded bytes. */}
   }
-  const {copy,data}=packSheets(side,document.createElement('canvas'),part);
+  let atlas=packSheets(side,document.createElement('canvas'),part);
   // Decode as sheets arrive, even without a worker. One chain keeps
   // at most one decoded sheet and one shared canvas in flight.
   let next=Promise.resolve();
-  await Promise.all(downloads.map(async ([index,request])=>{
-    const blob=await request;
-    next=next.then(async()=>copy(await imageFromBlob(blob),index));
-    return next
-  }));
-  return {...data,threaded:false}
+  try{
+    await Promise.all(downloads.map(async ([index,request])=>{
+      const blob=await request;
+      if(!atlas)return;
+      next=next.then(async()=>{
+        if(!atlas)return;
+        const copy=async bytes=>{
+          const image=await imageFromBlob(bytes);
+          atlas?.copy(image,index)
+        };
+        try{await copy(blob)}
+        catch(error){
+          // A cached 200 can still be truncated or have the wrong size.
+          // Only fetch this one sheet again, validating inside the retry.
+          if(!atlas||globalThis.MENDOTA_FILES)throw error;
+          await asset(path(index),async r=>copy(await r.blob()),true)
+        }
+      });
+      return next
+    }));
+    return {...atlas.data,threaded:false}
+  }finally{
+    // A late response after another request failed must not retain or
+    // keep filling a discarded atlas while an indoor exit is retried.
+    atlas=null
+  }
 }
