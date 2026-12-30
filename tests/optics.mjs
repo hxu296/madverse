@@ -32,21 +32,43 @@ assert.equal(frame(0),full);assert.equal(frame(0),full);
 optics.capturing=true;
 assert.equal(frame(0),resolved);
 
-// Verify 2x MSAA selection on drivers exposing 2x RGBA16F samples, with 4x for photo capture.
-const gl2x={
-  RENDERBUFFER:0x8D41,RGBA16F:0x881A,SAMPLES:0x80A9,
-  getExtension:()=>true,
-  getInternalformatParameter:()=>Int32Array.from([4,2])
-};
-const opt2x=new Optics({...renderer,getContext:()=>gl2x},new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}});
+// Both renderbuffers need the same sample count. Only interactive HDR
+// frames can opt into 2x, independent of how the photo was requested.
+function makeOptics(color,depth,ext=true){
+  const gl={
+    RENDERBUFFER:0x8D41,RGBA16F:0x881A,DEPTH_COMPONENT24:0x81A6,SAMPLES:0x80A9,
+    getExtension:()=>ext,
+    getInternalformatParameter:(_,format)=>Int32Array.from(format===gl.RGBA16F?color:depth)
+  };
+  return new Optics({...renderer,getContext:()=>gl},new Vector3(0,1,0),false,false,{u:{sunVP:{value:new Matrix4()}}})
+}
+const opt2x=makeOptics([4,2],[4,2]);
 opt2x.reflections.render=opt2x.rays.render=()=>{};
-opt2x.render(null,camera,0,2,-1);
+opt2x.render(null,camera,0,2);
 assert.equal(opt2x.samples,2,'High interactive mode selects 2x MSAA when supported');
 assert.equal(opt2x.u.spatialWeight.value,0,'2x MSAA retains sample coverage alongside TAA');
+opt2x.photograph(null,camera,0);
+assert.equal(opt2x.samples,4,'Direct photo capture keeps 4x MSAA');
+opt2x.render(null,camera,0,2);
+assert.equal(opt2x.samples,2,'Interactive mode resumes after capture');
 opt2x.capturing=true;
-opt2x.render(null,camera,0,2,0);
-assert.equal(opt2x.samples,4,'Still photo capture keeps 4x MSAA');
-
+opt2x.renderInterior(null,camera,2);
+assert.equal(opt2x.samples,4,'Indoor photo capture keeps 4x MSAA');
+opt2x.capturing=false;
+opt2x.targets(2650,2000,2);
+assert(!opt2x.wide);
+assert.equal(opt2x.samples,4,'Large 8-bit targets keep 4x');
+for(const o of [makeOptics([4,2],[4]),makeOptics([4],[4,2]),makeOptics([2],[4,2]),makeOptics([4,2],[4,2],false)]){
+  o.targets(320,180,2);
+  assert.equal(o.samples,4,'Require 2x on both attachments of an HDR target')
+}
+for(const q of [0,1]){
+  opt2x.targets(320,180,q);
+  assert.equal(opt2x.samples,0)
+}
+opt2x.software=true;
+opt2x.targets(320,180,2);
+assert.equal(opt2x.samples,0);
 
 const src=optics.final.fragmentShader;
 const luma=src.match(/float luma\([^}]*\}/)[0];

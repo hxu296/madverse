@@ -250,12 +250,6 @@ export class Optics{
   constructor(renderer,sun,software,compact=false,light){
     this.light=light;
     this.highlightSupport=highlightSupport(renderer,compact);
-    const gl=typeof renderer?.getContext==='function'?renderer.getContext():null;
-    const msaa=gl?.getInternalformatParameter?.(gl.RENDERBUFFER,gl.RGBA16F,gl.SAMPLES);
-    // 2x MSAA on RGBA16F + D32 uses 24 B/px (fits within 32 B/px TBDR tile
-    // memory, vs 48 B/px at 4x) while retaining alphaToCoverage alongside 8-tap
-    // temporal AA. Keep 4x MSAA for still photo captures or 4x-only drivers.
-    this.highSamples=msaa?.includes(2)?2:4;
     this.compact=compact;
     this.renderer=renderer;this.sun=sun;this.software=software;
     this.pass=new T.Scene();this.flat=new T.Camera();
@@ -287,10 +281,13 @@ export class Optics{
     this.localFinish=shader('#define LOCAL_LIGHT 1\n'+finish);
     this.layer=new T.Mesh(g,this.filter);this.layer.frustumCulled=false;this.pass.add(this.layer)
   }
-  targets(w,h,q){
-    const samples=this.software||this.compact||q<2?0:this.capturing?4:this.highSamples;
+  targets(w,h,q,still=-1){
+    const baseSamples=this.software||this.compact||q<2?0:4;
     const temporal=q>0||!!this.autoAA||!!this.lens;
-    const wide=keepHighlights(this.highlightSupport,w,h,samples,q);
+    const wide=keepHighlights(this.highlightSupport,w,h,baseSamples,q);
+    // Halve interactive HDR sample storage alongside TAA. Keep 4x for
+    // captures (including direct photograph calls) and 8-bit targets.
+    const samples=baseSamples&&wide&&this.highlightSupport.two&&!this.capturing&&still<0?2:baseSamples;
     if(this.image?.width===w&&this.image.height===h&&this.samples===samples&&q===this.q&&this.history===temporal&&this.wide===wide)return;
     this.history=temporal;
     this.q=q;
@@ -362,7 +359,7 @@ export class Optics{
   }
   render(scene,cam,time,q,still=-1){
     const {renderer:r,u}=this;
-    this.targets(r.domElement.width,r.domElement.height,q);
+    this.targets(r.domElement.width,r.domElement.height,q,still);
     this.temporal.start(cam,this.image.width,this.image.height,still);
     u.frameTime.value=time;u.quality.value=q;
     // Frames with no history, sample coverage or photo exposures need
