@@ -3,9 +3,10 @@ import {physicallyBased} from './surface.js';
 import {Batch,shade,unit} from './mesh.js';
 import {random,PI} from './geo.js';
 import {waterline,deckLevel,topOfStairs,lowerStart,lowerFlight,seats,stepRun,
-  flights,center,stageRadius,arc,west,sideStairs} from './waterfront.js';
+  flights,center,stageRadius,arc,west,pierEnd,sideStairs} from './waterfront.js';
 import {common,relief,material,objVert} from './light.js';
 import {landingEdges,parkStart} from './quay-grade.js';
+import {marina} from './marina.js';
 
 // Lake-facing stone darkens where it is regularly wet. Give the cut blocks
 // independent end joints, beveled nosing and a narrow shadow at the rear.
@@ -112,14 +113,18 @@ function stair(b,x,X,z,Z,y,top,count,run,k){
   }
 }
 function seatWall(b,x,X,z,Z,k){
+  // At the west dock the promenade reaches the end of the boards.
+  // Keep the first tread and the part of the second under the deck.
+  const dock=X<=west.pierEdge;
   let low=-.421;
-  for(let i=0;i<3;i++){
+  for(let i=0;i<(dock?2:3);i++){
     const a=z+i*stepRun,c=Z+i*stepRun;
     face(b,x,X,a,c,low,seats[i],shade(k,.898),1);
-    horizontal(b,x,X,a+.011,c+.011,a+stepRun,c+stepRun,seats[i],k,2);
+    const last=dock&&i===1;
+    horizontal(b,x,X,a+.011,c+.011,last?pierEnd(x):a+stepRun,last?pierEnd(X):c+stepRun,seats[i],k,2);
     low=seats[i]
   }
-  face(b,x,X,z+3*stepRun,Z+3*stepRun,low,deckLevel,k,1)
+  face(b,x,X,dock?pierEnd(x):z+3*stepRun,dock?pierEnd(X):Z+3*stepRun,low,deckLevel,k,1)
 }
 // Sample the rounded stage lip in angle space. Stop the fine subdivisions
 // at the two landings so the straight seating and upper stairs can share
@@ -153,7 +158,8 @@ function pavingSection(b,x,X,r){
   const plaza=mid<64;
   if(mid<west.corner){
     const {north,upper,n,run,landing,top}=west;
-    horizontal(b,x,X,z+stepRun*3+.011,Z+stepRun*3+.011,north,north,deckLevel,0xffffff);
+    const dock=X<=west.pierEdge;
+    horizontal(b,x,X,(dock?pierEnd(x):z+stepRun*3)+.011,(dock?pierEnd(X):Z+stepRun*3)+.011,north,north,deckLevel,0xffffff);
     stair(b,x,X,north,north,deckLevel,landing,n,run,stone);
     horizontal(b,x,X,north+n*run,north+n*run,upper,upper,landing,0xffffff);
     stair(b,x,X,upper,upper,landing,top,n,run,stone);
@@ -189,7 +195,7 @@ function pavingSection(b,x,X,r){
 // meet another flight or the sloping approach. The bandstand's curved
 // edge in particular cannot be reconstructed by offset height samples.
 class Quay extends Batch{
-  joins=new Map([west.edge,west.corner,center-stageRadius,center+stageRadius,64,144]
+  joins=new Map([west.edge,west.pierEdge,west.corner,center-stageRadius,center+stageRadius,64,144]
     .map(x=>[x,{left:[],right:[]}]));
   span(a,b,c,d,...style){
     this.joins.get(a[0])?.right.push([a,d]);
@@ -234,7 +240,7 @@ class Quay extends Batch{
 }
 export function shorePaving(group,w,light){
   const b=new Quay(),r=random(8473);
-  const xs=[west.edge,west.corner,west.join,8,center-stageRadius,center+stageRadius,55.7,64,66.4,83.4,95.1,114.5,124.9,140.8,144];
+  const xs=[west.edge,west.pierEdge,west.corner,west.join,8,center-stageRadius,center+stageRadius,55.7,64,66.4,83.4,95.1,114.5,124.9,140.8,144];
   for(let j=1;j<xs.length;j++){
     const a=xs[j-1],d=xs[j]-a;
     const count=Math.max(1,Math.round(d/(a>=55.7?1.38:2.08)));
@@ -253,7 +259,8 @@ export function shorePaving(group,w,light){
   handrails.name='West landing and cross stair rails';group.add(handrails);
   const shader=material(light.u,objVert,paving);
   const m=b.mesh(shader);m.name='Granite seating steps and level promenades';
-  group.add(m)
+  group.add(m);
+  marina(group,w,light)
 }
 
 // Connect the upper forecourt to the path beside the Brat Stand.
@@ -295,10 +302,10 @@ function westAccess(b,m,w){
       w.circle(x,z,.068,'wall',{height:1})
     }
   }
-  // Finish the end where the three seating steps meet the older path.
-  // The rail stops short of the continuous path at the top.
-  const end=waterline(edge);
-  rail([edge,end+.08],[edge,end+3*stepRun-.02],seats[0],deckLevel,true);
+  // Keep both the guard and its collision line on the raised apron,
+  // clear of the cedar deck, the mooring post and the walking line.
+  const guard=west.pierEdge-.092;
+  rail([guard,pierEnd(guard)+.105],[guard,waterline(guard)+3*stepRun-.06],deckLevel,deckLevel,true);
   const Z1=west.north+west.n*west.run,Z2=west.upper+west.n*west.run;
   for(const x of [edge+.024,-18,corner-.024]){
     rail([x,west.north],[x,Z1],deckLevel,west.landing,true);

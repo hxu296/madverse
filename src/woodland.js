@@ -147,7 +147,7 @@ function margin(w,X,Z,size,r,put){
     for(let j=0;j<n;j++){
       const t=(j+r())/n;
       const x=p[0]+dx*t,z=p[1]+dz*t;
-      if(w.deck(x,z)>.1||r()<.08+.064*bank)continue;
+      if(w.deck(x,z)>.1||x>=-114.4&&x< -24&&z<0||r()<.08+.064*bank)continue;
       const scale=.345+Math.pow(r(),1.22)*1.322;
       const d=(r()-.64)*.972;
       const u=x+Math.sin(angle)*d,v=z+Math.cos(angle)*d;

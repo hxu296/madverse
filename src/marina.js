@@ -1,0 +1,149 @@
+import {Batch,shade,unit} from './mesh.js';
+import {stations,marinaEdge,pathLevel,wallZ,wallTop,sideEnd,wallStart,bankEnd,rampEnd,
+  patio,pitch,runs,rise,stairLevel,dockRun,dockAccess,dockHeight,curbEnd} from './marina-grade.js';
+
+// See docs/lakefront.md for the UW and county views. This is a single
+// static mesh sharing the existing brick, concrete and metal materials.
+const iron=0x343c3c,cap=0xd7d1c3,brick=0xf2dcd2;
+const up=[0,1,0];
+function apron(m,x,X){
+  const z=marinaEdge(x),Z=marinaEdge(X),a=pathLevel(x),b=pathLevel(X);
+  const n=unit([Z-z,0,x-X]);
+  const face=(d,y,Y,h,H,color)=>{
+    m.quad([x,y,z-d],[X,Y,Z-d],[X,H,Z-d],[x,h,z-d],color,10,(X-x)/1.7,(h-y)/1.7,0,0,n)
+  };
+  const slab=(d,D,y,Y,color)=>{
+    m.quad([x,y,z-d],[X,Y,Z-d],[X,Y,Z-D],[x,y,z-D],color,5,(X-x)*.53,(D-d)*.53,x*.53,d*.53,up)
+  };
+  if(dockAccess((x+X)*.5)){
+    for(let j=0;j<4;j++){
+      const d=j*dockRun,y=dockHeight(x,j),Y=dockHeight(X,j);
+      const h=dockHeight(x,j+1),H=dockHeight(X,j+1);
+      face(d+.014,h-.009,H-.009,y,Y,0xbbb6a8);
+      if(j<3)slab(d+.014,d+dockRun+.014,h,H,cap);
+      for(const u of [x,X])if(!dockAccess(u+(u===x?-.001:.001))){
+        const v=marinaEdge(u)-d-.014;
+        if(j<3)m.quad([u,.856,v],[u,.856,v-dockRun],[u,dockHeight(u,j+1),v-dockRun],
+          [u,dockHeight(u,j+1),v],cap,10,.25,.5,0,0,[u===x?-1:1,0,0])
+      }
+    }
+    return
+  }
+  const edge=X<=curbEnd;
+  const h=edge?.096:0;
+  face(.025,-.26,-.26,a+h-.022,b+h-.022,0xb3ada1);
+  // Cope the low concrete curb, leaving the apron open at the boathouse.
+  const g=edge?.194:0;
+  m.quad([x,a+h-.022,z-.025],[X,b+h-.022,Z-.025],[X,b+h,Z-.006],
+    [x,a+h,z-.006],cap,10,(X-x)*.41,.022,0,0,unit([n[0],1,n[2]]));
+  if(!edge)return;
+  slab(-g,.006,a+h,b+h,cap);
+  face(-g,a-.007,b-.007,a+h,b+h,0xc1bcaf);
+  for(const u of [x,X])if(u===curbEnd||u===-114.4||dockAccess(u)){
+    const v=marinaEdge(u),y=pathLevel(u);
+    m.quad([u,.86,v-.024],[u,.86,v+g],[u,y+h,v+g],[u,y+h,v-.024],cap,10,.15,.5)
+  }
+}
+
+function retainingWall(m,w,x,X){
+  const z=wallZ(x),Z=wallZ(X);
+  const a=x<bankEnd?w.altitude(x,z+.000001):wallTop(x);
+  const b=X<bankEnd?w.altitude(X,Z+.000001):wallTop(X);
+  const n=unit([Z-z,0,x-X]),L=Math.hypot(X-x,Z-z);
+  const band=(d,D,y,Y,h,H,k,t=10)=>{
+    m.quad([x,y,z-d],[X,Y,Z-d],[X,H,Z-D],[x,h,z-D],k,t,L/1.67,Math.hypot(h-y,d-D)/1.67,
+      x/1.67,y/1.67,d===D?n:up)
+  };
+  band(.025,.025,1,1,a-.172,b-.172,0xb8b2a7);
+  band(.096,.096,a-.174,b-.174,a+.07,b+.07,0xd4cdbf);
+  band(.096,-.13,a+.07,b+.07,a+.07,b+.07,0xddd5c8);
+  if(X>rampEnd-1)return;
+  const posts=Math.ceil(L/1.84);
+  for(const h of [.23,1.099])m.tube([x,a+h,z],[X,b+h,Z],.032,.032,iron,6);
+  for(let i=0;i<posts;i++){
+    const f=i/posts;
+    m.box(x+(X-x)*f,a+(b-a)*f+.584,z+(Z-z)*f,.053,1.049,.053,iron)
+  }
+}
+
+function railing(m,length,y){
+  const posts=Math.ceil(length/1.48),bars=Math.round(length/.138);
+  for(const h of [.174,1.062])m.box(length*.5,y+h,0,length+.05,.054,.064,iron);
+  for(let i=0;i<=posts;i++)m.box(length*i/posts,y+.536,0,.054,1.08,.054,iron);
+  for(let i=1;i<bars;i++){
+    const x=length*i/bars;
+    m.box(x,y+.621,0,.019,.872,.019,iron)
+  }
+}
+function platform(m){
+  const {x,z,angle,width:L,depth:D,top:y,base}=patio;
+  m.at(x,0,z,angle);
+  m.quad([0,y,0],[L,y,0],[L,y,D],[0,y,D],0xf3ecdf,2,L/2,D/2,0,0,up);
+  // The brick walls enclose the upper deck. Recessed ventilation grilles
+  // and a wide coping are visible from the lake and from the stair.
+  m.box(L*.5,(base+y-.29)*.5,D*.5,L,y-base-.28,D,brick,7,1.36,true);
+  m.box(L*.5,y-.153,D*.5,L+.086,.296,D+.086,cap,10,1.52,true);
+  m.box(L*.5,y-.313,-.018,L,.024,.04,0x756252);
+  for(const u of [1.65,4.18,6.71,9.24]){
+    m.box(u,y-.876,-.018,1.43,.656,.067,0x988d7b,10,1.5);
+    m.box(u,y-.876,-.059,1.32,.55,.037,0x282626);
+    for(let i=-3;i<=3;i++)m.box(u,y-.873+i*.071,-.091,1.29,.029,.048,0x5a574e)
+  }
+  const rail=(u,v,a,l)=>{
+    m.at(x,0,z,angle);
+    m.at(...m.point(u,0,v),angle+a);
+    railing(m,l,y)
+  };
+  rail(.108,.088,0,L-.196);
+  rail(.108,.088,Math.PI/2,D-.166);
+  rail(L-.088,.088,Math.PI/2,D-.166);
+  m.at()
+}
+
+function stairs(m){
+  const {x,z,angle,width:A,stair,depth:D,base,top}=patio,B=A+stair;
+  m.at(x,0,z,angle);
+  for(let i=0;i<runs.length;i++){
+    const f=runs[i];
+    for(let k=0;k<f.n;k++){
+      const v=f.v+k*pitch,h=stairLevel(v+.001);
+      const end=k===f.n-1?(runs[i+1]?.v??D):v+pitch;
+      const stone=shade(0xe2dfd1,.934+.05*Math.cos(k*9.54));
+      m.quad([A,h-rise,v],[B,h-rise,v],[B,h-.012,v],[A,h-.012,v],0xb8b4a8,10,1,.12,0,0,[0,0,-1]);
+      m.quad([A,h-.012,v],[B,h-.012,v],[B,h,v+.012],[A,h,v+.012],cap,10,1,.01,0,0,[0,.707,-.707]);
+      m.quad([A,h,v+.012],[B,h,v+.012],[B,h,end],[A,h,end],stone,5,1,(end-v)*.65,0,v*.65,up);
+      m.quad([B,base-.02,v],[B,base-.02,end],[B,h,end],[B,h,v],cap,10,end-v,h-base,0,0,[1,0,0])
+    }
+  }
+  for(const x of [A+.093,B-.093]){
+    const rail=(u,y,v,h)=>{
+      for(const d of [.552,.982])m.tube([x,y+d,u],[x,h+d,v],.023,.023,iron,8)
+    };
+    let start=0,h=base;
+    for(const f of runs){
+      const last=f.v+(f.n-1)*pitch,H=h+f.n*rise;
+      rail(start,h,f.v,h);rail(f.v,h,last,H);
+      for(let k=0;k<=2;k++){
+        const v=f.v+(last-f.v)*k/2+.039,y=stairLevel(v);
+        m.tube([x,y-.015,v],[x,h+.99+(H-h)*k/2,v],.026,.026,iron,8);
+        m.cyl(x,y+.011,v,.059,.023,iron,8)
+      }
+      start=last;h=H
+    }
+    rail(start,top,D,top)
+  }
+  m.at()
+}
+
+export function marina(group,w,light){
+  const m=new Batch();
+  for(let i=1;i<stations.length;i++){
+    const x=stations[i-1],X=stations[i];
+    if(x>=-114.4)apron(m,x,X);
+    if(x>=wallStart&&X<=bankEnd||x>=sideEnd&&X<=rampEnd)retainingWall(m,w,x,X)
+  }
+  platform(m);stairs(m);
+  const mesh=m.mesh(light.solid);
+  mesh.name='Tong Family Marina landings';
+  group.add(mesh)
+}

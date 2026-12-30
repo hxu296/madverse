@@ -26,6 +26,7 @@ import {restoreLinks} from './overpasses.js';
 import {crossingTreatment} from './crossings.js';
 import {hillWalks} from './hill-paths.js';
 import {preparePiers,pierLayout,waterfrontHeight,swim,isShore} from './waterfront.js';
+import {marinaWall} from './marina-grade.js';
 import {WaterAccess,berthRadius,paddleRadius} from './water-access.js';
 /** Local coordinates are meters east (x) and south (z) of 43.077 N, 89.4 W.
  * Heights are relative to Lake Mendota. Rings are flat [x,z,x,z,…] arrays. */
@@ -98,8 +99,11 @@ export async function inflate(response){
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 export async function readCampus(){
-  const [pack,raw,backdrop]=await Promise.all([unpack('campus'),unpack('height'),unpack('backdrop')]);
-  return prepareScenery(Campus,JSON.parse(new TextDecoder().decode(pack)),new Int16Array(raw),new Uint8Array(backdrop))
+  const [data,raw,backdrop]=await Promise.all([
+    unpack('campus').then(pack=>JSON.parse(new TextDecoder().decode(pack))),
+    unpack('height'),unpack('backdrop')
+  ]);
+  return prepareScenery(Campus,data,new Int16Array(raw),new Uint8Array(backdrop))
 }
 const FOOTHOLD=.03;
 export class Campus {
@@ -117,6 +121,10 @@ export class Campus {
     // before indexing the tree for walking, shadows and reflections.
     const pyle=this.trees.find(t=>t[0]===165&&t[1]===110&&t[2]===15.2);
     if(pyle){pyle[0]=168.8;pyle[1]=112}
+    // The centre of this crown was on the marina retaining wall. Keep
+    // its trunk on the upper bank and out of both levels of the walk.
+    const marina=this.trees.find(t=>t[0]===-40&&t[1]===-6&&t[2]===11.6);
+    if(marina)marina[1]=-4.85;
     // UW Housing's 2024 entrance view places a small evergreen by
     // the Waters mailbox. Keep the eastern ramp clear of the crown.
     const waters=this.trees.find(t=>t[0]===-559&&t[1]===42&&t[2]===5.5);
@@ -294,12 +302,25 @@ export class Campus {
     this.piersGrid=new Grid();
     for(const p of this.piers)this.piersGrid.extent(p,p[0],2);
   }
+  // The terrain renderer samples whole 2 m survey posts and the slopes
+  // 1.5 m to either side. Clamped edges, the Henry extension, the summit
+  // and the waterfront instead require the full altitude function below.
+  regularTerrainTile(x,z,step){
+    const [a,b,c,d]=this.bounds;
+    if(this.altitude!==Campus.prototype.altitude||this.survey!==Campus.prototype.survey)return false;
+    if((x-a)%2||(z-b)%2||step%2)return false;
+    if(this.east&&x+130>terrain.west)return false;
+    if(x<a+2||z<b+2||x+130>c||z+130>d)return false;
+    if(x+130> -309&&x-2< -295&&z+130>177&&z-2<197)return false;
+    if(x+130>=-120&&x-2<=144&&z+130>=-40&&z-2<=60)return false;
+    return true
+  }
   altitude(x,z){
     if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
       return henryHeight(this.henryField,x,z);
     const y=this.survey(x,z);
     if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
-    return x>=-42&&x<=144&&z>=-20&&z<=60?waterfrontHeight(x,z,y):y;
+    return x>=-120&&x<=144&&z>=-40&&z<=60?waterfrontHeight(x,z,y):y;
   }
   survey(x,z){
     const [a,b,c,d]=this.bounds;
@@ -344,6 +365,7 @@ export class Campus {
     if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
     if(this.floor(x,z)<.14)return 'lake';
+    if(x> -116&&x< -26&&z> -36&&z< -2&&marinaWall(x,z,r))return 'wall';
     if(unionWall(x,z,r)||x> -116&&x< -97&&z>37&&z<56&&courtBlock(x,z,r))return 'wall';
     for(const o of this.solid.get(x,z)){
       if(o.type==='swimObject'&&!this.summerPiers)continue;

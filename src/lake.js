@@ -3,6 +3,7 @@ import * as T from 'three';
 import {Batch,shade,unit,rgb,vec,cross,plus} from './mesh.js';
 import {dist,bbox,inPolygon,random,TAU,PI} from './geo.js';
 import {swim} from './waterfront.js';
+import {marinaEdge} from './marina-grade.js';
 import {material,common,objVert,relief} from './light.js';
 const white=[1.084,1.067,1.026],steel=0xaeb4b3,rope=0x5e6061,teak=0xc28c60;
 const sides=[-1,1];
@@ -324,7 +325,7 @@ function pier(group,poly,finish,w,index){
       const d=L*(i+.186)/count;
       if(swim&&Math.abs(d-L*.49)<.91)continue;
       const [X,,Z]=along(d,.034);
-      if(w.deck(X,Z)>0)continue;
+      if(w.deck(X,Z)>0||X>=-114.4&&X< -24&&Math.abs(Z-marinaEdge(X))<.12)continue;
       b.cyl(X,.427,Z,.071,1.346,0x898579,7,.072,brushed,false);
       b.cyl(X,1.126,Z,.085,.062,0xdeddd4,7,.08,plastic);
       gear.at(X,top,Z,rot);
@@ -1211,7 +1212,11 @@ class Wake{
         this.data.setXYZW(i++,u,v,speed,Math.min(1,(185-d)/64))
       }
     }
-    this.g.setDrawRange(0,i*1.5);this.p.needsUpdate=this.data.needsUpdate=true
+    this.g.setDrawRange(0,i*1.5);
+    if(!i)return;
+    for(const a of [this.p,this.data]){
+      a.clearUpdateRanges();a.addUpdateRange(0,i*a.itemSize);a.needsUpdate=true
+    }
   }
 }
 function breakwater(scene,w,light){
@@ -1220,8 +1225,8 @@ function breakwater(scene,w,light){
     for(let j=0;j<ring.length-2;j+=2){
       const x=ring[j],z=ring[j+1],a=ring[j+2],b=ring[j+3],L=dist(x,z,a,b);
       if(z<-1685||x<-3210||x>500||L>160||L<.28)continue;
-      // Terrace steps take the place of the former wall along this arc.
-      if(x>=-27.6&&x<=140.8&&z> -18)continue;
+      // The path at the marina and the Terrace steps own the hard edge.
+      if(x>=-98.4&&x<=140.8&&z> -30)continue;
       const id=Math.floor(x/100)+Math.floor(z/100)*1000;
       let m=chunks.get(id);if(!m){m=new Batch();chunks.set(id,m)}
       if(x>-48&&x<208&&z>-21&&z<12){
@@ -1281,6 +1286,14 @@ export class Lake {
     const n=group.children.length;
     breakwater(group,w,light);
     this.stones=group.children.slice(n);
+    // Piers, moorings and breakwater rocks are authored in world space.
+    // Keep the near mooring before its distant partner in the same pass.
+    this.staticModels=[...this.stones,...this.pierModels].map((mesh,j)=>{
+      mesh.matrixAutoUpdate=false;
+      const {center,radius}=mesh.geometry.boundingSphere;
+      const range=mesh.userData.range||(j<this.stones.length?132:412);
+      return {mesh,x:center.x,z:center.z,limit:(range+radius)**2,near:mesh.nearRef};
+    });
     if(!w.backdrop)skyline(group,w,light);
     yield;
     const r=random(17461);
@@ -1321,12 +1334,8 @@ export class Lake {
   }
   update(t,camera){
     const {x:px,z:pz}=camera.position;
-    for(const items of [this.stones,this.pierModels]){
-      const range=items===this.stones?132:412;
-      for(const m of items){
-        const {center:c,radius:r}=m.geometry.boundingSphere;
-        m.visible=!m.nearRef?.visible&&(px-c.x)**2+(pz-c.z)**2<((m.userData.range||range)+r)**2
-      }
+    for(const {mesh,x,z,limit,near} of this.staticModels){
+      mesh.visible=!near?.visible&&(px-x)**2+(pz-z)**2<limit
     }
     for(const obj of this.fleet){
       const {boat,x,z,phase,open}=obj;

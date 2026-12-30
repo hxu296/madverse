@@ -40,6 +40,23 @@ for(const x of [-21,-14]){
   assert.equal(walk('West descent',x,6.4,0,14,13,.165),west.n*2);
   near(state.foot,deckLevel)
 }
+// Approach the west cedar dock on its axis and close to either edge.
+// This pier stays in place when the seasonal swimming pier is removed.
+for(const summer of [true,false]){
+  world.setPiers(summer);
+  for(const offset of [-.55,0,.55])for(const inland of [true,false]){
+    const t=inland?-4:4;
+    const x=-24.3-.2082*t+.978*offset,z=-11.4+.978*t+.2082*offset;
+    walk('West pier '+(inland?'in':'out'),x,z,inland?192:12,8,7.6,.053);
+    assert.equal(!!world.deck(state.x,state.z),!inland);
+    assert(Math.abs((state.x+24.3)*.978+(state.z+11.4)*.2082-offset)<.02,'slid around a post')
+  }
+  assert.equal(world.collide(west.pierEdge,-10.54,.219),'wall')
+}
+const rails=scene.getObjectByName('West landing and cross stair rails').geometry.attributes.position;
+for(let i=0;i<rails.count;i++){
+  if(rails.getZ(i)<-9)assert(!world.deck(rails.getX(i),rails.getZ(i)),'rail cuts through the pier')
+}
 assert.equal(walk('Cross stair',-4.7,8.2,270,8,7,.167),west.sideCount);
 near(state.foot,west.top);
 assert.equal(walk('Back to plaza',-12.8,8.2,90,8,7,.167),west.sideCount);
