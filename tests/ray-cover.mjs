@@ -69,6 +69,90 @@ try{
   const next=await sample('#0f0');
   assert(next.bytes<original.bytes,'Subsequent tiles should use synchronous thumbnails');
   assert.notDeepEqual(next.field,original.field,'Repainted canvas inherited a stale cover');
+
+  // Let two worker results arrive between draws, reusing the first GPU slot.
+  const history=await page.evaluate(async()=>{
+    const T=await import('three'),{RayLight}=await import('/src/ray-light.js');
+    const {refitPeople,rigidModel}=await import('/src/ray-people.js');
+    const {u,game}=window.rays,atlas=u.rayAtlas.value;
+    u.afternoon={value:0};
+    const light=new RayLight({u,light:game.light,image:{width:64,height:64},layer:{},
+      rayBudget:{diffuse:()=>100},renderer:{render(){},setRenderTarget(){}}},()=>({}),'');
+    const camera=new T.PerspectiveCamera();
+    const draw=()=>{light.render(camera,0,-1);return u.rayHistoryWeight.value};
+    draw();
+    const model=rigidModel([0,0,0,1,0,0,0,1,0],new Float32Array(9),[0,1,2]);
+    refitPeople(atlas,u.rayMoving.value,window.rays.start,[],0,[{model,matrix:new T.Matrix4()}]);
+    atlas.needsUpdate=true; // A motion upload can bump Three's texture version.
+    const motion=draw();
+    await window.tile('#ff0');
+    await window.tile('#f00');
+    const reused=u.rayAtlas.value===atlas,rebuild=draw(),steady=draw();
+    u.rayAtlas.value=atlas.clone(); // Another world can start at the same generation.
+    const replacement=draw();
+    light.release();
+    return {reused,motion,rebuild,steady,replacement}
+  });
+  assert.deepEqual(history,{reused:true,motion:.5,rebuild:0,steady:.5,replacement:0});
   await page.evaluate(()=>window.rays.stop());
-  console.log('Worker cover, cancellation, synchronous retry, transfer counts and canvas reuse passed.')
+  // A settled photo preview makes no more update() calls. Simulate
+  // worker replies on both sides of ready() and inspect each upload.
+  const bands=await page.evaluate(async()=>{
+    const rays=window.rays,{game,u}=rays,uploads=[];
+    game.scene.clear();
+    const resident=new WeakSet();
+    rays.worker={postMessage(){},terminate(){}};
+    const base=rays.generation;
+    let poses=0;
+    rays.motion=()=>poses++;
+    game.renderer={
+      properties:resident,getContext:()=>({isContextLost:()=>false}),
+      copyTextureToTexture(source,atlas,region,offset){
+        if(atlas===u.rayAtlas.value)throw Error('Overwrote the active atlas');
+        const {data,height}=source.image;
+        uploads.push([offset.y,height,data[3]])
+      }
+    };
+    const reply=()=>{
+      // 288 static rows plus the two reserved motion slots at q=0.
+      const data=new Float32Array(320*1024*4);
+      data[144*1024*4+3]=17;
+      rays.finish({data,width:1024,rows:320,end:0})
+    };
+    const request=()=>{rays.invalidate();rays.update()};
+    for(let i=0;i<2;i++){
+      request();reply();
+      const atlas=u.rayAtlas.value;
+      resident.add(atlas);atlas.onUpdate()
+    }
+    const ready=()=>Promise.race([rays.ready(),
+      new Promise((_,reject)=>setTimeout(()=>reject(Error('Waiting for an undrawn frame')),2000))]);
+    request();
+    const before=ready();
+    reply();
+    if(!await before)throw Error('Lost field');
+    request();reply();
+    if(rays.generation!==base+3||!await ready())throw Error('Published a partial atlas');
+    request();reply();
+    poses=0;rays.update();
+    const committed=poses;
+    // A request queued while the worker was busy must keep waiters
+    // pending after the first field's last slice.
+    request();request();reply();
+    const saved=ready();
+    const stillWaiting=await Promise.race([saved.then(()=>false),
+      new Promise(resolve=>setTimeout(()=>resolve(true),0))]);
+    if(!stillWaiting)throw Error('Photo used the previous field');
+    reply();
+    if(!await saved||rays.generation!==base+7)throw Error('Did not finish the queued field');
+    rays.invalidate();rays.update(true);reply();
+    if(rays.generation!==base+8||rays.pendingUpload)throw Error('Photo preview did not refresh');
+    request();reply();
+    rays.stop();
+    return {uploads,committed,active:rays.active,pending:!!rays.pendingUpload}
+  });
+  const pair=[[0,144,2],[144,144,17]];
+  assert.deepEqual(bands,{uploads:[[0,288,2],...pair,...pair,...pair,[0,288,2],[0,288,2],pair[0]],
+    committed:1,active:false,pending:false});
+  console.log('Worker cover, cancellation, retries, canvas reuse, ray history and sliced uploads passed.')
 }finally{await browser.close()}

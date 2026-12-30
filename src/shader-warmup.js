@@ -98,6 +98,41 @@ function makeProbe(geometry,mat,instanced,colored){
   return mesh
 }
 
+// A rider can turn toward a nearby visitor just outside the frustum.
+// Queue only the active actors' missing maps after an outdoor draw. The
+// first frame may arrive long after shader compilation on the title screen.
+function warmVisitors(runtime,gl){
+  const {renderer}=runtime;
+  if(runtime.compact||!renderer.initTexture||
+    typeof requestIdleCallback!=='function'||typeof requestAnimationFrame!=='function')return;
+  runtime.warmVisitors=()=>{
+    runtime.warmVisitors=null;
+    const pending=new Set();
+    for(const {visitor} of runtime.life.people.active.values()){
+      if(!visitor?.asset)continue;
+      for(const tex of [visitor.asset.map,visitor.asset.detail]){
+        if(tex?.image&&!renderer.properties.has(tex))pending.add(tex)
+      }
+    }
+    // One upload per idle frame at most. Let draws load the rest on
+    // demand if there is no spare time or the player moves elsewhere.
+    function next(){
+      if(!pending.size)return;
+      requestAnimationFrame(()=>requestIdleCallback(deadline=>{
+        if(runtime.cancelled||gl.isContextLost()||deadline.timeRemaining()<6)return;
+        for(const tex of pending){
+          pending.delete(tex);
+          if(renderer.properties.has(tex))continue;
+          try{renderer.initTexture(tex)}catch{return}
+          next();
+          break
+        }
+      }))
+    }
+    next()
+  }
+}
+
 // Precompile deferred outdoor shaders asynchronously on background driver
 // threads so first-time frustum entries, ray-tracing activation, shadow
 // passes and ground-tile transitions do not stall live frames.
@@ -236,20 +271,7 @@ export async function warmupShaders(runtime){
     });
 
     complete=await compileList(offscreen,false)&&await compileList(screen,true);
-    // Stagger visitor texture uploads (1024x1536 + 512x768) one per idle frame
-    // after shaders compile so first-frustum visitor crowds never trigger
-    // 60-158 ms synchronous WebP upload + mipmap bursts during rides.
-    if(complete&&!runtime.compact&&typeof renderer.initTexture==='function'&&light.visitors){
-      for(const actor of light.visitors.values()){
-        for(const tex of [actor.map,actor.detail]){
-          if(!tex?.image)continue;
-          if(runtime.cancelled||gl.isContextLost())break;
-          renderer.initTexture(tex);
-          await pause(runtime.frame>0?16:0)
-        }
-        if(runtime.cancelled||gl.isContextLost())break
-      }
-    }
+    if(complete)warmVisitors(runtime,gl)
   }catch{
     // Optional warmup failed. The normal draw path can compile on demand.
   }finally{
