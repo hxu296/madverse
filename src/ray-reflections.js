@@ -11,6 +11,17 @@ import {shoreLookup,waterSlope} from './weather.js';
 // player as well as in front. The secondary image covers a limited number
 // of pixels regardless of the resolution of the primary image.
 const header=common+rayKernel+`
+// Secondary reflections do not need the 11-tap penumbra blocker search; a single
+// shadow-map comparison matches diffuse RT shading at a fraction of the taps.
+float rayShade(vec3 pos,vec3 normal){
+  if(shadeOn<.5)return 1.;
+  vec3 q=(sunVP*vec4(pos+normal*.023,1.)).xyz*.5+.5;
+  float fade=smoothstep(.338,.483,max(abs(q.x-.5),abs(q.y-.5)));
+  if(fade>=1.||q.z<0.||q.z>1.)return outsideShadow(pos,normal);
+  q.z-=.000109+.000241*(1.-max(0.,dot(normal,sun)));
+  float local=texture(shadows,q);
+  return fade>0.?mix(local,outsideShadow(pos,normal),fade):local;
+}
 vec4 surfaceFrom(vec3 viewPoint,vec3 p,vec3 n,float start,float reach){
   vec3 incident=normalize(p-viewPoint);
   vec3 ray=reflect(incident,n);
@@ -19,7 +30,7 @@ vec4 surfaceFrom(vec3 viewPoint,vec3 p,vec3 n,float start,float reach){
   RayHit h=rayTrace(eye,ray,start,reach);
   if(h.range>=reach) return vec4(0.);
   vec3 meet=eye+ray*h.range;
-  float shade=visibility(meet,h.normal);
+  float shade=rayShade(meet,h.normal);
   vec3 color=litAt(h.diffuse,h.normal,shade,meet);
   if(h.layer>.5){
     float through=pow(max(0.,dot(ray,sun)),3.);

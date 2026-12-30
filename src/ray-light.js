@@ -251,7 +251,10 @@ export class RayLight{
     const [current,previous,smooth]=this.targets;
     u.rayHistory.value=previous.texture;
     u.rayHistoryWeight.value=Math.min(.911,this.frames/(1.+this.frames));
-    u.raySamples.value=photo?(software?2:4):q===2&&!software&&!compact?2:1;
+    // Temporal accumulation (~11-frame EMA) + 16-tap bilateral filter already
+    // resolve 1 spp cleanly during camera motion; step up to 2 spp when still.
+    const steadyHigh=q===2&&!software&&!compact&&this.optics.rayBudget.cameraStill;
+    u.raySamples.value=photo?(software?2:4):steadyHigh?2:1;
     u.raySun.value=q>0||photo?this.sunStrength:0;
     u.rayPhase.value.set((this.frames*.7548776662)%1,(this.frames*.569840291)%1);
     u.rayEye.value.copy(cam.matrixWorld);

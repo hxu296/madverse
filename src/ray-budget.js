@@ -37,13 +37,13 @@ export class RayBudget{
   reflection(quality,compact,software,photo){
     if(compact)return photo?82000:29800;
     if(photo)return software?828000:1430000;
-    const quota=software?[38000,62600,146000][quality]:[54000,158000,391000][quality];
-    return quota*[.44,.72,1][this.level]*(this.cameraStill&&this.level>0?1.92:1)
+    const quota=software?[38000,62600,146000][quality]:[54000,158000,250000][quality];
+    return quota*[.44,.72,1][this.level]*(this.cameraStill&&this.level>0?1.35:1)
   }
   diffuse(quality,compact,software,photo){
     if(compact)return photo?21000:11520;
     if(photo)return software?89100:186000;
-    const size=software?[15700,20736,32400][quality]:[16800,38000,78000][quality];
+    const size=software?[15700,20736,32400][quality]:[16800,38000,56000][quality];
     return size*[.49,.741,1][this.level]
   }
 }
