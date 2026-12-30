@@ -56,6 +56,7 @@ uniform float time;
 uniform float shadeOn;
 uniform float haze;
 uniform float highQuality;
+uniform float shadowQuality;
 vec4 tex(float id,vec2 uv){return texture(palette,vec3(uv,id));}
 float hash12(vec2 p){
   vec3 a=fract(vec3(p.xyx)*vec3(.1031,.1030,.0973));
@@ -100,7 +101,7 @@ float outsideShadow(vec3 pos,vec3 normal){
   if(fade>=1.||q.z<0.||q.z>1.)return 1.;
   q.z-=.00029+.00052*(1.-max(0.,dot(normal,sun)));
   float cover=texture(outsideMap,q);
-  if(highQuality>.5){
+  if(shadowQuality>.5){
     vec2 v=vec2(farPixel*.95,farPixel*.34);
     cover=(cover+texture(outsideMap,q+vec3(v,0.))+
       texture(outsideMap,q-vec3(v,0.)))*.333333;
@@ -115,7 +116,7 @@ float visibility(vec3 pos,vec3 normal){
   float distant=fade>0.?outsideShadow(pos,normal):1.;
   float bias=.000109+.000241*(1.-max(0.,dot(normal,sun)));
   q.z-=bias;
-  if(highQuality<.5)return mix(texture(shadows,q),distant,fade);
+  if(shadowQuality<.5)return mix(texture(shadows,q),distant,fade);
   // The two packed channels in the local cascade record the distance to
   // the casting surface and whether wind affects it. The sun subtends
   // about half a degree, so a leaf 10 m up has a 9 cm penumbra.
@@ -135,12 +136,12 @@ float visibility(vec3 pos,vec3 normal){
     q.xy+=vec2(.000372*stir,.000189*sin(phase*1.61))*leafWeight;
   }
   float spread=.00465*max(0.,gap-.106)/72.;
-  float base=highQuality>1.5?.861:.743;
-  float r=texel*base+spread*(highQuality>1.5?.631:.827);
+  float base=shadowQuality>1.5?.861:.743;
+  float r=texel*base+spread*(shadowQuality>1.5?.631:.827);
   vec2 v=vec2(.813,.309)*r;
   float k=texture(shadows,q+vec3(v,0.))+texture(shadows,q-vec3(v,0.))+
       texture(shadows,q+vec3(v.y,-v.x,0.))+texture(shadows,q+vec3(-v.y,v.x,0.));
-  if(highQuality>1.5){
+  if(shadowQuality>1.5){
     v=vec2(-.571,1.388)*r;
     k=(k+texture(shadows,q+vec3(v,0.))+texture(shadows,q-vec3(v,0.))+
       texture(shadows,q+vec3(v.y,-v.x,0.))+texture(shadows,q+vec3(-v.y,v.x,0.)))*.5;
@@ -313,7 +314,7 @@ export class Light {
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},
       palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
-      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1}
+      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},shadowQuality:{value:1}
     };
     this.distant=new DistantShadow(world,this.u);
     this.solid=material(this.u,objVert,objFrag);
@@ -384,7 +385,7 @@ export class Light {
       minFilter:T.NearestFilter,magFilter:T.NearestFilter});
     this.u.blockers.value=this.target.texture;
     this.u.shadows.value=d;this.u.texel.value=1/s;
-    this.u.highQuality.value=q;this.u.haze.value=q===0?.000887:.000578;
+    this.u.highQuality.value=q;this.u.shadowQuality.value=q;this.u.haze.value=q===0?.000887:.000578;
     this.last=null
   }
   updateShadow(scene,pos,force=false){

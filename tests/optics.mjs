@@ -70,6 +70,20 @@ opt2x.software=true;
 opt2x.targets(320,180,2);
 assert.equal(opt2x.samples,0);
 
+// Saved High photos keep the full 0.75x gather scale even on 4x-only devices
+// where MSAA sample count does not change between interactive and capture.
+const opt4Only=makeOptics([4],[4]);
+opt4Only.reflections.render=opt4Only.rays.render=()=>{};
+opt4Only.targets(1708,960,2,-1);
+assert.equal(opt4Only.samples,4);
+assert.equal(opt4Only.low.width,Math.floor(1708*.625));
+assert.equal(opt4Only.low.height,Math.floor(960*.625));
+opt4Only.targets(1708,960,2,0);
+assert.equal(opt4Only.low.width,Math.floor(1708*.75),'Saved photo restores full 0.75x gather on 4x-only GPU');
+assert.equal(opt4Only.low.height,Math.floor(960*.75));
+opt4Only.targets(1708,960,2,-1);
+assert.equal(opt4Only.low.width,Math.floor(1708*.625),'Interactive mode resumes 0.625x gather');
+
 const src=optics.final.fragmentShader;
 const luma=src.match(/float luma\([^}]*\}/)[0];
 const filter=src.slice(src.indexOf('vec3 lowpass('),src.lastIndexOf('void main(){'));

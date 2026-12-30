@@ -159,12 +159,13 @@ vec3 tone(vec3 c){
   s+=vec3(.011,.009,.006)*smoothstep(.024,.188,y)*(1.-smoothstep(.194,.407,y));
   return s;
 }
-vec3 lowpass(vec2 v){
-  vec3 color=texture2D(colorBuffer,v).rgb;
-  vec3 a=texture2D(colorBuffer,v+vec2(-pixel.x,0.)).rgb;
-  vec3 b=texture2D(colorBuffer,v+vec2(pixel.x,0.)).rgb;
-  vec3 c=texture2D(colorBuffer,v+vec2(0.,pixel.y)).rgb;
-  vec3 d=texture2D(colorBuffer,v-vec2(0.,pixel.y)).rgb;
+vec3 lowpass(vec2 v,out vec4 tapCenter,out vec3 tapW,out vec3 tapE,out vec3 tapN,out vec3 tapS){
+  tapCenter=texture2D(colorBuffer,v);
+  vec3 color=tapCenter.rgb;
+  vec3 a=tapW=texture2D(colorBuffer,v+vec2(-pixel.x,0.)).rgb;
+  vec3 b=tapE=texture2D(colorBuffer,v+vec2(pixel.x,0.)).rgb;
+  vec3 c=tapN=texture2D(colorBuffer,v+vec2(0.,pixel.y)).rgb;
+  vec3 d=tapS=texture2D(colorBuffer,v-vec2(0.,pixel.y)).rgb;
   vec3 av=(a+b+c+d)*.25;
   // The two sky samples next to a wire can agree even though its
   // center is dark. Include a color difference for red and green leaves
@@ -194,9 +195,14 @@ vec3 lowpass(vec2 v){
   vec3 detail=color+clamp(delta*.064,vec3(-.008),vec3(.008));
   return clamp(mix(detail,filtered,weight),vec3(.0),vec3(3.28));
 }
+vec3 lowpass(vec2 v){
+  vec4 tc;vec3 tw,te,tn,ts;
+  return lowpass(v,tc,tw,te,tn,ts);
+}
 void main(){
   vec2 v=st;
-  vec3 color=lowpass(st);
+  vec4 tapCenter;vec3 tapW,tapE,tapN,tapS;
+  vec3 color=lowpass(st,tapCenter,tapW,tapE,tapN,tapS);
   float z=depth(st);
   vec4 field=texture2D(lightField,v);
   float total=1.;
@@ -218,11 +224,12 @@ void main(){
   }
   // Opaque materials can attenuate screen-space contact shadowing.
   // Fine grasses need only a small fraction of that coarse estimate.
-  ao=clamp(ao/total,0.,.54)*texture2D(colorBuffer,v).a;
+  float surfaceMask=tapCenter.a;
+  ao=clamp(ao/total,0.,.54)*surfaceMask;
   glow*=.111111;
   color*=1.-ao*vec3(1.03,.981,.92);
   ${applyLocal}
-  color=applyRays(color,v,z,texture2D(colorBuffer,v).a);
+  color=applyRays(color,v,z,surfaceMask);
   color+=glow*vec3(.18,.158,.132)*(1.-color*.61);
   // Soft forward scattering towards low sun. Objects in front of the
   // sun interrupt it through the sampled depth along the projected ray.
@@ -243,7 +250,7 @@ void main(){
   vec2 lens=(v-.5)*1.5;
   color*=1.024-.121*dot(lens,lens);
   color+=(randomN(gl_FragCoord.xy+floor(frameTime*17.))-.5)*.0105;
-  color=resolve(color,z);
+  color=resolveWith(color,z,tapCenter.rgb,tapE,tapW,tapN,tapS);
   gl_FragColor=vec4(clamp(color,0.,1.),packDepth(z));
 }`;
 export class Optics{
@@ -285,10 +292,17 @@ export class Optics{
     const baseSamples=this.software||this.compact||q<2?0:4;
     const temporal=q>0||!!this.autoAA||!!this.lens;
     const wide=keepHighlights(this.highlightSupport,w,h,baseSamples,q);
+    const photo=!!this.capturing||still>=0;
     // Halve interactive HDR sample storage alongside TAA. Keep 4x for
     // captures (including direct photograph calls) and 8-bit targets.
-    const samples=baseSamples&&wide&&this.highlightSupport.two&&!this.capturing&&still<0?2:baseSamples;
-    if(this.image?.width===w&&this.image.height===h&&this.samples===samples&&q===this.q&&this.history===temporal&&this.wide===wide)return;
+    const samples=baseSamples&&wide&&this.highlightSupport.two&&!photo?2:baseSamples;
+    const local=!this.compact&&q>0;
+    // Keep the full 0.75x gather scale for saved High photos; interactive High
+    // uses 0.625x (still >2x Balanced pixels) to cut gather bandwidth by 31%.
+    const factor=this.software?.42:q===0?.45:q===2?(photo?.75:.625):.57;
+    const lowW=Math.max(1,Math.floor(w*factor)),lowH=Math.max(1,Math.floor(h*factor));
+    if(this.image?.width===w&&this.image.height===h&&this.samples===samples&&q===this.q&&
+      this.history===temporal&&this.wide===wide&&this.low?.width===lowW&&this.low.height===lowH&&this.local===local)return;
     this.history=temporal;
     this.q=q;
     this.temporal.resize(w,h,temporal);
@@ -300,9 +314,8 @@ export class Optics{
       type:wide?T.HalfFloatType:T.UnsignedByteType,
       minFilter:T.LinearFilter,magFilter:T.LinearFilter
     });
-    this.local=!this.compact&&q>0;
-    const factor=this.software?.42:q===0?.45:q===2?.75:.57;
-    this.low=new T.WebGLRenderTarget(Math.max(1,Math.floor(w*factor)),Math.max(1,Math.floor(h*factor)),{depthBuffer:false,count:this.local?2:1});
+    this.local=local;
+    this.low=new T.WebGLRenderTarget(lowW,lowH,{depthBuffer:false,count:this.local?2:1});
     this.u.pixel.value.set(1/w,1/h);
     this.u.pitch.value.set(1/this.low.width,1/this.low.height);
     this.u.colorBuffer.value=this.image.texture;this.u.zBuffer.value=this.image.depthTexture;
