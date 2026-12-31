@@ -1,5 +1,5 @@
 import {strict as assert} from 'node:assert';
-import {Mesh,PerspectiveCamera,ShaderMaterial,Vector4} from 'three';
+import {BufferAttribute,BufferGeometry,EqualDepth,Group,LessEqualDepth,Mesh,PerspectiveCamera,ShaderMaterial,Vector4} from 'three';
 import {Optics} from '../src/optics.js';
 import {RayBudget} from '../src/ray-budget.js';
 import {RayLight} from '../src/ray-light.js';
@@ -102,5 +102,59 @@ reflections.render(reflector,c,1,-1);
 assert.equal(reflections.target,null);
 assert.equal(uniforms.rayReflection.value,null);
 assert.equal(uniforms.rayViewport.value.x,0);
+
+// With full pre-pass support (renderer.clear present), the occluder depth
+// target follows the settled reflection target without reallocating on motion,
+// runs opaque -> erode -> depth pre-pass -> EqualDepth trace, and disposes cleanly.
+const prepassPasses=[];
+const prepassRenderer={
+  autoClear:true,
+  getClearAlpha(){return 1},
+  setClearAlpha(){},
+  setRenderTarget(){},
+  clear(){},
+  render(sc){
+    if(sc===prepassOptics.reflections.occluderScene)prepassPasses.push('occ');
+    else if(sc===prepassOptics.reflections.erodeScene)prepassPasses.push('erode');
+    else if(sc===prepassOptics.reflections.scene){
+      const m=sc.children[0].material;
+      prepassPasses.push(m.colorWrite===false?'depth':(m.depthFunc===EqualDepth&&!m.depthWrite?'trace-eq':'trace'));
+    }
+  }
+};
+const prepassUniforms={rayHeader:{value:new Vector4(1)},rayViewport:{value:new Vector4()},rayReflection:{value:null}};
+const prepassOptics=new Optics(prepassRenderer,null,false,false,{u:prepassUniforms});
+prepassOptics.targets(1708,960,2);
+const geo=new BufferGeometry();
+geo.setAttribute('position',new BufferAttribute(new Float32Array([0,0,0,1,0,0,0,1,0]),3));
+geo.setAttribute('tile',new BufferAttribute(new Float32Array([-1,-1,-1]),1));
+const glassMesh=new Mesh(geo,new ShaderMaterial());
+glassMesh.material.userData.raySurface='glass';
+const worldGroup=new Group();
+worldGroup.add(glassMesh);
+prepassOptics.rayBudget.update(c,.016,true,false,false);
+prepassOptics.reflections.render(worldGroup,c,2,-1);
+assert.deepEqual(prepassPasses,['occ','erode','depth','trace-eq']);
+const occ=prepassOptics.reflections.occluder;
+assert(occ);
+assert.equal(occ.width,prepassOptics.reflections.target.width);
+assert.equal(occ.height,prepassOptics.reflections.target.height);
+const traceMat=prepassOptics.reflections.shader(glassMesh.material,'glass');
+assert.equal(traceMat.depthWrite,true);
+assert.equal(traceMat.depthFunc,LessEqualDepth);
+let occDisposed=0;
+occ.addEventListener('dispose',()=>occDisposed++);
+for(let j=0;j<11;j++){prepassOptics.rayBudget.update(c,.016,true,false,false);prepassOptics.reflections.render(worldGroup,c,2,-1)}
+assert.equal(prepassOptics.reflections.occluder,occ);
+assert(!occ.scissorTest);
+c.position.x+=.12;
+prepassOptics.rayBudget.update(c,.016,true,false,false);
+prepassOptics.reflections.render(worldGroup,c,2,-1);
+assert.equal(prepassOptics.reflections.occluder,occ);
+assert(occ.scissorTest);
+prepassUniforms.rayHeader.value.x=0;
+prepassOptics.reflections.render(worldGroup,c,2,-1);
+assert.equal(prepassOptics.reflections.occluder,null);
+assert(occDisposed>=1);
 
 console.log('Automatic ray budget, very slow frames, settling, recovery, manual and photo modes pass.');
