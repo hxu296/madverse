@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {Batch, rgb, shade, unit, cross, vec} from './mesh.js';
+import {Batch, rgb, unit, cross, vec} from './mesh.js';
 import {PI, TAU, clamp, mix} from './geo.js';
 import {common, relief, material} from './light.js';
 import {physicallyBased} from './surface.js';
@@ -21,40 +21,43 @@ export const BUCKY_JOINT_COUNT = BUCKY_JOINTS.length;
 export const BUCKY_RIG = [
   {name: 'root', parent: -1, pos: [0, 0.78, 0]},
   {name: 'torso', parent: 0, pos: [0, 0.06, 0]},
-  {name: 'head', parent: 1, pos: [0, 0.58, 0.01]},
-  {name: 'tail', parent: 0, pos: [0, -0.02, -0.16]},
-  {name: 'lUpperArm', parent: 1, pos: [0.242, 0.448, 0.0]},
+  {name: 'head', parent: 1, pos: [0, 0.58, 0.015]},
+  {name: 'tail', parent: 0, pos: [0, -0.02, -0.17]},
+  {name: 'lUpperArm', parent: 1, pos: [0.255, 0.445, 0.0]},
   {name: 'lForearm', parent: 4, pos: [0, -0.255, 0]},
   {name: 'lPaw', parent: 5, pos: [0, -0.235, 0]},
-  {name: 'rUpperArm', parent: 1, pos: [-0.242, 0.448, 0.0]},
+  {name: 'rUpperArm', parent: 1, pos: [-0.255, 0.445, 0.0]},
   {name: 'rForearm', parent: 7, pos: [0, -0.255, 0]},
   {name: 'rPaw', parent: 8, pos: [0, -0.235, 0]},
-  {name: 'lThigh', parent: 0, pos: [0.135, -0.06, 0]},
-  {name: 'lShin', parent: 10, pos: [0, -0.32, 0]},
+  {name: 'lThigh', parent: 0, pos: [0.142, -0.055, 0]},
+  {name: 'lShin', parent: 10, pos: [0, -0.325, 0]},
   {name: 'lFoot', parent: 11, pos: [0, -0.28, 0]},
-  {name: 'rThigh', parent: 0, pos: [-0.135, -0.06, 0]},
-  {name: 'rShin', parent: 13, pos: [0, -0.32, 0]},
+  {name: 'rThigh', parent: 0, pos: [-0.142, -0.055, 0]},
+  {name: 'rShin', parent: 13, pos: [0, -0.325, 0]},
   {name: 'rFoot', parent: 14, pos: [0, -0.28, 0]}
 ];
 
 const CARDINAL = 0xc5050c;
-const CREAM = 0xf5f1e6;
-const CHARCOAL = 0x222328;
-const JET = 0x15161a;
-const DARK_FUR = 0x26262a;
-const SHORTS = 0x25272d;
-const TONGUE = 0xc74d59;
-const EAR_INNER = 0x5c4749;
+const CREAM = 0xf2ede2;
+const DARK_BROWN = 0x3b2312;
+const DEEP_BROWN = 0x311c0d;
+const PAW_BROWN = 0x6a4420;
+const NOSE_DARK = 0x1a0f08;
+const MOUTH_DARK = 0x120a06;
 
-// Smooth loft along Y with optional elliptical cross-section, Z offset, and sculpted cheek/fluff modulation.
-function loftY(batch, sections, sides, tile, color = CREAM, mod = null) {
+// Signed power helper for soft-cornered super-ellipse pillow forms.
+const spow = (v, p) => Math.sign(v) * Math.pow(Math.abs(v), p);
+
+// Smooth loft along Y with optional super-ellipse cross-section and vertex modulation.
+function loftY(batch, sections, sides, tile, color = CREAM, mod = null, superExp = 1.0) {
   const start = batch.tile.length;
   const rings = sections.map((sec, k) => {
     const [y, rx, rz = rx, cz = 0, cx = 0] = sec;
     const pts = [];
     for (let j = 0; j < sides; j++) {
       const a = (j / sides) * TAU;
-      const s = Math.sin(a), c = Math.cos(a);
+      const s = superExp === 1.0 ? Math.sin(a) : spow(Math.sin(a), superExp);
+      const c = superExp === 1.0 ? Math.cos(a) : spow(Math.cos(a), superExp);
       let x = cx + rx * s;
       let z = cz + rz * c;
       let yy = y;
@@ -91,7 +94,7 @@ function loftY(batch, sections, sides, tile, color = CREAM, mod = null) {
       }
     }
   }
-  // Cap bottom & top poles cleanly so no pinhole can ever appear from above or below
+  // Cap bottom & top poles cleanly with outward-facing normals
   for (const top of [false, true]) {
     const k = top ? rings.length - 1 : 0;
     const ring = rings[k];
@@ -109,9 +112,10 @@ function loftY(batch, sections, sides, tile, color = CREAM, mod = null) {
   }
 }
 
-// Smooth loft along Z (great for snout, tail, sneakers).
+// Smooth loft along Z with automatic outward winding & pole caps (for muzzle, tail, sneakers).
 function loftZ(batch, sections, sides, tile, color = CREAM, mod = null) {
   const start = batch.tile.length;
+  const forward = sections[sections.length - 1][0] >= sections[0][0];
   const rings = sections.map((sec, k) => {
     const [z, rx, ry = rx, cy = 0, cx = 0] = sec;
     const pts = [];
@@ -140,9 +144,10 @@ function loftZ(batch, sections, sides, tile, color = CREAM, mod = null) {
       const kPrev = Math.max(0, k - 1);
       const kNext = Math.min(rings.length - 1, k + 1);
       const tanB = vec(rings[kPrev][j], rings[kNext][j]);
-      let n = cross(tanB, tanA);
+      let n = forward ? cross(tanA, tanB) : cross(tanB, tanA);
       if (Math.hypot(...n) < 1e-6) {
-        n = [0, 0, k === 0 ? -1 : 1];
+        const zDir = forward ? (k === 0 ? -1 : 1) : (k === 0 ? 1 : -1);
+        n = [0, 0, zDir];
       } else {
         n = unit(n);
       }
@@ -150,8 +155,26 @@ function loftZ(batch, sections, sides, tile, color = CREAM, mod = null) {
       if (k > 0) {
         const a = start + (k - 1) * sides + j;
         const b = start + (k - 1) * sides + next;
-        batch.idx.push(a, a + sides, b + sides, a, b + sides, b);
+        if (forward) batch.idx.push(a, b, b + sides, a, b + sides, a + sides);
+        else batch.idx.push(a, a + sides, b + sides, a, b + sides, b);
       }
+    }
+  }
+  // Cap front & back poles cleanly
+  for (const end of [false, true]) {
+    const k = end ? rings.length - 1 : 0;
+    const ring = rings[k];
+    const center = [0, 0, 0];
+    for (const p of ring) { center[0] += p[0]; center[1] += p[1]; center[2] += p[2]; }
+    center[0] /= sides; center[1] /= sides; center[2] /= sides;
+    const zSign = (end === forward) ? 1 : -1;
+    const cIdx = batch.tile.length;
+    batch.v(center, [0, 0, zSign], col, 0.5, end ? 1 : 0, tile);
+    const ringStart = start + k * sides;
+    for (let j = 0; j < sides; j++) {
+      const next = (j + 1) % sides;
+      if (zSign > 0) batch.idx.push(cIdx, ringStart + j, ringStart + next);
+      else batch.idx.push(cIdx, ringStart + next, ringStart + j);
     }
   }
 }
@@ -163,8 +186,8 @@ function addPart(batch, joints, jointName, fn) {
   for (let i = from; i < batch.tile.length; i++) joints.push(idx);
 }
 
-// Smooth tapered capsule between point a and point b (for fingers, thumbs, brows).
-function addCapsule(batch, a, b, ra, rb, color, tile, segs = 7) {
+// Smooth tapered capsule between point a and point b (for chunky plush fingers, thumbs, ears).
+function addCapsule(batch, a, b, ra, rb, color, tile, segs = 8) {
   const dir = unit(vec(a, b));
   const ref = Math.abs(dir[1]) > 0.92 ? [0, 0, 1] : [0, 1, 0];
   const right = unit(cross(dir, ref));
@@ -188,10 +211,11 @@ function addCapsule(batch, a, b, ra, rb, color, tile, segs = 7) {
         center[1] + radial[1] * radius,
         center[2] + radial[2] * radius
       ];
+      const perp = Math.sqrt(Math.max(0.01, 1 - axialNormalBias * axialNormalBias));
       const n = unit([
-        radial[0] * Math.sqrt(Math.max(0.01, 1 - axialNormalBias * axialNormalBias)) + dir[0] * axialNormalBias,
-        radial[1] * Math.sqrt(Math.max(0.01, 1 - axialNormalBias * axialNormalBias)) + dir[1] * axialNormalBias,
-        radial[2] * Math.sqrt(Math.max(0.01, 1 - axialNormalBias * axialNormalBias)) + dir[2] * axialNormalBias
+        radial[0] * perp + dir[0] * axialNormalBias,
+        radial[1] * perp + dir[1] * axialNormalBias,
+        radial[2] * perp + dir[2] * axialNormalBias
       ]);
       ring.push([pos, n]);
     }
@@ -204,8 +228,10 @@ function addCapsule(batch, a, b, ra, rb, color, tile, segs = 7) {
     const r = Math.max(0.001, Math.cos(phi) * ra);
     pushRing([a[0] + dir[0] * t, a[1] + dir[1] * t, a[2] + dir[2] * t], r, Math.sin(phi));
   }
-  const mid = [mix(a[0], b[0], 0.5), mix(a[1], b[1], 0.5), mix(a[2], b[2], 0.5)];
-  if (len > 0.01) pushRing(mid, (ra + rb) * 0.5, 0);
+  if (len > 0.01) {
+    const mid = [mix(a[0], b[0], 0.5), mix(a[1], b[1], 0.5), mix(a[2], b[2], 0.5)];
+    pushRing(mid, (ra + rb) * 0.5, 0);
+  }
   for (let i = 0; i <= capSteps; i++) {
     const phi = (i / capSteps) * PI * 0.5;
     const t = Math.sin(phi) * rb;
@@ -233,239 +259,228 @@ export function buildBuckyGeometry() {
   const m = new Batch();
   const joints = [];
 
-  // 0. ROOT: Pelvis / Athletic Shorts Waist & Hip Shell
+  // 0. ROOT: Plush Dark-Chocolate-Brown Furry Pelvis under the loose sweater hem
   addPart(m, joints, 'root', () => {
     loftY(m, [
-      [-0.145, 0.16, 0.145, -0.005],
-      [-0.11, 0.215, 0.175, -0.005],
-      [-0.05, 0.232, 0.188, -0.004],
-      [0.02, 0.228, 0.184, 0.0],
-      [0.085, 0.212, 0.172, 0.0],
-      [0.105, 0.14, 0.12, 0.0]
-    ], 20, 9, SHORTS);
+      [-0.145, 0.195, 0.165, -0.005],
+      [-0.08, 0.235, 0.192, -0.005],
+      [0.00, 0.242, 0.195, 0.0],
+      [0.075, 0.215, 0.175, 0.0]
+    ], 18, 9, DEEP_BROWN);
   });
 
-  // 1. TORSO: Iconic Cardinal Red & Cream-White Striped Collegiate Turtleneck Sweater
+  // 1. TORSO: Relaxed, Bloused Vertical-Striped Collegiate Turtleneck Sweater
+  // Solid red bottom hem band hanging over hips -> vertical red/white torso -> thick vertical-striped turtleneck!
   addPart(m, joints, 'torso', () => {
-    // Barrel athletic mascot torso with snug hem, rounded chest, broad shoulders, and folded turtleneck
     loftY(m, [
-      [-0.035, 0.15, 0.13, 0.0],
-      [-0.015, 0.226, 0.184, 0.002],
-      [0.045, 0.242, 0.196, 0.006],
-      [0.125, 0.252, 0.205, 0.012],
-      [0.215, 0.258, 0.208, 0.016],
-      [0.315, 0.264, 0.205, 0.016],
-      [0.41, 0.278, 0.196, 0.01],
-      [0.48, 0.262, 0.176, 0.006],
-      [0.525, 0.195, 0.152, 0.005],
-      // Folded red turtleneck collar
-      [0.542, 0.142, 0.136, 0.008],
-      [0.578, 0.148, 0.142, 0.008],
-      [0.618, 0.146, 0.14, 0.008],
-      [0.635, 0.124, 0.12, 0.008],
-      [0.628, 0.075, 0.075, 0.008]
-    ], 28, 7, CREAM);
+      [-0.135, 0.232, 0.185, 0.002],
+      [-0.115, 0.278, 0.218, 0.006], // solid red ribbed bottom hem
+      [-0.065, 0.288, 0.226, 0.010], // loose bloused waist drape
+      [0.025, 0.286, 0.226, 0.014],
+      [0.125, 0.284, 0.224, 0.018],
+      [0.235, 0.285, 0.222, 0.020],
+      [0.345, 0.288, 0.216, 0.016],
+      [0.435, 0.285, 0.202, 0.010],
+      [0.495, 0.235, 0.178, 0.008],
+      // Thick ribbed vertical-striped turtleneck collar hugging under Bucky's chin
+      [0.525, 0.188, 0.168, 0.010],
+      [0.568, 0.194, 0.174, 0.010],
+      [0.612, 0.192, 0.172, 0.010],
+      [0.635, 0.165, 0.150, 0.010]
+    ], 32, 7, CREAM, (x, y, z, a) => {
+      // Gentle natural fabric blousing fold just above the red bottom hem
+      const blouse = Math.exp(-(((y + 0.05) / 0.06) ** 2)) * (0.007 * Math.cos(a * 5 + y * 9));
+      return [x * (1 + blouse), y, z * (1 + blouse)];
+    }, 0.88);
   });
 
-  // 2. HEAD: Sculpted Oversized Plush Badger Mascot Head
+  // 2. HEAD: Iconic Official Costumed Bucky Badger Head!
+  // Wide soft-cornered pillow-trapezoid silhouette with gently dipped crown, integrated
+  // small dark-brown corner ears at top-left & top-right, plush white cheeks, dark-brown muzzle,
+  // and big cheerful open smile!
   addPart(m, joints, 'head', () => {
-    // Main sculpted pear-shaped badger head with wide fluffy cheeks and rounded crown
     loftY(m, [
-      [-0.01, 0.06, 0.06, 0.0],
-      [0.025, 0.155, 0.145, 0.01],
-      [0.065, 0.228, 0.196, 0.018],
-      [0.115, 0.268, 0.215, 0.02],
-      [0.17, 0.272, 0.222, 0.016],
-      [0.225, 0.252, 0.22, 0.01],
-      [0.285, 0.232, 0.215, 0.002],
-      [0.345, 0.214, 0.205, -0.006],
-      [0.40, 0.19, 0.184, -0.014],
-      [0.448, 0.15, 0.148, -0.02],
-      [0.482, 0.095, 0.096, -0.022],
-      [0.502, 0.018, 0.018, -0.022]
-    ], 32, 1, CREAM, (x, y, z, a) => {
-      // Sculpt fluffy mascot cheek tufts on the lower sides & subtle brow fullness
-      const side = Math.abs(Math.sin(a));
-      const cheekBand = Math.exp(-(((y - 0.145) / 0.065) ** 2));
-      const cheekFluff = side * side * cheekBand * (0.024 + 0.008 * Math.cos(a * 6));
-      const browBand = Math.exp(-(((y - 0.295) / 0.042) ** 2)) * Math.max(0, Math.cos(a));
-      const frontFlat = Math.max(0, Math.cos(a)) * Math.exp(-(((y - 0.24) / 0.055) ** 2));
+      [-0.010, 0.145, 0.135, 0.010],
+      [0.022, 0.235, 0.188, 0.016],
+      [0.065, 0.282, 0.212, 0.018],
+      [0.125, 0.305, 0.222, 0.018],
+      [0.195, 0.312, 0.224, 0.015],
+      [0.268, 0.308, 0.222, 0.010],
+      [0.340, 0.300, 0.216, 0.005],
+      [0.408, 0.290, 0.205, 0.000],
+      [0.460, 0.272, 0.184, -0.004],
+      [0.492, 0.225, 0.145, -0.006],
+      [0.506, 0.135, 0.085, -0.006],
+      [0.510, 0.028, 0.022, -0.006]
+    ], 36, 1, CREAM, (x, y, z, a) => {
+      const ax = Math.abs(x);
+      // Integrated top-left & top-right corner ear peaks + gentle dip across the center crown!
+      const topT = clamp((y - 0.36) / 0.15);
+      const earCorner = Math.exp(-(((ax - 0.255) / 0.088) ** 2)) * Math.exp(-(((z - 0.01) / 0.115) ** 2));
+      const centerDip = Math.exp(-((ax / 0.125) ** 2));
+      const dy = topT * (0.056 * earCorner - 0.028 * centerDip);
+      // Slight trapezoid widening at upper corners + plump pillowy lower cheeks
+      const earFlare = topT * earCorner * 0.022;
+      const cheekFull = Math.exp(-(((y - 0.175) / 0.085) ** 2)) * Math.max(0, Math.abs(Math.sin(a)) - 0.25) * 0.016;
+      // Gently flatten the front plane slightly around the eyes so brows & cheeks frame the muzzle cleanly
+      const frontDoming = Math.max(0, Math.cos(a)) * Math.exp(-(((y - 0.24) / 0.14) ** 2)) * 0.012;
       return [
-        x + Math.sign(x) * cheekFluff,
-        y,
-        z + browBand * 0.016 - frontFlat * 0.008
+        x + Math.sign(x) * (earFlare + cheekFull),
+        y + dy,
+        z + frontDoming
       ];
-    });
+    }, 0.78);
 
-    // Sculpted protruding tapered badger snout smoothly blending into face (+Z)
-    loftZ(m, [
-      [0.125, 0.138, 0.095, 0.165],
-      [0.18, 0.128, 0.088, 0.168],
-      [0.235, 0.104, 0.074, 0.174],
-      [0.285, 0.076, 0.056, 0.18],
-      [0.328, 0.052, 0.041, 0.184],
-      [0.352, 0.024, 0.02, 0.186]
-    ], 22, 2, CREAM, (x, y, z, a) => {
-      // Slight rounded upper muzzle bridge & plump muzzle pads on the sides
-      const pad = Math.exp(-(((z - 0.26) / 0.05) ** 2)) * Math.max(0, -Math.sin(a)) * Math.abs(Math.cos(a));
-      return [x * (1 + pad * 0.08), y - pad * 0.008, z];
-    });
-
-    // Glossy black badger nose button at snout tip
-    m.oval(0, 0.194, 0.356, 0.046, 0.032, 0.030, JET, 16, 10, 3);
-
-    // Cheerful confident UW Bucky mascot grin (curved upward happy smile with bright teeth & rosy tongue)
-    // Lower chin/jaw cushion
-    m.oval(0, 0.082, 0.200, 0.095, 0.048, 0.080, CREAM, 16, 8, 2);
-    // Happy curved open grin cavity + cheerful upturned smile corners
-    m.oval(0, 0.118, 0.244, 0.072, 0.025, 0.036, JET, 14, 8, 5);
+    // Subtle 3D plush ear-tip accents nestled cleanly on the top-left & top-right corners
     for (const s of [-1, 1]) {
-      // Smiling lip corners sweeping up into the cheeks!
-      addCapsule(m, [s * 0.048, 0.122, 0.264], [s * 0.094, 0.146, 0.236], 0.014, 0.009, JET, 5, 7);
+      m.oval(s * 0.258, 0.472, 0.008, 0.048, 0.048, 0.042, DARK_BROWN, 12, 8, 6);
     }
-    // Bright cheerful upper grin teeth bar cleanly visible inside the smile
-    m.oval(0, 0.128, 0.262, 0.056, 0.010, 0.020, CREAM, 12, 6, 5);
-    // Friendly rosy tongue peek at bottom center of grin
-    m.oval(0, 0.106, 0.264, 0.034, 0.011, 0.018, TONGUE, 10, 6, 5);
 
-    // Expressive gleaming mascot eyes & proud, playful angled badger brows
+    // Plump, rounded DARK-CHOCOLATE-BROWN plush badger muzzle projecting from center of face!
+    // Matches bucky-hero.jpg: broad warm-dark-brown pillowy snout sitting right over the happy open smile!
+    loftZ(m, [
+      [0.165, 0.118, 0.072, 0.218],
+      [0.215, 0.116, 0.070, 0.216],
+      [0.265, 0.102, 0.062, 0.218],
+      [0.308, 0.076, 0.048, 0.220],
+      [0.336, 0.045, 0.030, 0.222],
+      [0.350, 0.016, 0.012, 0.222]
+    ], 22, 2, DARK_BROWN);
+
+    // Smooth dark nose button nestled on the upper-front tip of the brown muzzle
+    m.oval(0, 0.232, 0.340, 0.042, 0.025, 0.026, NOSE_DARK, 14, 8, 3);
+
+    // Wide, joyful open U-shaped mascot smile tucked directly beneath the plump brown muzzle!
+    // Soft plush cream lower chin cushion cradling the smile
+    m.oval(0, 0.078, 0.206, 0.130, 0.054, 0.078, CREAM, 18, 8, 1);
+    // Joyful dark open smile cavity cradled right under the brown snout
+    m.oval(0, 0.144, 0.242, 0.092, 0.044, 0.042, MOUTH_DARK, 18, 10, 5);
+    // Cheerful upturned smile corners hugging up alongside the brown muzzle
     for (const s of [-1, 1]) {
-      // Eye white/iris orb slightly proud of eye socket
-      m.oval(s * 0.084, 0.258, 0.206, 0.039, 0.045, 0.026, CREAM, 16, 10, 4);
-      // Confident yet cheerful mascot brow (raised inner corner so he looks spirited & welcoming!)
-      addCapsule(
-        m,
-        [s * 0.036, 0.312, 0.222],
-        [s * 0.130, 0.326, 0.186],
-        0.019, 0.021, JET, 6, 8
-      );
-      // Rounded plush badger ears with dark exterior, cream-white tip rim, and dark inner scoop
-      // Outer ear cushion
-      m.oval(s * 0.175, 0.445, -0.024, 0.068, 0.074, 0.036, DARK_FUR, 16, 10, 6);
-      // White plush ear rim/tip
-      m.oval(s * 0.186, 0.464, -0.026, 0.062, 0.058, 0.026, CREAM, 14, 8, 6);
-      // Soft inner ear hollow facing forward
-      m.oval(s * 0.172, 0.444, 0.002, 0.042, 0.046, 0.016, EAR_INNER, 12, 6, 6);
+      addCapsule(m, [s * 0.062, 0.146, 0.266], [s * 0.106, 0.174, 0.238], 0.015, 0.008, MOUTH_DARK, 5, 7);
+    }
+
+    // Expressive sleek almond mascot eyes tucked snugly right under the angled V-brow!
+    for (const s of [-1, 1]) {
+      m.oval(s * 0.112, 0.306, 0.214, 0.044, 0.024, 0.022, CREAM, 16, 10, 4);
     }
   });
 
-  // 3. TAIL: Cute Bushy Badger Tail (charcoal base -> fluffy white tip)
+  // 3. TAIL: Cute Short Bushy Dark-Chocolate-Brown Badger Tail
   addPart(m, joints, 'tail', () => {
     loftZ(m, [
-      [0.02, 0.048, 0.046, 0.0],
-      [-0.04, 0.072, 0.068, -0.01],
-      [-0.12, 0.088, 0.084, -0.025],
-      [-0.20, 0.076, 0.072, -0.035],
-      [-0.265, 0.044, 0.042, -0.032],
-      [-0.295, 0.012, 0.012, -0.026]
-    ], 14, 12, DARK_FUR);
+      [0.02, 0.055, 0.052, 0.0],
+      [-0.05, 0.082, 0.078, -0.012],
+      [-0.13, 0.095, 0.090, -0.024],
+      [-0.21, 0.080, 0.076, -0.032],
+      [-0.27, 0.042, 0.040, -0.030],
+      [-0.295, 0.012, 0.012, -0.025]
+    ], 14, 12, DEEP_BROWN);
   });
 
-  // 4-9. ARMS & ARTICULATED PLUSH BADGER PAWS (Left = +1, Right = -1)
+  // 4-9. RELAXED HORIZONTAL-STRIPED LONG SLEEVES & CHUNKY 4-FINGERED MEDIUM-BROWN PLUSH PAWS!
   for (const [side, upper, fore, paw] of [
     [1, 'lUpperArm', 'lForearm', 'lPaw'],
     [-1, 'rUpperArm', 'rForearm', 'rPaw']
   ]) {
-    // Upper arm striped sleeve (extends along -Y from shoulder 0 to elbow -0.26)
+    // Relaxed long sleeve upper arm (horizontal cardinal red & white stripes!)
     addPart(m, joints, upper, () => {
-      // Smooth rounded raglan shoulder cap overlapping cleanly into torso
-      m.oval(0, -0.005, 0, 0.096, 0.098, 0.096, CARDINAL, 12, 7, 7);
+      m.oval(0, -0.005, 0, 0.104, 0.102, 0.104, CARDINAL, 12, 7, 7);
       loftY(m, [
-        [-0.275, 0.068, 0.068],
-        [-0.24, 0.074, 0.074],
-        [-0.14, 0.084, 0.084],
-        [-0.04, 0.092, 0.092],
-        [0.01, 0.078, 0.078]
-      ], 14, 7, CREAM);
-      // Rounded elbow cap
-      m.oval(0, -0.255, 0, 0.074, 0.074, 0.074, CARDINAL, 10, 6, 7);
+        [-0.275, 0.078, 0.078],
+        [-0.23, 0.084, 0.084],
+        [-0.13, 0.095, 0.095],
+        [-0.04, 0.102, 0.102],
+        [0.01, 0.084, 0.084]
+      ], 16, 7, CREAM);
+      m.oval(0, -0.255, 0, 0.082, 0.082, 0.082, CARDINAL, 10, 6, 7);
     });
 
-    // Forearm striped sleeve + red ribbed wrist cuff (extends along -Y from 0 to -0.24)
+    // Relaxed forearm sleeve with horizontal stripes + solid red ribbed wrist cuff!
     addPart(m, joints, fore, () => {
       loftY(m, [
-        [-0.245, 0.056, 0.056],
-        [-0.215, 0.064, 0.064],
-        [-0.195, 0.068, 0.068],
-        [-0.11, 0.072, 0.072],
-        [-0.02, 0.074, 0.074],
-        [0.015, 0.068, 0.068]
-      ], 14, 7, CREAM);
+        [-0.245, 0.062, 0.062],
+        [-0.215, 0.070, 0.070],
+        [-0.190, 0.078, 0.078],
+        [-0.105, 0.082, 0.082],
+        [-0.02, 0.082, 0.082],
+        [0.015, 0.074, 0.074]
+      ], 16, 7, CREAM);
     });
 
-    // Plush Articulated Badger Paw (with sculpted palm, thumb, and 4 fanned fingers!)
-    // Local space: wrist at y=0, fingers extend toward -Y, palm faces +Z, thumb is toward -side*X (medial!)
+    // CHUNKY WARM MEDIUM-BROWN PLUSH 4-FINGERED MASCOT HAND (1 plump thumb + 3 plump rounded fingers!)
+    // Anatomical rest pose: fingers point -Y, palm faces +Z, thumb is lateral (+side*X)
+    // so both thumbs kiss cleanly at x=0 in the Wisconsin "W" hand pose!
     addPart(m, joints, paw, () => {
-      // Plush wrist/palm cushion
-      m.oval(0, -0.052, 0.0, 0.068, 0.066, 0.042, DARK_FUR, 12, 7, 8);
-      // Four sculpted plush badger fingers fanned gently across the palm
-      // Encode finger spread & curl subtly via local Y < -0.085 in vertex shader!
+      // Plump rounded mascot glove palm
+      m.oval(0, -0.056, 0.0, 0.076, 0.070, 0.046, PAW_BROWN, 14, 8, 8);
+      // 3 chunky rounded plush fingers fanned cleanly across the palm (NO spiky white claws!)
       const fingers = [
-        [-0.044, -0.095, -0.056, -0.175, 0.020],
-        [-0.015, -0.102, -0.020, -0.192, 0.021],
-        [0.016, -0.102, 0.022, -0.190, 0.021],
-        [0.045, -0.094, 0.058, -0.170, 0.019]
+        [-0.042, -0.094, -0.064, -0.178, 0.026],
+        [0.000, -0.102, 0.000, -0.196, 0.027],
+        [0.042, -0.094, 0.064, -0.178, 0.026]
       ];
       for (const [x0, y0, x1, y1, rad] of fingers) {
-        addCapsule(m, [side * x0, y0, 0.004], [side * x1, y1, 0.008], rad, rad * 0.82, DARK_FUR, 8, 7);
+        addCapsule(m, [side * x0, y0, 0.004], [side * x1, y1, 0.006], rad, rad * 0.90, PAW_BROWN, 8, 8);
       }
-      // Prominent sculpted plush THUMB (anatomical position: lateral +side*X when fingers point -Y & palm faces +Z,
-      // so when paws lift up palm-forward in the Wisconsin "W" pose, both thumbs meet cleanly at x=0!)
+      // 1 chunky rounded plush THUMB extending laterally (+side * X)
       addCapsule(
         m,
-        [side * 0.048, -0.044, 0.012],
-        [side * 0.118, -0.082, 0.018],
-        0.024, 0.020, DARK_FUR, 8, 7
+        [side * 0.054, -0.046, 0.010],
+        [side * 0.128, -0.084, 0.016],
+        0.028, 0.024, PAW_BROWN, 8, 8
       );
     });
   }
 
-  // 10-15. LEGS, SHORTS, CREW SOCKS & MASCOT SNEAKERS (Left = +1, Right = -1)
+  // 10-15. THICK PLUSH FUZZY DARK-CHOCOLATE-BROWN FURRY LEGS & BRIGHT CARDINAL-RED SNEAKERS!
   for (const [side, thigh, shin, foot] of [
     [1, 'lThigh', 'lShin', 'lFoot'],
     [-1, 'rThigh', 'rShin', 'rFoot']
   ]) {
-    // Thigh: dark charcoal athletic shorts upper + dark plush leg lower
+    // Thick, fuzzy dark-chocolate-brown furry upper mascot leg
     addPart(m, joints, thigh, () => {
-      m.oval(0, 0, 0, 0.108, 0.104, 0.108, SHORTS, 10, 6, 9);
+      m.oval(0, 0, 0, 0.124, 0.118, 0.124, DEEP_BROWN, 12, 6, 9);
       loftY(m, [
-        [-0.335, 0.080, 0.080],
-        [-0.275, 0.092, 0.092],
-        [-0.24, 0.106, 0.106],
-        [-0.14, 0.112, 0.112],
-        [-0.03, 0.112, 0.112],
-        [0.02, 0.102, 0.102]
-      ], 14, 9, SHORTS);
-      m.oval(0, -0.32, 0, 0.082, 0.082, 0.082, DARK_FUR, 10, 6, 9);
+        [-0.340, 0.106, 0.108],
+        [-0.260, 0.118, 0.120],
+        [-0.160, 0.128, 0.130],
+        [-0.050, 0.130, 0.130],
+        [0.020, 0.115, 0.115]
+      ], 16, 9, DEEP_BROWN, (x, y, z, a) => {
+        const fluff = 1.0 + 0.032 * Math.sin(a * 7 + y * 18);
+        return [x * fluff, y, z * fluff];
+      });
+      m.oval(0, -0.325, 0, 0.106, 0.106, 0.106, DEEP_BROWN, 10, 6, 9);
     });
 
-    // Shin: plush leg fur transitioning into cream-white varsity crew sock with twin red stripes
+    // Thick, plush dark-chocolate-brown furry lower leg all the way down to the sneaker ankle!
     addPart(m, joints, shin, () => {
       loftY(m, [
-        [-0.285, 0.064, 0.066],
-        [-0.21, 0.070, 0.072],
-        [-0.13, 0.078, 0.080],
-        [-0.04, 0.082, 0.082],
-        [0.02, 0.076, 0.076]
-      ], 14, 10, CREAM);
+        [-0.285, 0.094, 0.098], // soft furry cuff right over sneaker collar
+        [-0.220, 0.106, 0.108],
+        [-0.130, 0.104, 0.106],
+        [-0.040, 0.106, 0.108],
+        [0.020, 0.096, 0.096]
+      ], 16, 9, DEEP_BROWN, (x, y, z, a) => {
+        const fluff = 1.0 + 0.035 * Math.cos(a * 6 - y * 20);
+        return [x * fluff, y, z * fluff];
+      });
     });
 
-    // Foot: Oversized Rounded Red & White Collegiate Mascot Sneaker (sole sits cleanly at y = -0.12)
+    // Bright Cardinal-Red Athletic Sneaker with crisp white laces & white sole trim (sole at y = -0.12)
     addPart(m, joints, foot, () => {
-      // Ankle collar
-      m.oval(0, -0.015, 0.0, 0.074, 0.048, 0.082, CARDINAL, 10, 5, 11);
-      // Sculpted rounded athletic sneaker body extending from heel (z=-0.095) to rounded toe cap (z=+0.225)
+      m.oval(0, -0.015, 0.0, 0.078, 0.048, 0.084, CARDINAL, 10, 5, 11);
       loftZ(m, [
-        [-0.095, 0.048, 0.036, -0.068],
-        [-0.068, 0.082, 0.056, -0.062],
-        [-0.015, 0.092, 0.060, -0.060],
-        [0.055, 0.095, 0.058, -0.062],
-        [0.125, 0.096, 0.052, -0.068],
-        [0.185, 0.084, 0.042, -0.076],
-        [0.222, 0.048, 0.026, -0.086],
-        [0.236, 0.016, 0.010, -0.092]
+        [-0.096, 0.050, 0.036, -0.068],
+        [-0.068, 0.086, 0.056, -0.062],
+        [-0.015, 0.096, 0.062, -0.060],
+        [0.055, 0.098, 0.060, -0.062],
+        [0.125, 0.098, 0.054, -0.068],
+        [0.186, 0.084, 0.042, -0.076],
+        [0.224, 0.048, 0.026, -0.086],
+        [0.238, 0.016, 0.010, -0.092]
       ], 16, 11, CARDINAL, (x, y, z) => {
-        // Flatten sneaker bottom cleanly at y = -0.120 so both soles plant solidly on Bascom Hill!
         return [x + side * 0.005, Math.max(-0.120, y), z];
       });
     });
@@ -482,15 +497,12 @@ uniform mat4 pose[${BUCKY_JOINT_COUNT}];
 uniform vec4 emote; // x=blink, y=happy, z=pawCurl, w=pawSpread
 vec3 skinPos(vec3 pos, int j, out vec3 localMod) {
   vec3 p = pos;
-  // Subtle paw finger articulation (curl into fist for flex, fan wide for Wisconsin "W" & high-five!)
+  // Subtle paw finger articulation (curl into fist for flex, fan gently for W pose & waves)
   if ((j == 6 || j == 9) && p.y < -0.08) {
-    float s = j == 6 ? 1.0 : -1.0;
-    float f = smoothstep(-0.08, -0.185, p.y);
-    // Curl fingers forward (+Z) and up (+Y) for a proud mascot fist
+    float f = smoothstep(-0.08, -0.19, p.y);
     float curl = emote.z * f;
-    p.z += curl * 0.058;
-    p.y += curl * 0.048;
-    // Fan fingers slightly outward for big waves; keep crisp blade silhouette for W pose
+    p.z += curl * 0.060;
+    p.y += curl * 0.050;
     p.x += emote.w * f * (p.x * 0.14);
   }
   localMod = p;
@@ -552,17 +564,28 @@ float sdSeg(vec2 p, vec2 a, vec2 b) {
   return length(pa - ba * h);
 }
 
-// Analytical Wisconsin collegiate "W" crest SDF in normalized chest coordinates.
+// Iconic slanted UW-Madison "Motion W" SDF in normalized chest coordinates.
 float sdWisconsinW(vec2 p) {
-  // Bold varsity Motion-W-inspired symmetric W with crisp stroke weight
-  vec2 q = vec2(abs(p.x), p.y);
-  // Outer downstroke from top-outer (0.72, 0.44) to bottom-valley (0.36, -0.44)
-  float d1 = sdSeg(q, vec2(0.72, 0.44), vec2(0.36, -0.44));
-  // Inner upstroke from bottom-valley (0.36, -0.44) to center apex (0.0, 0.24)
-  float d2 = sdSeg(q, vec2(0.36, -0.44), vec2(0.0, 0.24));
-  // Crisp collegiate top serif bar
-  float d3 = sdSeg(q, vec2(0.56, 0.45), vec2(0.84, 0.45));
-  return min(min(d1, d2), d3);
+  // Signature forward-leaning athletic Motion W italic shear!
+  vec2 s = vec2(p.x - p.y * 0.16, p.y);
+  // 4 bold strokes: left outer down, left inner up, right inner down, right outer up
+  float d1 = sdSeg(s, vec2(-0.78, 0.52), vec2(-0.42, -0.52));
+  float d2 = sdSeg(s, vec2(-0.42, -0.52), vec2(-0.02, 0.24));
+  float d3 = sdSeg(s, vec2(-0.02, 0.24), vec2(0.38, -0.52));
+  float d4 = sdSeg(s, vec2(0.38, -0.52), vec2(0.76, 0.52));
+  // Bold collegiate horizontal top serifs
+  float sL = sdSeg(s, vec2(-0.92, 0.53), vec2(-0.56, 0.53));
+  float sR = sdSeg(s, vec2(0.56, 0.53), vec2(0.92, 0.53));
+  return min(min(min(d1, d2), min(d3, d4)), min(sL, sR));
+}
+
+// Curved dark-brown cheek-tuft swoosh hugging the lower-outer curve of Bucky's plush white cheeks,
+// cleanly separated from the muzzle & smile (matching bucky-hero.jpg)!
+float sdCheekSwoosh(vec2 q) {
+  float d1 = sdSeg(q, vec2(0.272, 0.265), vec2(0.258, 0.202));
+  float d2 = sdSeg(q, vec2(0.258, 0.202), vec2(0.214, 0.160));
+  float d3 = sdSeg(q, vec2(0.214, 0.160), vec2(0.168, 0.158));
+  return min(d1, min(d2, d3));
 }
 
 void main() {
@@ -575,240 +598,225 @@ void main() {
   float bone = floor(vBone + 0.5);
   vec3 p = vLocal;
   vec3 base = vColor;
-  float rough = 0.78;
-  float gloss = 0.28;
+  float rough = 0.88;
+  float gloss = 0.12;
   float ao = 1.0;
-  float fuzz = 0.14;
+  float fuzz = 0.22;
 
-  vec3 CARDINAL = vec3(0.78, 0.035, 0.055);
-  vec3 CREAM = vec3(0.955, 0.935, 0.885);
-  vec3 CHARCOAL = vec3(0.085, 0.088, 0.102);
-  vec3 MID_CHARCOAL = vec3(0.14, 0.145, 0.16);
+  vec3 CARDINAL = vec3(0.79, 0.032, 0.052);
+  vec3 WHITE = vec3(0.96, 0.95, 0.92);
+  vec3 CREAM = vec3(0.945, 0.925, 0.875);
+  vec3 DARK_BROWN = vec3(0.195, 0.108, 0.052);
+  vec3 DEEP_BROWN = vec3(0.155, 0.082, 0.038);
+  vec3 PAW_BROWN = vec3(0.395, 0.238, 0.102);
+  vec3 INK_BLACK = vec3(0.035, 0.032, 0.036);
 
   vec2 furUV = vec2(p.x + p.z * 0.61, p.y - p.z * 0.37);
-  float noiseLo = tex(31.0, furUV * 4.2).r - 0.5;
-  float noiseHi = tex(31.0, furUV * 19.0).g - 0.5;
+  float noiseLo = tex(31.0, furUV * 4.6).r - 0.5;
+  float noiseHi = tex(31.0, furUV * 22.0).g - 0.5;
+  float furMicro = tex(31.0, furUV * 48.0).b - 0.5;
 
   if (id == 1.0) {
-    // BADGER HEAD: Crisp white forehead blaze, sweeping charcoal-black eye-mask stripes,
-    // fluffy cream-white cheeks, dark charcoal nape/back!
+    // OFFICIAL COSTUMED BUCKY BADGER HEAD:
+    // Rich dark-chocolate-brown forehead cap sweeping into crisp V-brow, narrow crisp cream-white
+    // vertical center blaze, big plush cream-white cheeks with two iconic curved dark-brown
+    // cheek-tuft swooshes, and dark-chocolate-brown back hood!
     float ax = abs(p.x);
     float y = p.y;
     float z = p.z;
-    float furEdge = 0.008 * noiseLo + 0.004 * noiseHi;
+    float furEdge = 0.007 * noiseLo + 0.004 * noiseHi;
 
-    // Central white blaze narrows cleanly between eyes and sweeps up over the crown
-    float blazeHalf = mix(0.044, 0.064, smoothstep(0.18, 0.40, y)) * (1.0 - 0.45 * smoothstep(0.38, 0.50, y));
-    // Sweeping dark eye-mask stripe on each side: starts around ax=0.044..0.155 at eye level
-    // and widens slightly backward toward the ears & upper skull
-    float maskOuter = mix(0.156, 0.215, smoothstep(0.18, 0.36, y)) - 0.04 * smoothstep(0.08, 0.22, z);
-    float maskBottom = 0.178 - 0.055 * smoothstep(0.05, 0.20, ax) - 0.04 * smoothstep(0.04, -0.10, z);
+    // 1. Broad dark-brown forehead cap with bold V-shaped brow line over the eyes:
+    // Lowest at center brow (y=0.282), sweeping cleanly up & out to ear temples (y=0.415)!
+    float browY = 0.282 + 0.46 * ax + 0.014 * exp(-pow((ax - 0.112) / 0.052, 2.0));
+    float foreCap = smoothstep(browY - 0.011, browY + 0.011, y + furEdge);
 
-    float inStripe = smoothstep(blazeHalf - 0.012, blazeHalf + 0.012, ax + furEdge)
-                   * (1.0 - smoothstep(maskOuter - 0.016, maskOuter + 0.016, ax - furEdge))
-                   * smoothstep(maskBottom - 0.018, maskBottom + 0.018, y + furEdge);
+    // 2. Crisp narrow vertical cream-white center stripe splitting the dark-brown forehead!
+    float blazeHalf = mix(0.017, 0.027, smoothstep(0.28, 0.48, y));
+    float centerBlaze = (1.0 - smoothstep(blazeHalf - 0.007, blazeHalf + 0.007, ax + furEdge * 0.6))
+                      * smoothstep(-0.08, 0.06, z) * smoothstep(0.25, 0.30, y);
 
-    // Back of head / nape is charcoal-black (smoothly wrapping behind the white cheeks)
-    float backMask = smoothstep(-0.02, -0.11, z + furEdge * 1.4)
-                   * smoothstep(0.08, 0.19, y);
-    // Keep the white central blaze running cleanly over the top crown!
-    float crownBlaze = (1.0 - smoothstep(blazeHalf - 0.012, blazeHalf + 0.012, ax + furEdge))
-                     * smoothstep(-0.14, 0.02, z) * smoothstep(0.16, 0.24, y);
+    // 3. Two iconic curved dark-brown cheek-tuft swooshes hugging the outer white cheeks (clean gap from mouth)!
+    float swooshDist = sdCheekSwoosh(vec2(ax, y));
+    float swooshWidth = mix(0.018, 0.030, smoothstep(0.165, 0.235, ax)) * (1.0 - 0.40 * smoothstep(0.24, 0.28, y));
+    float cheekSwoosh = (1.0 - smoothstep(swooshWidth - 0.009, swooshWidth + 0.009, swooshDist + furEdge * 0.8))
+                      * smoothstep(0.04, 0.14, z);
 
-    float darkMask = clamp(max(inStripe, backMask) * (1.0 - crownBlaze), 0.0, 1.0);
-    base = mix(CREAM, CHARCOAL, darkMask);
+    // 4. Back of mascot head / hood wraps cleanly into rich dark chocolate brown behind the white cheeks
+    float backHood = smoothstep(-0.015, -0.095, z + furEdge * 1.4) * smoothstep(0.02, 0.12, y);
 
-    // Subtle soft cheek warmth & under-chin AO
-    ao *= 0.84 + 0.16 * smoothstep(0.01, 0.13, y);
-    float furH = noiseLo * 0.45 + noiseHi * 0.55;
-    n = surfaceNormal(vP, n, furH, 0.0011 * fade);
-    base *= 1.0 + fade * (0.07 * noiseLo + 0.06 * noiseHi);
-    rough = 0.84;
-    gloss = 0.18;
-    fuzz = mix(0.24, 0.14, darkMask);
+    float brownMask = clamp(max(max(foreCap, backHood), cheekSwoosh) * (1.0 - centerBlaze), 0.0, 1.0);
+    base = mix(CREAM, DARK_BROWN, brownMask);
+
+    // Soft subtle shading under jaw and around muzzle crease
+    ao *= 0.86 + 0.14 * smoothstep(0.0, 0.11, y);
+    float furH = noiseLo * 0.40 + noiseHi * 0.45 + furMicro * 0.25;
+    n = surfaceNormal(vP, n, furH, 0.0014 * fade);
+    base *= 1.0 + fade * (0.075 * noiseLo + 0.065 * noiseHi + 0.03 * furMicro);
+    rough = 0.91;
+    gloss = 0.10;
+    fuzz = mix(0.26, 0.18, brownMask);
   } else if (id == 2.0) {
-    // BADGER SNOUT: Cream-white muzzle with subtle dark nasal bridge feathering on top-sides
-    float ax = abs(p.x);
-    float bridgeDark = smoothstep(0.195, 0.232, p.y) * smoothstep(0.032, 0.068, ax) * (1.0 - smoothstep(0.24, 0.31, p.z));
-    base = mix(CREAM, CHARCOAL, bridgeDark * 0.75);
-    ao *= 0.88 + 0.12 * smoothstep(0.08, 0.18, p.y);
-    n = surfaceNormal(vP, n, noiseLo * 0.4 + noiseHi * 0.5, 0.0007 * fade);
-    rough = 0.80;
-    gloss = 0.22;
-    fuzz = 0.18;
+    // PLUMP DARK-CHOCOLATE-BROWN PLUSH MUZZLE
+    base = DARK_BROWN * (0.94 + 0.12 * smoothstep(0.16, 0.26, p.y));
+    float furH = noiseLo * 0.4 + noiseHi * 0.5;
+    n = surfaceNormal(vP, n, furH, 0.0012 * fade);
+    base *= 1.0 + fade * (0.06 * noiseLo + 0.05 * noiseHi);
+    rough = 0.89;
+    gloss = 0.12;
+    fuzz = 0.20;
   } else if (id == 3.0) {
-    // GLOSSY BLACK BADGER NOSE
-    base = vec3(0.055, 0.052, 0.058);
-    // Subtle nostril dimples
-    vec2 nos = vec2(abs(p.x) - 0.017, p.y - 0.190);
-    float nostril = 1.0 - smoothstep(0.005, 0.011, length(nos));
-    ao *= 1.0 - 0.55 * nostril * smoothstep(0.35, 0.38, p.z);
-    rough = 0.24;
-    gloss = 0.92;
-    fuzz = 0.02;
+    // SMOOTH DARK-BROWN/BLACK PLUSH NOSE BUTTON
+    base = vec3(0.075, 0.044, 0.028);
+    rough = 0.42;
+    gloss = 0.55;
+    fuzz = 0.04;
   } else if (id == 4.0) {
-    // EXPRESSIVE MASCOT EYES (glossy sclera, rich chestnut/black pupil, twin catchlights, blink!)
-    vec2 center = vec2(sign(p.x) * 0.084, 0.258);
-    vec2 q = (p.xy - center) / vec2(0.036, 0.042);
-    // Eyelid blink curtain drops smoothly from top when emote.x > 0
-    float lid = smoothstep(0.85 - emote.x * 1.9, 0.98 - emote.x * 1.9, q.y);
-    float r = length(q * vec2(1.05, 0.92) - vec2(0.0, -0.04));
-    float fw = max(0.03, fwidth(r));
-    float iris = 1.0 - smoothstep(0.58 - fw, 0.64 + fw, r);
-    float pupil = 1.0 - smoothstep(0.36 - fw, 0.42 + fw, r);
-    vec3 irisCol = mix(vec3(0.24, 0.12, 0.06), vec3(0.03, 0.025, 0.03), pupil);
-    vec3 eyeCol = mix(vec3(0.97, 0.96, 0.94), irisCol, iris);
-    // Bright cheerful catchlight spark!
-    float spark1 = 1.0 - smoothstep(0.07, 0.15, length(q - vec2(0.18, 0.24)));
-    float spark2 = 1.0 - smoothstep(0.04, 0.10, length(q - vec2(-0.16, -0.14)));
-    eyeCol = mix(eyeCol, vec3(1.0), clamp(spark1 * 0.95 + spark2 * 0.45, 0.0, 1.0) * (1.0 - lid));
-    // Dark outline around eye rim for unmistakable collegiate mascot contrast
-    float rim = smoothstep(0.86, 0.98, length(q));
-    eyeCol = mix(eyeCol, CHARCOAL, max(rim * 0.65, lid));
+    // EXPRESSIVE SLEEK ALMOND MASCOT EYES tucked snugly under the angled V-brow (matching bucky-hero.jpg)!
+    float s = sign(p.x);
+    vec2 center = vec2(s * 0.112, 0.306);
+    vec2 dxy = p.xy - center;
+    // Confident mascot V-angle slant (outer corner slightly higher, inner corner dipping toward nose bridge!)
+    float cs = 0.94, sn = -0.34 * s;
+    vec2 rot = vec2(cs * dxy.x + sn * dxy.y, -sn * dxy.x + cs * dxy.y);
+    vec2 q = rot / vec2(0.042, 0.022);
+    // Smooth eyelid blink curtain
+    float lid = smoothstep(0.82 - emote.x * 1.9, 0.98 - emote.x * 1.9, q.y);
+    float r = length(q * vec2(1.05, 0.95) - vec2(-s * 0.08, -0.06));
+    float fw = max(0.035, fwidth(r));
+    float iris = 1.0 - smoothstep(0.72 - fw, 0.80 + fw, r);
+    float pupil = 1.0 - smoothstep(0.55 - fw, 0.62 + fw, r);
+    vec3 irisCol = mix(vec3(0.16, 0.08, 0.035), vec3(0.02, 0.015, 0.014), pupil);
+    vec3 eyeCol = mix(vec3(0.96, 0.95, 0.92), irisCol, iris);
+    // Crisp glossy catchlight spark
+    float spark = 1.0 - smoothstep(0.09, 0.19, length(q - vec2(0.14, 0.22)));
+    eyeCol = mix(eyeCol, vec3(1.0), spark * 0.92 * (1.0 - lid));
+    // Bold dark-brown almond eyeliner rim
+    float rim = smoothstep(0.76, 0.95, length(q));
+    eyeCol = mix(eyeCol, DARK_BROWN * 0.50, max(rim * 0.90, lid));
     base = eyeCol;
-    rough = mix(0.21, 0.80, lid);
-    gloss = mix(0.95, 0.18, lid);
-    fuzz = mix(0.0, 0.16, lid);
+    rough = mix(0.24, 0.88, lid);
+    gloss = mix(0.88, 0.12, lid);
+    fuzz = mix(0.0, 0.18, lid);
   } else if (id == 5.0) {
-    // MOUTH / TEETH / TONGUE
-    rough = 0.45;
-    gloss = 0.48;
+    // WIDE CHEERFUL OPEN DARK MOUTH INTERIOR
+    base = vec3(0.055, 0.032, 0.024);
+    ao *= 0.65;
+    rough = 0.88;
+    gloss = 0.08;
     fuzz = 0.02;
   } else if (id == 6.0) {
-    // PLUSH BROWS & EARS
-    n = surfaceNormal(vP, n, noiseLo * 0.5 + noiseHi * 0.5, 0.0009 * fade);
-    base *= 1.0 + fade * 0.07 * noiseLo;
-    rough = 0.84;
-    gloss = 0.16;
-    fuzz = 0.20;
+    // DARK-CHOCOLATE-BROWN PLUSH CORNER EARS
+    base = DARK_BROWN;
+    n = surfaceNormal(vP, n, noiseLo * 0.45 + noiseHi * 0.5, 0.0013 * fade);
+    base *= 1.0 + fade * (0.07 * noiseLo + 0.05 * noiseHi);
+    rough = 0.91;
+    gloss = 0.10;
+    fuzz = 0.22;
   } else if (id == 7.0) {
-    // ICONIC CARDINAL RED & CREAM-WHITE STRIPED COLLEGIATE TURTLENECK SWEATER!
-    float y = p.y;
+    // OFFICIAL BUCKY BADGER SWEATER:
+    // - VERTICAL cardinal-red & white stripes on TORSO AND TURTLENECK COLLAR!
+    // - SOLID CARDINAL-RED bottom hem band!
+    // - HORIZONTAL cardinal-red & white stripes on relaxed LONG SLEEVES with solid red cuffs!
+    // - LARGE BOLD RED "MOTION W" WITH THICK BLACK OUTLINE on front chest!
     bool isTorso = bone < 1.5;
     bool isFore = bone == 5.0 || bone == 8.0;
 
-    // Horizontal varsity stripes (~7.5 cm each)
-    float stripeCoord = isTorso ? (y - 0.045) / 0.076 : (isFore ? (-y + 0.03) / 0.072 : (-y - 0.02) / 0.072);
-    float band = fract(stripeCoord * 0.5);
-    float fw = max(0.006, fwidth(stripeCoord) * 0.5);
-    float whiteStripe = smoothstep(0.5 - fw, 0.5 + fw, band) * (1.0 - smoothstep(1.0 - fw, 1.0, band));
-    // Solid cardinal red at turtleneck collar, bottom hem, raglan shoulder cap, and wrist cuffs!
-    bool isUpperArm = bone == 4.0 || bone == 7.0;
-    bool isRib = (isTorso && (y > 0.485 || y < 0.045)) || (isFore && y < -0.195) || (isUpperArm && y > -0.045);
-    base = isRib ? CARDINAL : mix(CARDINAL, CREAM, whiteStripe);
-
-    // Subtle varsity knit ribbing texture
-    float knitFreq = isRib ? 72.0 : 48.0;
-    float rib = sin(vUv.x * 6.283185 * knitFreq + noiseLo * 1.5) * (1.0 - smoothstep(1.2, 3.2, fwidth(vUv.x * knitFreq * 6.283)));
-    float knitH = rib * (isRib ? 0.55 : 0.28) + noiseHi * 0.45 + noiseLo * 0.25;
-    n = surfaceNormal(vP, n, knitH, 0.0010 * fade);
-    base *= 1.0 + fade * (0.045 * rib + 0.055 * noiseHi);
-
-    // Classic Wisconsin "W" Varsity Crest Patch on the front chest!
-    if (isTorso && p.z > 0.12) {
-      vec2 cp = (p.xy - vec2(0.0, 0.305)) / vec2(0.115, 0.105);
-      if (abs(cp.x) < 1.1 && abs(cp.y) < 0.85) {
-        float wDist = sdWisconsinW(cp);
-        float wFw = max(0.018, fwidth(wDist));
-        // Thick embroidered white varsity border + bold cardinal red W core + subtle dark edge stitch
-        float outline = 1.0 - smoothstep(0.20 - wFw, 0.23 + wFw, wDist);
-        float border = 1.0 - smoothstep(0.175 - wFw, 0.20 + wFw, wDist);
-        float fill = 1.0 - smoothstep(0.105 - wFw, 0.13 + wFw, wDist);
-        base = mix(base, vec3(0.22, 0.04, 0.05), outline * 0.65);
-        base = mix(base, CREAM, border);
-        base = mix(base, CARDINAL * 1.06, fill);
-      }
-    }
     if (isTorso) {
-      // Soft ambient occlusion under turtleneck chin and arms
-      ao *= 0.88 + 0.12 * smoothstep(0.55, 0.46, y);
+      // Cylindrical vertical stripe coordinate (~14 full stripe pairs around torso = ~7 crisp bars across front)
+      float ang = atan(p.x, p.z);
+      float sCoord = ang / 6.2831853 * 13.0 + 0.25;
+      float band = fract(sCoord);
+      float fw = max(0.008, fwidth(sCoord));
+      float isWhite = smoothstep(0.5 - fw, 0.5 + fw, band) * (1.0 - smoothstep(1.0 - fw, 1.0, band));
+      // Solid cardinal red bottom hem band around the loose waist!
+      bool isHem = p.y < -0.072;
+      base = isHem ? CARDINAL : mix(CARDINAL, WHITE, isWhite);
+
+      // Ribbed vertical knit bump (stronger on turtleneck collar & bottom hem)
+      bool isCollar = p.y > 0.50;
+      float ribFreq = (isCollar || isHem) ? 88.0 : 54.0;
+      float rib = sin(ang * ribFreq + noiseLo * 1.4) * (1.0 - smoothstep(1.2, 3.0, fwidth(ang * ribFreq)));
+      float knitH = rib * ((isCollar || isHem) ? 0.58 : 0.26) + noiseHi * 0.42 + noiseLo * 0.22;
+      n = surfaceNormal(vP, n, knitH, 0.0011 * fade);
+      base *= 1.0 + fade * (0.045 * rib + 0.05 * noiseHi);
+
+      // LARGE BOLD RED "MOTION W" WITH THICK BLACK OUTLINE on front chest!
+      if (p.z > 0.12 && p.y > 0.02 && p.y < 0.46) {
+        vec2 cp = (p.xy - vec2(0.0, 0.235)) / vec2(0.155, 0.145);
+        if (abs(cp.x) < 1.25 && abs(cp.y) < 0.95) {
+          float wDist = sdWisconsinW(cp);
+          float wFw = max(0.016, fwidth(wDist));
+          // Thick crisp black varsity outline + bold cardinal red Motion W fill!
+          float blackBorder = 1.0 - smoothstep(0.215 - wFw, 0.245 + wFw, wDist);
+          float redFill = 1.0 - smoothstep(0.125 - wFw, 0.150 + wFw, wDist);
+          base = mix(base, INK_BLACK, blackBorder);
+          base = mix(base, CARDINAL * 1.05, redFill);
+        }
+      }
+      // Subtle ambient occlusion under mascot head & collar seam
+      ao *= 0.86 + 0.14 * smoothstep(0.58, 0.48, p.y);
+    } else {
+      // LONG SLEEVES: HORIZONTAL cardinal-red & white stripes with solid red wrist cuffs!
+      float sCoord = isFore ? (-p.y + 0.02) / 0.068 : (-p.y + 0.02) / 0.068;
+      float band = fract(sCoord * 0.5);
+      float fw = max(0.006, fwidth(sCoord) * 0.5);
+      float isWhite = smoothstep(0.5 - fw, 0.5 + fw, band) * (1.0 - smoothstep(1.0 - fw, 1.0, band));
+      bool isCuff = isFore && p.y < -0.195;
+      base = isCuff ? CARDINAL : mix(CARDINAL, WHITE, isWhite);
+      float rib = sin(vUv.x * 6.2831853 * (isCuff ? 64.0 : 44.0)) * 0.32;
+      n = surfaceNormal(vP, n, rib + noiseHi * 0.45 + noiseLo * 0.2, 0.0010 * fade);
+      base *= 1.0 + fade * (0.04 * rib + 0.05 * noiseHi);
     }
-    rough = 0.84;
-    gloss = 0.18;
-    fuzz = 0.20;
-  } else if (id == 8.0) {
-    // PLUSH BADGER PAWS (charcoal fur, cream back stripe, darker palm pad, ivory nail tips)
-    float backStripe = (1.0 - smoothstep(0.024, 0.042, abs(p.x))) * smoothstep(0.005, -0.022, p.z) * smoothstep(-0.14, -0.02, p.y);
-    float tipClaw = smoothstep(-0.168, -0.188, p.y);
-    base = mix(CHARCOAL, CREAM, clamp(backStripe * 0.9 + tipClaw * 0.85, 0.0, 1.0));
-    // Soft charcoal paw pad on front palm (+Z)
-    float pad = (1.0 - smoothstep(0.028, 0.048, length(p.xy - vec2(0.0, -0.058)))) * smoothstep(0.015, 0.036, p.z);
-    base = mix(base, vec3(0.17, 0.14, 0.14), pad * 0.7);
-    n = surfaceNormal(vP, n, noiseLo * 0.4 + noiseHi * 0.5, 0.0009 * fade);
-    rough = mix(0.84, 0.35, tipClaw);
-    gloss = mix(0.18, 0.65, tipClaw);
-    fuzz = mix(0.20, 0.04, tipClaw);
-  } else if (id == 9.0) {
-    // ATHLETIC SHORTS & UPPER LEG FUR
-    bool isThigh = bone == 10.0 || bone == 13.0;
-    base = MID_CHARCOAL;
-    if (isThigh) {
-      float side = bone == 10.0 ? 1.0 : -1.0;
-      float inShorts = smoothstep(-0.265, -0.245, p.y);
-      // Cardinal red & white varsity trim stripe down outer side of shorts!
-      float outer = smoothstep(0.06, 0.095, p.x * side);
-      float redBand = (1.0 - smoothstep(0.022, 0.034, abs(p.z))) * outer * inShorts;
-      float whiteTrim = (1.0 - smoothstep(0.032, 0.042, abs(p.z))) * outer * inShorts * (1.0 - redBand);
-      base = mix(CHARCOAL, MID_CHARCOAL, inShorts);
-      base = mix(base, CREAM, whiteTrim * 0.85);
-      base = mix(base, CARDINAL, redBand);
-      // Subtle crease shadow under shorts hem
-      ao *= 0.86 + 0.14 * smoothstep(-0.275, -0.22, p.y);
-    }
-    n = surfaceNormal(vP, n, noiseHi * 0.5 + noiseLo * 0.3, 0.0007 * fade);
-    rough = 0.80;
-    gloss = 0.22;
-    fuzz = 0.12;
-  } else if (id == 10.0) {
-    // LOWER LEG FUR -> CREAM-WHITE ATHLETIC CREW SOCK WITH TWIN CARDINAL STRIPES
-    float inSock = smoothstep(-0.075, -0.095, p.y);
-    float s1 = 1.0 - smoothstep(0.008, 0.015, abs(p.y + 0.118));
-    float s2 = 1.0 - smoothstep(0.008, 0.015, abs(p.y + 0.152));
-    vec3 sockCol = mix(CREAM, CARDINAL, clamp(s1 + s2, 0.0, 1.0));
-    base = mix(CHARCOAL, sockCol, inSock);
-    float rib = sin(vUv.x * 6.283185 * 36.0) * 0.35;
-    n = surfaceNormal(vP, n, rib * inSock + noiseHi * 0.4, 0.0008 * fade);
-    rough = 0.84;
-    gloss = 0.18;
-    fuzz = 0.16;
-  } else if (id == 11.0) {
-    // COLLEGIATE RED & WHITE MASCOT SNEAKERS
-    float sole = 1.0 - smoothstep(-0.096, -0.088, p.y);
-    float tread = 1.0 - smoothstep(-0.116, -0.111, p.y);
-    float toeCap = smoothstep(0.145, 0.162, p.z) * (1.0 - smoothstep(-0.036, -0.022, p.y));
-    // Crisp white varsity swoosh/chevron stripe on sneaker sides + white laces on top instep
-    float sideStripe = (1.0 - smoothstep(0.011, 0.019, abs((p.y + 0.068) - (p.z - 0.04) * 0.16)))
-                     * smoothstep(0.065, 0.082, abs(p.x)) * smoothstep(-0.03, 0.12, p.z) * (1.0 - sole);
-    float laces = (1.0 - smoothstep(0.030, 0.042, abs(p.x)))
-                * smoothstep(0.00, 0.02, p.z) * (1.0 - smoothstep(0.12, 0.14, p.z))
-                * smoothstep(-0.028, -0.010, p.y);
-    float laceBar = 0.5 + 0.5 * sin(p.z * 165.0);
-    base = CARDINAL;
-    base = mix(base, CREAM, clamp(sole + toeCap + sideStripe, 0.0, 1.0));
-    base = mix(base, CREAM, laces * smoothstep(0.25, 0.65, laceBar) * 0.92);
-    // Subtle red piping pinstripe along white midsole
-    float foxing = 1.0 - smoothstep(0.0025, 0.0055, abs(p.y + 0.097));
-    base = mix(base, CARDINAL, foxing * 0.75);
-    base = mix(base, vec3(0.14, 0.13, 0.14), tread);
-    rough = mix(0.55, 0.42, clamp(sole + toeCap, 0.0, 1.0));
-    gloss = mix(0.38, 0.55, clamp(sole + toeCap, 0.0, 1.0));
-    fuzz = 0.04;
-  } else if (id == 12.0) {
-    // BUSHY BADGER TAIL (charcoal base -> fluffy cream-white tip)
-    float tip = smoothstep(-0.15, -0.25, p.z + noiseLo * 0.03);
-    base = mix(CHARCOAL, CREAM, tip);
-    n = surfaceNormal(vP, n, noiseLo * 0.5 + noiseHi * 0.5, 0.0012 * fade);
     rough = 0.86;
     gloss = 0.14;
-    fuzz = 0.25;
+    fuzz = 0.18;
+  } else if (id == 8.0) {
+    // CHUNKY WARM MEDIUM-BROWN PLUSH 4-FINGERED MASCOT GLOVES/PAWS!
+    base = PAW_BROWN;
+    // Gentle warm palm shading on inner palm (+Z)
+    float palmAO = (1.0 - smoothstep(0.02, 0.07, length(p.xy - vec2(0.0, -0.058)))) * smoothstep(0.01, 0.04, p.z);
+    base *= 1.0 - 0.14 * palmAO;
+    n = surfaceNormal(vP, n, noiseLo * 0.45 + noiseHi * 0.5, 0.0012 * fade);
+    base *= 1.0 + fade * (0.07 * noiseLo + 0.05 * noiseHi);
+    rough = 0.90;
+    gloss = 0.11;
+    fuzz = 0.22;
+  } else if (id == 9.0 || id == 12.0) {
+    // THICK PLUSH FUZZY DARK-CHOCOLATE-BROWN FURRY LEGS & TAIL!
+    base = DEEP_BROWN;
+    float furH = noiseLo * 0.45 + noiseHi * 0.55 + furMicro * 0.30;
+    n = surfaceNormal(vP, n, furH, 0.0018 * fade);
+    base *= 1.0 + fade * (0.11 * noiseLo + 0.09 * noiseHi + 0.05 * furMicro);
+    rough = 0.93;
+    gloss = 0.08;
+    fuzz = 0.28;
+  } else if (id == 11.0) {
+    // BRIGHT CARDINAL-RED ATHLETIC SNEAKERS WITH WHITE LACES & WHITE SOLE TRIM!
+    float soleTrim = 1.0 - smoothstep(-0.104, -0.096, p.y);
+    float tread = 1.0 - smoothstep(-0.117, -0.112, p.y);
+    float laces = (1.0 - smoothstep(0.030, 0.044, abs(p.x)))
+                * smoothstep(0.00, 0.02, p.z) * (1.0 - smoothstep(0.13, 0.15, p.z))
+                * smoothstep(-0.026, -0.008, p.y);
+    float laceBar = 0.5 + 0.5 * sin(p.z * 160.0);
+    // Subtle white athletic side accent stripe
+    float sideAccent = (1.0 - smoothstep(0.009, 0.016, abs((p.y + 0.068) - (p.z - 0.03) * 0.15)))
+                     * smoothstep(0.072, 0.088, abs(p.x)) * smoothstep(-0.02, 0.11, p.z) * (1.0 - soleTrim);
+    base = CARDINAL;
+    base = mix(base, WHITE, clamp(soleTrim * 0.92 + sideAccent * 0.78, 0.0, 1.0));
+    base = mix(base, WHITE, laces * smoothstep(0.25, 0.65, laceBar) * 0.94);
+    base = mix(base, vec3(0.14, 0.12, 0.12), tread);
+    rough = mix(0.54, 0.44, soleTrim);
+    gloss = mix(0.36, 0.48, soleTrim);
+    fuzz = 0.04;
   }
 
   float sh = visibility(vP, n);
   vec3 col = daylight(base, n, vP, sh, rough, ao, gloss);
-  float fres = pow(1.0 - clamp(dot(view, n), 0.0, 1.0), 3.0);
-  // Soft plush velvet/wool rim sheen (dims naturally at night)
-  col += fuzz * fres * mix(vec3(0.92, 0.94, 0.98), vec3(1.0, 0.90, 0.78), lowSun())
-       * (0.28 + 0.48 * sh) * (1.0 - 0.65 * climate.y);
+  float fres = pow(1.0 - clamp(dot(view, n), 0.0, 1.0), 2.8);
+  // Soft matte plush velvet/fur rim sheen (dims naturally at night)
+  col += fuzz * fres * mix(vec3(0.95, 0.92, 0.88), vec3(1.0, 0.90, 0.78), lowSun())
+       * (0.26 + 0.44 * sh) * (1.0 - 0.65 * climate.y);
   gl_FragColor = vec4(fogged(col, vP), 1.0);
 }
 `;
@@ -834,7 +842,7 @@ export function createBuckyShadow(light) {
   const shadowUniforms = {
     ...light.u,
     buckyCenter: {value: new T.Vector3()},
-    buckyShadow: {value: new T.Vector4(0.55, 0.55, 0.48, 0.0)} // rx, rz, alpha, stretch
+    buckyShadow: {value: new T.Vector4(0.55, 0.55, 0.48, 0.0)}
   };
   const mat = material(
     shadowUniforms,
