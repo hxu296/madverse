@@ -72,6 +72,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   // Students keep their footing, step aside and hold still for a photo.
   for(const file of ['src/people.js','src/life-walk.js','tests/human-gait.mjs'])
     includes(select([file]).node,'human-gait');
+  for(const file of ['src/people.js','src/life-promenade.js','src/climate.js','tests/night-crowd.mjs'])
+    includes(select([file]).node,'night-crowd');
   // Friends indoors wear the same clothes as outdoors.
   includes(select(['src/indoor-visitors.js']).node,'friends indoor');
   // The three rooms share one light solver and its compiler flags.

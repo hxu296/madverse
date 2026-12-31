@@ -572,6 +572,23 @@ function pose(actor,entry,w,time){
   }
 }
 
+const PHI=.6180339887498949;
+// Late-night outdoor crowd floors relative to daytime (outlook.night = 1).
+const NIGHT_WALKERS=.27,NIGHT_CYCLISTS=.26,NIGHT_SITTERS=.17,NIGHT_STANDING=0;
+// Deterministic presence in [0, 1] for an outdoor campus agent at a given
+// outlook.night (0 = daytime, 1 = full night). Daytime is always 1; twilight
+// thins crowds smoothly across a narrow dissolve band; full night is crisp
+// (0 or 1) so no figure walks around semi-transparent all night.
+export function crowdPresence(agent,night=0){
+  const n=clamp(night);
+  if(n<=0)return 1;
+  const floor=agent.seated?NIGHT_SITTERS:agent.idle?NIGHT_STANDING:agent.ride?NIGHT_CYCLISTS:NIGHT_WALKERS;
+  const target=mix(1,floor,n);
+  const rank=agent.nightRank??random(((agent.seed??agent.style*1327)^0x3c6ef372)|0)();
+  const band=.24*n*(1-n);
+  return band<=1e-6?(rank<target?1:0):clamp((target+band*.5-rank)/band)
+}
+
 // OSM paths come as polylines. Cumulative distances preserve pace across
 // differently spaced map points. Parallel lanes join in a rounded turn.
 function route([code,width,,name,p],seed){
@@ -615,6 +632,9 @@ function route([code,width,,name,p],seed){
     if(i%2===1)start=2*length+PI*lane-start;
     agents.push({ride,seed:seed+i,style,scale,speed,start,lane,shoreSlot:shore?i:undefined})
   }
+  const w0=random(seed^0x3c6ef372)(),c0=random(seed^0x7f4a7c15)();
+  let wi=0,ci=0;
+  for(const a of agents)a.nightRank=(a.ride?c0+ci++*PHI:w0+wi++*PHI)%1;
   if(!shore&&!plaza)routeWardrobe(agents);
   const path={line,length,agents,shore,plaza,lakeside:name==='Howard Temin Lakeshore Path'};
   for(const a of agents)if(a.ride){
@@ -665,8 +685,8 @@ export function lanePoint({line,length,shore},{lane:r,ride},s){
   const dx=u*f+v*b,dz=v*f-u*b;
   return {x,z,dx,dz}
 }
-function company(x,z,heading,style,scale,coffee=false){
-  return {idle:true,ride:false,style,scale,coffee,start:style,speed:1,x,z,dx:Math.sin(heading),dz:Math.cos(heading)}
+function company(x,z,heading,style,scale,coffee=false,nightRank){
+  return {idle:true,ride:false,style,scale,coffee,start:style,speed:1,x,z,dx:Math.sin(heading),dz:Math.cos(heading),nightRank}
 }
 function pass(pt,agent,x,z,dt,from){
   const {dx,dz}=pt;
@@ -741,7 +761,7 @@ export class People{
     this.geometryBytes=0;this.geometryLimit=12*1024*1024;
     this.clearance=new Promenade(w);
     this.terrace={agents:[
-      company(34.7,7.32,1.43,4,.951,true),company(36.1,7.47,-1.61,9,1.019),
+      company(34.7,7.32,1.43,4,.951,true,.68),company(36.1,7.47,-1.61,9,1.019,false,.68),
       ...guests(w,company)
     ]};
     this.shadows=new Footprints(scene,light);this.lastX=Infinity;this.lastZ=Infinity;
@@ -851,10 +871,13 @@ export class People{
       }
     }
     const visible=[];
+    const night=clamp(this.light?.u?.climate?.value?.y??0);
     const width=Math.atan(Math.tan(camera.fov*PI/360)*camera.aspect);
     const facing=Math.cos(width+.51);
     const {u,v,late}=this.shadows;
     for(const path of this.routes)for(const agent of path.agents){
+      const presence=night>0?crowdPresence(agent,night):1;
+      if(presence<=0){agent.slide=agent.passSide=0;agent.stood=null;continue}
       const rider=agent.ride&&path.circuit.at(time+agent.begin);
       const travel=rider?rider.travel:agent.start+agent.speed*time;
       const pt=rider||(agent.idle?{x:agent.x,z:agent.z,dx:agent.dx,dz:agent.dz}:lanePoint(path,agent,travel));
@@ -904,7 +927,7 @@ export class People{
       const {dx,dz}=pt;
       const grade=(w.floor(X+.48*dx,Z+.48*dz)-w.floor(X-.48*dx,Z-.48*dz))/.96;
       if(Math.abs(grade)>.43)continue;
-      const fade=clamp((reach-d)*.083)*clamp(moto?(beside-.4)*5:(beside-.64)*2.91);
+      const fade=clamp((reach-d)*.083)*clamp(moto?(beside-.4)*5:(beside-.64)*2.91)*presence;
       visible.push({agent,path,travel,...pt,ride:agent.ride,d,y,grade,fade,rank:first?d-999:d})
     }
     visible.sort((a,b)=>a.rank-b.rank);
