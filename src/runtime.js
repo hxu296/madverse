@@ -56,7 +56,6 @@ function softwareRasterizer(){
   gl.getExtension('WEBGL_lose_context')?.loseContext();
   return soft
 }
-const AERIAL_REACH=1.9;
 export class Runtime{
   constructor(canvas,state,settings,audio,toast){
     Object.assign(this,{canvas,state,settings,audio,toast});
@@ -272,7 +271,7 @@ export class Runtime{
     this.droneCatch.stop();
     this.player.settle();
     this.drone.launch(this.settings.reduce);
-    this.stream.setReach(AERIAL_REACH);
+    this.stream.setReach(this.drone.reach);
     this.cutView()
   }
   // The visitor's surroundings may have been unloaded during a long flight.
@@ -379,6 +378,7 @@ export class Runtime{
     const bridge=this.bridge.update(x,z,q);
     perf?.endCpu('sim');
     perf?.beginCpu('stream');
+    if(flying)this.stream.setReach(drone.reach);
     const changed=this.stream.step(x,z,settle||(force&&!primed),camera);
     perf?.endCpu('stream');
     perf?.beginCpu('sim');
@@ -399,7 +399,8 @@ export class Runtime{
     this.optics.rayBudget.update(camera,dt,this.rays.active,this.settings.quality==='auto',this.software);
     perf?.endCpu('raybvh');
     // Center the sun map on the ground below, where its shadows land.
-    const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):camera.position;
+    const shaded=flying?this.shadowEye.set(x,drone.ground(x,z),z):
+      this.state.mode==='hotdog'?this.shadowEye.set(x,this.state.foot??0,z):camera.position;
     perf?.beginPass('shadow');
     light.updateShadow(scene,shaded,force||changed||tables||street||planted||signs||curbs||bridge);
     perf?.endPass('shadow');

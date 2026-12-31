@@ -161,7 +161,7 @@ const invitations=gameIds.map(id=>{
   return {id,button:$('#'+id+'-near'),path:[x,z,...(approaches[id]||[x,z])]}
 });
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
-let discovery=0,landing=null;
+let discovery=0,landing=null,viewHinted=false;
 const active=()=>view==='game'||view==='photo';
 const flying=()=>!!game?.drone?.flying;
 const flash=$('#toast'),hint=$('#hint');
@@ -224,7 +224,13 @@ function mode(to){
         cancelGuide();
         if(isAfloat(prev)){player.stop();state.speed=0}
         if(to==='kayak'&&prev==='sail'){player.eye=.86;state.pitch=-5}
-        if(player.launchWater())toast(to==='sail'?'Ready to sail · Lake Mendota':'Launched onto Lake Mendota',2600,'Waves');
+        const launched=player.launchWater();
+        if(to==='sail'){
+          const hintView=!isTouch&&!viewHinted&&!linkedMode;
+          if(hintView)viewHinted=true;
+          if(launched)toast(hintView?'Ready to sail · Press C to switch 1st / 3rd-person view':'Ready to sail · Lake Mendota',hintView?3800:2600,'Waves');
+          else if(hintView)toast('Press C to switch 1st / 3rd-person view',3400,'Camera')
+        }else if(launched)toast('Launched onto Lake Mendota',2600,'Waves');
         if(state.target)atlas.routeTo(state.target,state);
         game.force=true
       }else{
@@ -477,9 +483,13 @@ function boardHotdog(){
   player.hotdogView=role==='driver'?'third':'first';
   mode('hotdog');
   game.force=true;
+  const hintView=!isTouch&&!viewHinted&&!linkedMode;
+  if(hintView)viewHinted=true;
   toast(role==='driver'
-    ?'Hot Dog Mobile · Z door · C view · Space horn · Enter exit'
-    :'Riding as Passenger · Z door · C view · Enter exit',4200,'Utensils');
+    ?(hintView?'Hot Dog Mobile · Press C to switch 1st / 3rd-person view · Z door · Enter exit'
+      :'Hot Dog Mobile · Z door · C view · Space horn · Enter exit')
+    :(hintView?'Riding as Passenger · Press C to switch 1st / 3rd-person view · Z door · Enter exit'
+      :'Riding as Passenger · Z door · C view · Enter exit'),4200,'Utensils');
   return true;
 }
 function exitHotdog(){
