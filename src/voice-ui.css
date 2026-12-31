@@ -115,12 +115,12 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
 @media(max-width:990px){
   #voice-hud{right:calc(var(--edge) + 108px);top:calc(var(--top) + 122px)}
 }
-@media(max-width:750px){
-  #voice-hud{right:var(--edge);top:calc(var(--top) + 174px)}
-  #voice-hud .voice-pill{height:38px;padding:0 12px 0 10px;font-size:12.5px;gap:5px}
+@media(max-width:750px),(max-height:570px){
+  #voice-hud{right:var(--edge);top:calc(var(--top) + 104px)}
+  #voice-hud .voice-pill{height:36px;padding:0 11px 0 10px;font-size:12.5px;gap:5px}
 }
-@media(max-height:379px) and (orientation:landscape){
-  #voice-hud{top:calc(var(--top) + 54px);right:calc(var(--edge) + 54px)}
+@media(max-height:445px) and (orientation:landscape){
+  #voice-hud{top:calc(var(--top) + 50px);right:calc(var(--edge) + 52px)}
   #voice-hud .voice-label{display:none}
   #voice-hud .voice-pill{width:36px;height:36px;padding:0}
 }
