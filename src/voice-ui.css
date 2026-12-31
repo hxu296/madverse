@@ -90,6 +90,16 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
 .voice-card-note{
   display:block;margin-top:8px;font-size:12.5px;line-height:1.38;color:#625647
 }
+.voice-mix{
+  display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;
+  margin-top:10px;padding-top:9px;border-top:1px solid var(--edge-line)
+}
+.voice-mix label{
+  display:flex;flex-direction:column;gap:4px;font-size:12px;font-weight:640;color:#46392a
+}
+.voice-mix label span{display:flex;align-items:center;justify-content:space-between;gap:4px}
+.voice-mix output{font-variant-numeric:tabular-nums;color:#625647}
+.voice-mix input[type=range]{width:100%;margin:0;accent-color:#1c7d45;cursor:pointer}
 
 /* Roster speaking indicator & per-peer voice mute button */
 #friend-roster li .friend-actions{

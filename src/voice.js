@@ -83,11 +83,11 @@ function rmsOf(samples){
 }
 
 export class VoiceController{
-  constructor({audio,toast,onChange}={}){
+  constructor({audio,toast,onChange,volume=1}={}){
     this.audio=audio||null;
     this.toast=toast||(()=>{});
     this.onChange=onChange||(()=>{});
-    this.mixer=new SpatialVoiceMixer(audio);
+    this.mixer=new SpatialVoiceMixer(audio,volume);
     this.room=null;
     this.mode='off'; // 'off' | 'ptt' | 'open' | 'listen'
     this.preferredMode=savedVoiceMode();
@@ -113,6 +113,7 @@ export class VoiceController{
     this.onMuteSync=null;
   }
   get enabled(){return this.mode!=='off'}
+  get volume(){return this.mixer.volume}
   get active(){return !!this.room&&!this.room.closed}
   get pttReady(){return this.active&&this.mode==='ptt'&&!this.deafened}
   get supported(){
@@ -165,6 +166,7 @@ export class VoiceController{
     this.mixer.prune(new Set());
     this.mixer.setDeafened(false);
     this.mixer.setMuted(true);
+    this.audio?.setVoiceDuck?.(false);
     this.notify()
   }
   canTransmit(){
@@ -182,6 +184,7 @@ export class VoiceController{
     const receiveMuted=this.mode==='off'||this.deafened||soundOff||hidden;
     this.mixer.setDeafened(this.deafened);
     this.mixer.setMuted(receiveMuted);
+    this.audio?.setVoiceDuck?.(!receiveMuted);
     if(this.room?.public){
       this.room.setVoiceListen?.(!receiveMuted);
     }
@@ -292,6 +295,11 @@ export class VoiceController{
       ?'Open mic active · Speak freely'
       :`Push-to-Talk · Hold ${TALK_LABEL} to talk`,2200,'Mic');
     return true
+  }
+  setVolume(volume){
+    const next=this.mixer.setVolume(volume);
+    this.notify();
+    return next
   }
   setDeafened(deafened){
     if(this.mode==='off')return;
