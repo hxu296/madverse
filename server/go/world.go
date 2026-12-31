@@ -51,6 +51,11 @@ type player struct {
 	row               []byte // [id, frame], encoded once for all observers
 	out               chan []byte
 	chat              chan []byte
+	voice             chan []byte
+	voiceEnabled      bool
+	voiceSpeakers     [voiceMaxSpeakers]activeSpeaker
+	voiceCell         cell
+	hasVoiceCell      bool
 	nextChat          time.Time
 	allowed           uint16
 	danceUntil        time.Time
@@ -59,11 +64,12 @@ type player struct {
 }
 
 type world struct {
-	diag         diagnostics
-	mu           sync.Mutex
-	nextID       int
-	players      map[*player]struct{}
-	chatWindow   [10]time.Time // expiration times for the last ten messages
+	diag            diagnostics
+	mu              sync.Mutex
+	nextID          int
+	players         map[*player]struct{}
+	voiceGrid       map[cell][]*player
+	chatWindow      [10]time.Time // expiration times for the last ten messages
 	hotdogDriver    *player
 	hotdog          hotdogState
 	hotdogIdleSince time.Time
@@ -76,7 +82,12 @@ func (w *world) join(limit int) *player {
 		return nil
 	}
 	w.nextID++
-	p := &player{stamp: stamp{id: w.nextID}, out: make(chan []byte, 1), chat: make(chan []byte, 16)}
+	p := &player{
+		stamp: stamp{id: w.nextID},
+		out:   make(chan []byte, 1),
+		chat:  make(chan []byte, 16),
+		voice: make(chan []byte, voiceQueueCap),
+	}
 	w.players[p] = struct{}{}
 	return p
 }
@@ -89,6 +100,7 @@ func (w *world) leave(p *player) {
 		w.hotdog.driver = 0
 		w.hotdogIdleSince = time.Now()
 	}
+	w.removeVoiceGrid(p)
 	delete(w.players, p)
 }
 
@@ -126,6 +138,7 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hotdogIdleSince = now
 	}
 	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
+	w.updateVoiceGrid(p)
 	p.allowed = activityCeiling(frame)
 	if p.activity > p.allowed {
 		p.activity = 0
@@ -243,6 +256,10 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	if activities {
 		size += len(`,"activities":{}`)
 	}
+	advertiseVoice := p.last.online == 0
+	if advertiseVoice {
+		size += len(`,"voice":true`)
+	}
 	b := append(make([]byte, 0, size), `{"self":`...)
 	b = strconv.AppendInt(b, int64(p.id), 10)
 	b = append(b, `,"online":`...)
@@ -292,6 +309,9 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 			b = strconv.AppendUint(b, uint64(q.activity), 10)
 		}
 		b = append(b, '}')
+	}
+	if advertiseVoice {
+		b = append(b, `,"voice":true`...)
 	}
 	// A slow socket never blocks the simulation or grows an unbounded queue.
 	// Commit all stamps only when queued in socket order.

@@ -47,6 +47,8 @@ export class FriendRoom{
     this.read=read;this.change=change||(()=>{});
     this.lastPost=-10000;this.lastSend=-10000;
     this.fast=0;
+    this.localAudioTrack=null;
+    this.onAudioTrack=null;
     this.onHide=()=>this.leave(true);
     // A hidden tab asks for news every 7 s. Catch up on the way back.
     this.onShow=()=>{if(!document.hidden)this.schedule(0)}
@@ -125,6 +127,24 @@ export class FriendRoom{
     clearTimeout(this.timer);
     return this.sync()
   }
+  enableDirect(){
+    if(this.closed||typeof RTCPeerConnection!=='function')return false;
+    if(this.direct)return true;
+    this.direct=true;
+    if(this.started){
+      clearInterval(this.clock);
+      this.clock=setInterval(()=>this.send(),66);
+      this.schedule(0)
+    }
+    return true
+  }
+  setLocalAudioTrack(track){
+    this.localAudioTrack=track||null;
+    if(this.localAudioTrack&&!this.direct)this.enableDirect();
+    for(const link of this.connections.values()){
+      link.setAudioTrack(this.localAudioTrack,++this.seq)
+    }
+  }
   links(snapshot){
     const now=performance.now(),seen=new Set();
     this.id=snapshot.peer;
@@ -158,6 +178,10 @@ export class FriendRoom{
       let link=this.connections.get(id);
       if(!link){
         link=new RoomLink({remote:id,iceServers:this.iceServers,
+          localTrack:this.localAudioTrack,
+          onTrack:(stream,track)=>{
+            if(!this.closed&&this.connections.get(id)===link)this.onAudioTrack?.(id,stream,track)
+          },
           receive:s=>{
             const at=performance.now();
             peer.motion.receive(s,at,true);
@@ -185,6 +209,7 @@ export class FriendRoom{
     this.fast=[...this.connections.values()].filter(l=>l.open&&l.last&&now-l.last<3500).length
   }
   disconnect(id){
+    if(this.connections.has(id))this.onAudioTrack?.(id,null,null);
     this.connections.get(id)?.close();this.connections.delete(id);
     this.outgoing=this.outgoing.filter(m=>m[0]!==id)
   }
@@ -252,6 +277,7 @@ export class FriendRoom{
     this.pending?.abort();
     for(const link of this.connections.values())link.close();
     this.connections.clear();this.peers.clear();this.outgoing.length=0;this.fast=0;this.profile=this.activity=undefined;
+    this.localAudioTrack=null;
     this.change(this)
   }
   leave(beacon=false){

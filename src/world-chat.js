@@ -73,6 +73,17 @@ export class WorldChat{
     },6000);
     this.input.focus()
   }
+  setMuted(id,muted){
+    const seat=Number(id);
+    if(!Number.isSafeInteger(seat)||seat<=0)return;
+    if(muted){
+      this.muted.add(seat);
+      this.hud.mute(String(seat));
+      for(const row of [...this.log.children])if(row.dataset.sender===String(seat))row.remove()
+    }else{
+      this.muted.delete(seat)
+    }
+  }
   receive({from,chat,chatError,name:nickname}){
     if(this.state!=='live'||this.room.closed)return;
     if(chatError){
@@ -103,11 +114,16 @@ export class WorldChat{
       button.onclick=()=>{
         this.muted.add(from);
         this.hud.mute(String(from));
+        this.onMuteChange?.(String(from),true);
         for(const row of [...this.log.children])if(row.dataset.sender===String(from))row.remove();
         this.status.textContent=name+' muted. ';
         const undo=document.createElement('button');
         undo.textContent='Undo';
-        undo.onclick=()=>{this.muted.delete(from);this.status.textContent=''};
+        undo.onclick=()=>{
+          this.muted.delete(from);
+          this.onMuteChange?.(String(from),false);
+          this.status.textContent=''
+        };
         this.status.append(undo)
       };
       item.dataset.sender=from;

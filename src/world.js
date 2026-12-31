@@ -5,6 +5,7 @@ import {identities} from './friend-room.js';
 import {FriendMotion} from './room-motion.js';
 import {sample,validSample} from './room-wire.js';
 import {activityCode,checkActivity,receiveActivity,validActivity} from './presence.js';
+import {unpackServerVoiceFrame} from './voice-spatial.js';
 
 export const WORLD_NEARBY=100;
 export const CHAT_LIMIT=160;
@@ -49,9 +50,10 @@ function validHotdog(v){
     v[0]>=0&&v[1]>=-358400&&v[1]<=179200&&v[2]>=-179200&&v[2]<=128000&&
     v[3]>=-400&&v[3]<=22000&&v[4]>=0&&v[4]<=3599)
 }
-function validSnapshot({self,online,nearby,profiles,activities,hotdog}){
+function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice}){
   if(!positive(self)||!positive(online)||!Array.isArray(nearby)||
-    nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog))return false;
+    nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog)||
+    (voice!==undefined&&typeof voice!=='boolean'))return false;
   const seen=new Set([self]);
   for(const row of nearby){
     if(!Array.isArray(row)||row.length!==2||!positive(row[0])||seen.has(row[0])||
@@ -76,6 +78,9 @@ export class World{
   attempts=0;
   greeting=0;
   seq=0;
+  voiceSupported=false;
+  voiceListening=false;
+  voiceSent=false;
   constructor({endpoint,read,change}){
     Object.assign(this,{endpoint,read,change});
     this.onHide=()=>this.leave()
@@ -90,10 +95,16 @@ export class World{
     let ws;
     try{ws=this.socket=new WebSocket(this.endpoint)}
     catch{this.retry();return}
+    ws.binaryType='arraybuffer';
     this.previous=null;
     this.received=performance.now();
     ws.onopen=()=>this.send();
     ws.onmessage=event=>{
+      if(event.data instanceof ArrayBuffer){
+        const packet=unpackServerVoiceFrame(event.data);
+        if(packet)this.onVoice?.(packet.senderId,packet.seq,packet.payload);
+        return
+      }
       let data;
       try{
         if(typeof event.data!=='string'||event.data.length>snapshotLimit)return this.retry();
@@ -116,6 +127,24 @@ export class World{
     if(this.status!=='live'||!validChat(text)||this.socket?.readyState!==WebSocket.OPEN||
       this.socket.bufferedAmount>1024)return false;
     this.socket.send(JSON.stringify({chat:text.trim()}));
+    return true
+  }
+  setVoiceListen(enabled){
+    this.voiceListening=!!enabled;
+    this.syncVoiceListen()
+  }
+  syncVoiceListen(){
+    const ws=this.socket;
+    if(!this.voiceSupported||this.voiceSent===this.voiceListening||
+      ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>1024)return;
+    ws.send(JSON.stringify({voice:this.voiceListening}));
+    this.voiceSent=this.voiceListening
+  }
+  sendVoice(packet){
+    const ws=this.socket;
+    if(this.status!=='live'||!this.voiceSupported||ws?.readyState!==WebSocket.OPEN||
+      ws.bufferedAmount>8192)return false;
+    ws.send(packet);
     return true
   }
   gesture(){this.send()}
@@ -158,9 +187,11 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice}){
     this.hotdog=hotdog??null;
     if(hotdog!==undefined)this.hotdogSupported=true;
+    if(voice===true)this.voiceSupported=true;
+    this.syncVoiceListen();
     if(profiles&&!this.profile){
       this.profile=blankProfile;
       this.syncProfile(this.read().profile)
@@ -203,6 +234,7 @@ export class World{
     }
     this.peers.clear();this.profile=this.activity=undefined;
     this.hotdog=null;this.hotdogSupported=false;
+    this.voiceSupported=false;this.voiceSent=false;
     this.id=this.seat=undefined
   }
   retry(){

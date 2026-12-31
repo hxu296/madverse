@@ -1,0 +1,119 @@
+/* PUBG-style proximity voice HUD pill and Friends panel controls */
+#voice-hud{
+  position:absolute;right:var(--edge);top:calc(var(--top) + 165px);z-index:2;
+  display:flex;align-items:center;gap:6px;pointer-events:auto
+}
+#hud:is(.flying,.fishing,.sail) #voice-hud{top:calc(var(--top) + 57px)}
+body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
+#voice-hud .voice-pill{
+  height:40px;padding:0 13px 0 11px;border-radius:26px;gap:7px;
+  font-size:13.5px;font-weight:670;white-space:nowrap;
+  transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s
+}
+#voice-hud .voice-icon{display:inline-flex;align-items:center;justify-content:center}
+#voice-hud .voice-deafen{
+  width:40px;height:40px;border-radius:50%;padding:0;
+  transition:background-color .16s,border-color .16s,color .16s
+}
+#voice-hud[data-state=ptt] .voice-pill,
+#voice-hud[data-state=open] .voice-pill{
+  background:#173d31df;border-color:#7be0b18c;color:#ecfff5
+}
+#voice-hud[data-state=talking] .voice-pill{
+  background:#18a957;border-color:#c9ffdf;color:#052915;
+  box-shadow:0 0 0 3px #18a95755,0 3px 14px #0b3a1d66;
+  animation:voice-pulse 1.2s ease-in-out infinite
+}
+#voice-hud[data-state=deafened] .voice-pill,
+#voice-hud[data-state=deafened] .voice-deafen{
+  background:#5c1a22e3;border-color:#ff9ba78c;color:#ffecee
+}
+#voice-hud[data-state=listen] .voice-pill{
+  background:#283842dc;border-color:#a5d4f280;color:#eef8ff
+}
+@keyframes voice-pulse{
+  0%,100%{box-shadow:0 0 0 2px #18a95766,0 3px 14px #0b3a1d66}
+  50%{box-shadow:0 0 0 6px #18a95724,0 3px 16px #0b3a1d7a}
+}
+
+/* Live speaking indicator on 3D avatar nameplates */
+.friend-label.speaking{
+  border-color:#5cf09b;
+  box-shadow:0 0 0 2px #18a95766,0 2px 10px #0b331b66
+}
+.friend-label.speaking:before{
+  background:#35e880;border-color:#e9fff2;
+  animation:voice-dot 1s ease-in-out infinite
+}
+@keyframes voice-dot{
+  0%,100%{transform:scale(1)}
+  50%{transform:scale(1.32)}
+}
+
+/* Friends / Public Campus panel voice section */
+.voice-card{
+  margin-top:12px;padding:12px 13px;border-radius:14px;
+  background:#f2eadb;border:1px solid var(--edge-line)
+}
+.voice-card-head{
+  display:flex;align-items:center;justify-content:space-between;gap:8px
+}
+.voice-card-head strong{
+  display:inline-flex;align-items:center;gap:6px;font-size:14px;color:#27382e
+}
+.voice-deafen-btn{
+  gap:5px;min-height:30px;padding:4px 10px;border-radius:9px;font-size:12.5px;font-weight:660;
+  color:#4c3c2a;background:#fffaf0;border:1px solid #6b4e2b2e
+}
+.voice-deafen-btn[aria-pressed=true]{
+  background:#b81629;border-color:#b81629;color:#fff
+}
+.voice-modes{
+  display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;
+  margin-top:9px;padding:3px;border-radius:10px;background:#e4d9c6
+}
+.voice-modes button{
+  min-height:34px;padding:4px 6px;border-radius:8px;font-size:13px;font-weight:660;gap:4px;
+  color:#4b3f30
+}
+.voice-modes button[aria-pressed=true]{
+  background:#fffcf5;color:#1b4738;box-shadow:0 1px 4px #25170922
+}
+.voice-modes kbd{
+  min-width:18px;height:18px;font-size:11px;padding:0 3px
+}
+.voice-card-note{
+  display:block;margin-top:8px;font-size:12.5px;line-height:1.38;color:#625647
+}
+
+/* Roster speaking indicator & per-peer voice mute button */
+#friend-roster li .friend-actions{
+  display:flex;align-items:center;gap:6px;margin-left:auto;flex:none
+}
+#friend-roster li .friend-actions button{margin-left:0}
+#friend-roster li .voice-peer-mute{
+  width:38px;min-height:38px;padding:0;border-radius:11px;color:#4a3d2e
+}
+#friend-roster li .voice-peer-mute[aria-pressed=true]{
+  background:#f8dfe2;border-color:#b8162952;color:#a31425
+}
+#friend-roster li.speaking .friend-disc{
+  box-shadow:0 0 0 3px #25cf6c,0 0 10px #25cf6c66
+}
+#friend-roster li.speaking strong::after{
+  content:" · Speaking";color:#1c7d45;font-weight:660;font-size:12.5px
+}
+
+@media(max-width:990px){
+  #voice-hud{top:calc(var(--top) + 174px)}
+}
+@media(max-width:750px),(max-height:570px){
+  #voice-hud{top:calc(var(--top) + 104px)}
+  #voice-hud .voice-pill{height:36px;padding:0 10px;font-size:12.5px;gap:5px}
+  #voice-hud .voice-deafen{width:36px;height:36px}
+}
+@media(max-height:445px) and (orientation:landscape){
+  #voice-hud{top:calc(var(--top) + 50px)}
+  #voice-hud .voice-label{display:none}
+  #voice-hud .voice-pill{width:36px;padding:0}
+}

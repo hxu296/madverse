@@ -156,11 +156,12 @@ func (w *world) servePlayer(conn *websocket.Conn, p *player) string {
 }
 
 func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
-	// Enable chat only after the initial snapshot. Give a pending movement
-	// update priority over any backlog of messages.
-	var chat <-chan []byte
+	// Enable chat and voice only after the initial snapshot. Give a pending
+	// movement update priority over chat and proximity voice backlogs.
+	var chat, voice <-chan []byte
 	for {
 		var message []byte
+		kind := websocket.TextMessage
 		select {
 		case message = <-p.out:
 		default:
@@ -169,11 +170,14 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 				return nil
 			case message = <-p.out:
 			case message = <-chat:
+			case message = <-voice:
+				kind = websocket.BinaryMessage
 			}
 		}
 		chat = p.chat
+		voice = p.voice
 		conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
-		if err := conn.WriteMessage(websocket.TextMessage, message); err != nil {
+		if err := conn.WriteMessage(kind, message); err != nil {
 			return err
 		}
 	}
@@ -182,17 +186,28 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 func (w *world) readLoop(conn *websocket.Conn, p *player) string {
 	conn.SetReadLimit(1024)
 	window := time.Now()
+	voiceWindow := window
 	conn.SetReadDeadline(window.Add(10 * time.Second))
-	count := 0
+	count, voiceCount := 0, 0
 	for {
 		kind, data, err := conn.ReadMessage()
 		if err != nil {
 			return readReason(err)
 		}
+		now := time.Now()
+		if kind == websocket.BinaryMessage {
+			if now.Sub(voiceWindow) >= time.Second {
+				voiceWindow, voiceCount = now, 0
+			}
+			voiceCount++
+			if voiceCount <= voiceRatePerSec {
+				w.handleVoice(p, data, now)
+			}
+			continue
+		}
 		if kind != websocket.TextMessage {
 			return "non_text"
 		}
-		now := time.Now()
 		if now.Sub(window) >= time.Second {
 			window, count = now, 0
 		}
@@ -201,7 +216,7 @@ func (w *world) readLoop(conn *websocket.Conn, p *player) string {
 			return "rate_limit"
 		}
 		if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-			if !w.handleProfile(p, data) && !w.handleActivity(p, data, now) {
+			if !w.handleProfile(p, data) && !w.handleActivity(p, data, now) && !w.handleVoiceOpt(p, data) {
 				w.chat(p, data, now)
 			}
 			continue

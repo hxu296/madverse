@@ -63,6 +63,6 @@ export function pose(s){
 export function validSignal(v){
   return Array.isArray(v)&&v.length===4&&typeof v[0]==='string'&&PEER.test(v[0])&&
     Number.isInteger(v[1])&&v[1]>0&&v[1]<=2147483647&&
-    (v[2]==='offer'||v[2]==='answer')&&typeof v[3]==='string'&&v[3].length<=12_288&&
-    v[3].startsWith('v=0\r\n')&&v[3].includes('\r\nm=application ')&&!/\r?\nm=(?!application )/.test(v[3])
+    (v[2]==='offer'||v[2]==='answer')&&typeof v[3]==='string'&&v[3].length<=20_480&&
+    v[3].startsWith('v=0\r\n')&&v[3].includes('\r\nm=application ')&&!/\r?\nm=(?!(?:application|audio) )/.test(v[3])
 }

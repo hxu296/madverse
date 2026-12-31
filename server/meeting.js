@@ -37,10 +37,10 @@ async function identifier(text){
 }
 // Do not carry world coordinates or invitations in access-log URLs.
 async function decode(request){
-  if(Number(request.headers.get('Content-Length'))>14500)return null;
+  if(Number(request.headers.get('Content-Length'))>24576)return null;
   const stream=request.body?.getReader();
   if(!stream)return null;
-  const bytes=new Uint8Array(14500);
+  const bytes=new Uint8Array(24576);
   let size=0;
   for(;;){
     const {done,value}=await stream.read();

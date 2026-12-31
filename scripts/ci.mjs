@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const suites={
   perf:{node:'perf-probe',browser:'perf-hud'},
-  rooms:{node:'rooms friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout'},
+  rooms:{node:'rooms friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial'},
   rayCover:{browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance dance-view',browser:'gestures'},
@@ -58,6 +58,7 @@ const rules=[
   [/^src\/bowling[.-]/, 'bowling'],
   [/^src\/bags[.-]/, 'bags'],
   [/^src\/(room-ui\.|room-avatars\.)/, 'rooms chat layout gestures'],
+  [/^src\/voice([.-]|$)/, 'world rooms chat layout'],
   [/^src\/(world-chat\.|chat-|player-profile\.)/, 'rooms chat layout'],
   [/^src\/(gestures\.|room-dance\.|dance-view\.|drone-pilot\.)/, 'gestures rooms travel'],
   [/^src\/(room-|friend-room\.)/, 'rooms'],
