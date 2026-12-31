@@ -119,10 +119,9 @@ export class Friends{
     this.voicePanelKey='';
     this.panel.addEventListener('click',e=>{
       if(!this.open)return;
-      const vm=e.target.closest('[data-voice-mode]');
-      if(vm){this.voice.setMode(vm.dataset.voiceMode);return}
       const va=e.target.closest('[data-voice-action]');
-      if(va?.dataset.voiceAction==='deafen'){this.voice.setDeafened(!this.voice.deafened);return}
+      if(va?.dataset.voiceAction==='toggle-mic'){this.voice.toggle();return}
+      if(va?.dataset.voiceAction==='leave'){this.voice.setMode('off');return}
       const b=e.target.closest('[data-room]');
       if(!b)return;
       this.action(b.dataset.room,b)
@@ -327,7 +326,7 @@ export class Friends{
   refreshVoicePanel(r){
     const slot=this.query('#voice-panel-slot');
     if(!slot)return;
-    const key=[this.voice.mode,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
+    const key=[this.voice.mode,!!this.voice.micTrack,this.voice.deafened,r.public,r.voiceSupported,r.peers.size>0,r.fast>0].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);

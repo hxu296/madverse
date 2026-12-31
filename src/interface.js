@@ -7,7 +7,7 @@ import {
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
   DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image
 } from 'lucide';
-import {TALK_LABEL} from './voice-keys.js';
+import {MIC_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
 import {activityPanel,loadActivityPictures} from './activities.js';
 import {BIKES,bikeOf,figures} from './motorcycle-garage.js';
@@ -135,7 +135,7 @@ function controls(touch){
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
-    ${line('Proximity voice','Tap Open mic or Voice pill · Hold to talk')}
+    ${line('Proximity voice','Tap Mic off / Mic on (nearby players within 35 m)')}
     ${line('Field goals','Tap Kick field goals at Camp Randall')}
     ${line('Bowling','Tap Bowl at the Sett at Union South')}
     ${line('Cornhole','Tap Play cornhole on the Alumni Park lawn')}
@@ -169,7 +169,7 @@ function controls(touch){
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
-    ${line('Voice: hold to talk / open mic',key(TALK_LABEL)+' / '+key('Shift',TALK_LABEL))}
+    ${line('Open / close mic (proximity voice)',key(MIC_LABEL))}
     ${line('Field goals at Camp Randall',key('Enter'))}
     ${line('Bowling at Union South',key('Enter'))}
     ${line('Cornhole in Alumni Park',key('Enter'))}
