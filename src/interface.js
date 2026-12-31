@@ -7,6 +7,7 @@ import {
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
   DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt
 } from 'lucide';
+import {TALK_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
 import {activityPanel,loadActivityPictures} from './activities.js';
 import {characterPanel,mountProfile} from './character-panel.js';
@@ -129,7 +130,7 @@ function controls(touch){
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
-    ${line('Push-to-talk (Voice)',key('G'))}
+    ${line('Push-to-talk (Voice)',key(TALK_LABEL))}
     ${line('Field goals at Camp Randall',key('Enter'))}
     ${line('Bowling at Union South',key('Enter'))}
     ${line('Cornhole in Alumni Park',key('Enter'))}

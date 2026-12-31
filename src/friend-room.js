@@ -1,4 +1,5 @@
 import {sessionToken,CODE,PEER,ROOM_SIZE,validSample,validSignal,sample,ROOM_PATH} from './room-wire.js';
+import {voiceMix} from './voice-spatial.js';
 import {FriendMotion} from './room-motion.js';
 import {RoomLink} from './room-link.js';
 import {blankProfile,validProfile} from './profile.js';
@@ -73,6 +74,7 @@ export class FriendRoom{
     for(const peer of this.peers.values())if(peer.dance)checkActivity(peer,null,now);
     if(this.closed||this.status!=='live'||!this.peers.size&&!this.profile&&this.activity===undefined)return;
     const input=this.read(),next=input.profile;
+    if(this.localAudioTrack)this.routeVoice(input,now);
     // Profiles use room snapshots even when every pose travels directly.
     // Old workers omit the profile map and stay on the normal poll cycle.
     if(!this.pending&&this.profile&&next&&
@@ -141,8 +143,21 @@ export class FriendRoom{
   setLocalAudioTrack(track){
     this.localAudioTrack=track||null;
     if(this.localAudioTrack&&!this.direct)this.enableDirect();
-    for(const link of this.connections.values()){
-      link.setAudioTrack(this.localAudioTrack,++this.seq)
+    this.routeVoice(this.localAudioTrack?this.read():null)
+  }
+  // Use the latest reported position, not the delayed avatar interpolation.
+  // Stationary direct peers send a heartbeat every 950 ms. Fail closed on
+  // missed updates, reconnects and unlocated peers, keeping pose links alive.
+  routeVoice(input,now=performance.now()){
+    const {state,interior}=input||{};
+    const local=state&&this.status==='live'&&this.localAudioTrack?
+      {x:state.x,z:state.z,y:state.foot??0,interior}:null;
+    for(const [id,link] of this.connections){
+      const peer=this.peers.get(id);
+      const last=peer?.motion.samples.at(-1);
+      const track=local&&last&&now-peer.voiceAt<2200&&voiceMix(local,last).audible?
+        this.localAudioTrack:null;
+      if(link.localTrack!==track)link.setAudioTrack(track)
     }
   }
   links(snapshot){
@@ -169,6 +184,7 @@ export class FriendRoom{
       const custom=this.profile&&profile(map[id]);
       Object.assign(peer,identities[seat],{seat,age,
         name:custom?.name||identities[seat].name,character:custom?.character||undefined});
+      if(frame[0]>(peer.motion.samples.at(-1)?.seq??-1))peer.voiceAt=now-age;
       peer.motion.receive(frame,now,false,age);
       receiveActivity(peer,supported?actions[id]??0:0,now,frame[0]);
       checkActivity(peer,frame,now);
@@ -178,13 +194,14 @@ export class FriendRoom{
       let link=this.connections.get(id);
       if(!link){
         link=new RoomLink({remote:id,iceServers:this.iceServers,
-          localTrack:this.localAudioTrack,
           onTrack:(stream,track)=>{
             if(!this.closed&&this.connections.get(id)===link)this.onAudioTrack?.(id,stream,track)
           },
           receive:s=>{
             const at=performance.now();
+            if(s[0]>(peer.motion.samples.at(-1)?.seq??-1))peer.voiceAt=at;
             peer.motion.receive(s,at,true);
+            if(this.localAudioTrack)this.routeVoice(this.read(),at);
             checkActivity(peer,s,at)
           },
           activity:(code,seq)=>{
@@ -247,6 +264,7 @@ export class FriendRoom{
       this.posted=frame;
       this.links(snapshot);
       this.status='live';this.attempts=0;
+      if(this.localAudioTrack)this.routeVoice(this.read());
       const n=this.peers.size;
       const motion=snapshot.members.some(m=>active(m[3]));
       const interval=document.hidden?7000:this.outgoing.length?0:!n?1240:this.fast===n?2650:motion?275:580;
@@ -254,6 +272,7 @@ export class FriendRoom{
     }catch{
       if(this.closed)return;
       this.status='reconnecting';this.attempts++;
+      if(this.localAudioTrack)this.routeVoice(null);
       delay=Math.min(8500,350*2**Math.min(5,this.attempts));
       if(this.attempts>=3){
         for(const id of this.connections.keys())this.disconnect(id);

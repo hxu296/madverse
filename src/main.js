@@ -12,6 +12,7 @@ import {PLACES} from './places.js';
 import {shoreName} from './waterfront-place.js';
 import {dist,closest} from './geo.js';
 import {Friends} from './room-ui.js';
+import {holdToTalk,TALK_CODE} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
 import {invitation,invitedPiers} from './room-meet.js';
 import {standUp} from './indoor-chair.js';
@@ -1208,12 +1209,7 @@ window.addEventListener('keydown',e=>{
   if(key==='Slash'&&!e.shiftKey&&!e.repeat&&view==='game'&&friends?.chat){
     e.preventDefault();dispatch('chat');return
   }
-  if(key==='KeyG'&&view==='game'&&friends?.voice?.pttReady&&
-    !(e.target instanceof HTMLTextAreaElement)&&!e.target.isContentEditable){
-    e.preventDefault();
-    if(!e.repeat)friends.voice.setPtt(true);
-    return
-  }
+  if(view==='game'&&holdToTalk(e,friends?.voice))return;
   if(flying()&&view==='game'&&!motionKeys.has(key)&&!FLIGHT_KEYS.has(key)&&e.key!=='?')return;
   if(!flying()&&game?.fishing?.key(e))return;
   if((key==='Enter'||key==='Space')&&e.target.closest('button,a[href]'))return;
@@ -1306,7 +1302,7 @@ window.addEventListener('keydown',e=>{
   }
 });
 window.addEventListener('keyup',e=>{
-  if(e.code==='KeyG')friends?.voice?.setPtt(false);
+  if(e.code===TALK_CODE)friends?.voice?.setPtt(false);
   game?.fishing?.keyUp(e);
   if(player?.keys.has(e.code)){physics(performance.now());player.keys.delete(e.code)}
 });

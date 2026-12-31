@@ -132,6 +132,7 @@ export class VoiceController{
   detach(){
     const room=this.room;
     this.room=null;
+    this.enabling=null;
     this.stopMic();
     this.pttHeld=false;
     this.speaking=false;
@@ -194,6 +195,7 @@ export class VoiceController{
   async setMode(next){
     if(!this.active)return false;
     if(next==='off'){
+      this.enabling=null;
       this.mode='off';
       this.deafened=false;
       this.pttHeld=false;
@@ -212,32 +214,38 @@ export class VoiceController{
       this.toast('Proximity voice is unavailable on this server',2600,'MicOff');
       return false
     }
-    if(this.enabling)return this.enabling;
+    // In particular, switching an active open mic to push-to-talk must
+    // silence the track immediately, even if the audio context is suspended.
+    if(!this.enabling&&this.micTrack&&(next==='ptt'||next==='open')){
+      this.mode=next;
+      this.deafened=false;
+      this.syncAudioState();
+      this.notify();
+      return true
+    }
+    // A browser permission prompt can outlive Off, a mode change or a rejoin.
+    // Only the latest request may install a stream or publish its state.
+    if(this.enabling?.mode===next)return this.enabling.promise;
+    if(this.enabling)this.stopMic();
     const targetRoom=this.room;
-    this.enabling=(async()=>{
+    const request=this.enabling={mode:next};
+    const current=()=>this.enabling===request&&this.room===targetRoom&&this.active;
+    request.promise=(async()=>{
       const ctx=await this.mixer.ensureContext();
-      if(this.room!==targetRoom||!this.active)return false;
+      if(!current())return false;
       if(!ctx){
         this.toast('Voice requires Web Audio support',2600,'MicOff');
         return false
       }
       // Attach any pending remote WebRTC streams that arrived before voice was enabled.
       for(const [id,stream] of this.pendingStreams)this.mixer.attachStream(id,stream);
-      let hasMic=!!this.micTrack;
-      if(!hasMic&&(next==='ptt'||next==='open')){
-        hasMic=await this.startMic(ctx,targetRoom);
-      }
-      if(this.room!==targetRoom||!this.active){
-        if(!this.active)this.stopMic();
-        return false
-      }
+      const hasMic=(next==='ptt'||next==='open')&&await this.startMic(ctx,targetRoom,current);
+      if(!current())return false;
       if(hasMic){
         this.mode=next==='open'?'open':'ptt';
         this.deafened=false;
         if(!targetRoom.public){
           targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
-        }else if(!this.captureNode){
-          await this.startWorldCapture(ctx);
         }
       }else{
         this.mode='listen';
@@ -249,8 +257,13 @@ export class VoiceController{
       this.notify();
       return true
     })();
-    try{return await this.enabling}
-    finally{this.enabling=null}
+    try{return await request.promise}
+    finally{
+      if(this.enabling===request){
+        this.enabling=null;
+        if(!this.active)this.stopMic()
+      }
+    }
   }
   async toggle(){
     if(this.mode==='off')return this.setMode(this.preferredMode);
@@ -297,7 +310,7 @@ export class VoiceController{
   }
   isPeerMuted(id){return this.mutedPeers.has(String(id))}
   isPeerSpeaking(id){return this.speakingPeers.has(String(id))}
-  async startMic(ctx,targetRoom){
+  async startMic(ctx,targetRoom,current){
     if(typeof navigator==='undefined'||!navigator.mediaDevices?.getUserMedia)return false;
     try{
       const stream=await navigator.mediaDevices.getUserMedia({
@@ -308,7 +321,7 @@ export class VoiceController{
           channelCount:1
         }
       });
-      if(this.room!==targetRoom||!this.active){
+      if(!current()){
         for(const t of stream.getTracks())t.stop();
         return false
       }
@@ -328,27 +341,35 @@ export class VoiceController{
         const gate=ctx.createGain();
         gate.gain.value=0;
         const dest=ctx.createMediaStreamDestination();
-        this.micSource.connect(gate);
-        gate.connect(dest);
         this.rtcGate=gate;
         this.rtcDest=dest;
+        this.micSource.connect(gate);
+        gate.connect(dest);
         this.rtcTrack=dest.stream.getAudioTracks()[0]||track
       }else{
         this.rtcTrack=track
       }
       if(targetRoom.public){
-        await this.startWorldCapture(ctx);
+        await this.startWorldCapture(ctx,current);
+        if(!current())return false;
+        if(!this.captureNode){
+          this.stopMic();
+          return false
+        }
       }
       return true
     }catch{
+      if(current())this.stopMic();
       return false
     }
   }
-  async startWorldCapture(ctx){
-    if(!this.micSource||this.captureNode)return;
-    const handleFrame=samples=>this.onCapturedFrame(samples);
+  async startWorldCapture(ctx,current){
+    const source=this.micSource;
+    const handleFrame=samples=>{
+      if(this.micSource===source)this.onCapturedFrame(samples)
+    };
     const ok=await loadWorklet(ctx);
-    if(!this.micSource||this.captureNode)return;
+    if(!current())return;
     if(ok&&typeof AudioWorkletNode==='function'){
       try{
         const node=new AudioWorkletNode(ctx,WORKLET_NAME,{

@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const suites={
   perf:{node:'perf-probe',browser:'perf-hud'},
-  rooms:{node:'rooms friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial'},
+  rooms:{node:'rooms friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link'},
   rayCover:{browser:'ray-cover'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance dance-view',browser:'gestures'},

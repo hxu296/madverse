@@ -1,5 +1,6 @@
 // PUBG-style proximity voice HUD pill and Friends panel voice controls.
 import './voice-ui.css';
+import {TALK_LABEL} from './voice-keys.js';
 import {icon} from './interface.js';
 
 export function voicePanelMarkup(voice,room){
@@ -18,7 +19,7 @@ export function voicePanelMarkup(voice,room){
           :waitingDirect
             ?'Waiting for friends to enable Voice or Direct connection.'
             :mode==='ptt'
-              ?'Hold G (or hold the HUD pill on touch) to speak within 35 m.'
+              ?`Hold ${TALK_LABEL} (backquote) or the HUD button to speak within 35 m.`
               :'Open mic active · Speaks automatically when you talk within 35 m.';
   return `<div class="voice-card" data-voice-panel>
     <div class="voice-card-head">
@@ -31,7 +32,7 @@ export function voicePanelMarkup(voice,room){
     </div>
     <div class="voice-modes" role="group" aria-label="Voice mode">
       <button type="button" data-voice-mode="off" aria-pressed="${mode==='off'}">Off</button>
-      <button type="button" data-voice-mode="ptt" aria-pressed="${mode==='ptt'}" ${unsupported?'disabled':''}>Push-to-Talk <kbd>G</kbd></button>
+      <button type="button" data-voice-mode="ptt" aria-pressed="${mode==='ptt'}" ${unsupported?'disabled':''}>Push-to-Talk <kbd>${TALK_LABEL}</kbd></button>
       <button type="button" data-voice-mode="open" aria-pressed="${mode==='open'}" ${unsupported?'disabled':''}>Open Mic</button>
     </div>
     <small class="voice-card-note">${note}</small>
@@ -111,8 +112,8 @@ export class VoiceHUD{
       symbol='HeadphoneOff';text='Deafened';title='Click to undeafen voice'
     }else if(mode==='ptt'){
       symbol='Mic';
-      text=talking?'Talking':'Hold G';
-      title='Hold G or press and hold to talk'
+      text=talking?'Talking':`Hold ${TALK_LABEL}`;
+      title=`Hold ${TALK_LABEL} (backquote) or press and hold to talk`
     }else if(mode==='open'){
       symbol='Mic';
       text=talking?'Talking':'Open mic';
