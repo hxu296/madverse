@@ -8,10 +8,21 @@ import {
   encodeUlaw,
   packVoiceFrame
 } from './voice-spatial.js';
+import {TALK_LABEL} from './voice-keys.js';
 
 const VAD_ON=0.018;
 const VAD_OFF=0.011;
 const VAD_HOLD_MS=320;
+const MODE_KEY='madverse.voiceMode';
+
+function savedVoiceMode(){
+  try{
+    return globalThis.localStorage?.getItem(MODE_KEY)==='open'?'open':'ptt'
+  }catch{return 'ptt'}
+}
+function saveVoiceMode(mode){
+  try{globalThis.localStorage?.setItem(MODE_KEY,mode)}catch{}
+}
 
 const WORKLET_NAME='madverse-voice-capture';
 const WORKLET_CODE=`
@@ -79,7 +90,7 @@ export class VoiceController{
     this.mixer=new SpatialVoiceMixer(audio);
     this.room=null;
     this.mode='off'; // 'off' | 'ptt' | 'open' | 'listen'
-    this.preferredMode='ptt';
+    this.preferredMode=savedVoiceMode();
     this.deafened=false;
     this.pttHeld=false;
     this.speaking=false;
@@ -209,7 +220,10 @@ export class VoiceController{
       this.notify();
       return true
     }
-    if(next==='ptt'||next==='open')this.preferredMode=next;
+    if(next==='ptt'||next==='open'){
+      this.preferredMode=next;
+      saveVoiceMode(next)
+    }
     if(this.room.public&&this.room.voiceSupported===false){
       this.toast('Proximity voice is unavailable on this server',2600,'MicOff');
       return false
@@ -269,6 +283,15 @@ export class VoiceController{
     if(this.mode==='off')return this.setMode(this.preferredMode);
     if(this.deafened){this.setDeafened(false);return true}
     return this.setMode('off')
+  }
+  toggleTalkMode(){
+    if(!this.active||this.deafened||(this.mode!=='ptt'&&this.mode!=='open'))return false;
+    const next=this.mode==='open'?'ptt':'open';
+    this.setMode(next);
+    this.toast(next==='open'
+      ?'Open mic active · Speak freely'
+      :`Push-to-Talk · Hold ${TALK_LABEL} to talk`,2200,'Mic');
+    return true
   }
   setDeafened(deafened){
     if(this.mode==='off')return;

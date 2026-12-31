@@ -125,7 +125,7 @@ function controls(touch){
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
-    ${line('Proximity voice','Tap Voice pill · Hold to talk')}
+    ${line('Proximity voice','Tap Open mic or Voice pill · Hold to talk')}
     ${line('Field goals','Tap Kick field goals at Camp Randall')}
     ${line('Bowling','Tap Bowl at the Sett at Union South')}
     ${line('Cornhole','Tap Play cornhole on the Alumni Park lawn')}
@@ -159,7 +159,7 @@ function controls(touch){
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
-    ${line('Push-to-talk (Voice)',key(TALK_LABEL))}
+    ${line('Voice: hold to talk / open mic',key(TALK_LABEL)+' / '+key('Shift',TALK_LABEL))}
     ${line('Field goals at Camp Randall',key('Enter'))}
     ${line('Bowling at Union South',key('Enter'))}
     ${line('Cornhole in Alumni Park',key('Enter'))}
