@@ -77,7 +77,7 @@ float snowOn(vec3 n,vec3 p){
   float level=smoothstep(.42,.77,n.y+.24*(drift-.5));
   float depth=smoothstep(.0,.3,climate.z*exposedSurface*1.32-drift);
   // Nothing settles on what the player holds in front of the camera.
-  return level*depth*smoothstep(1.05,1.62,distance(cameraPosition,p));
+  return level*depth*smoothstep(1.05,1.62,distance(VIEW_EYE,p));
 }
 vec3 snowed(vec3 base,vec3 n,vec3 p){
   float cover=snowOn(n,p);

@@ -138,7 +138,7 @@ uniform sampler2D lightField;
   uniform float localStrength;
 #endif
 uniform vec2 pitch;
-uniform float frameTime,exposure,afternoon,directPower,spatialWeight;
+uniform float frameTime,exposure,afternoon,directPower,moonlit,spatialWeight;
 vec3 tone(vec3 c){
   // The meter brightens shade on wooded paths. Compress highlights
   // per channel so the white sails and sunlit sky retain their shape.
@@ -236,7 +236,7 @@ void main(){
       occl+=open*smoothstep(.0,.023,min(border.x,border.y));
     }
     float power=(1.-smoothstep(.75,1.03,d))*(.012*exp(-d*3.42)+.016*exp(-d*11.7))*min(1.,sunUV.z*3.)*directPower;
-    color+=vec3(1.,.799,.465)*occl*power;
+    color+=mix(vec3(1.,.799,.465),vec3(.62,.70,.88),moonlit)*(1.-.6*moonlit)*occl*power;
   }
   color=tone(color);
   vec2 lens=(v-.5)*1.5;
@@ -258,7 +258,7 @@ export class Optics{
       colorBuffer:{value:null},zBuffer:{value:null},lightField:{value:null},
       nearField:{value:null},localStrength:{value:1},
       shaftDepth:light.u.shadows,eyeToLight:{value:new T.Matrix4()},
-      keyInEye:{value:new T.Vector3()},afternoon:{value:0},directPower:{value:1},
+      keyInEye:{value:new T.Vector3()},afternoon:{value:0},directPower:{value:1},moonlit:{value:0},
       quality:{value:1},pixel:{value:new T.Vector2()},pitch:{value:new T.Vector2()},
       plane:{value:new T.Vector2()},sunUV:{value:new T.Vector3()},clip:{value:new T.Vector2()},
       frameTime:{value:0},exposure:{value:1},spatialWeight:{value:0},
@@ -374,8 +374,9 @@ export class Optics{
     const t=u.sunUV.value.copy(this.sun).transformDirection(cam.matrixWorldInverse);
     u.keyInEye.value.copy(t);
     u.eyeToLight.value.multiplyMatrices(this.light.u.sunVP.value,cam.matrixWorld);
-    const {x:lost,z:cool}=this.light.u.keyLight.value;
+    const {x:lost,y:moon,z:cool}=this.light.u.keyLight.value;
     u.directPower.value=1-lost;
+    u.moonlit.value=moon;
     u.afternoon.value=this.light.afternoon?1-cool:0;
     const vis=-t.z;
     if(vis>0){t.applyMatrix4(cam.projectionMatrix).multiplyScalar(.5).addScalar(.5)}

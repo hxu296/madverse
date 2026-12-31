@@ -1,12 +1,23 @@
 // Sun times, seasons, live weather and the scene they add up to. No browser.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import {readFileSync} from 'node:fs';
+import * as T from 'three';
 import {madisonDate,madisonParts,clockText,sunAt,sunTimes} from '../src/madison-time.js';
 import {SEASONS,seasonOf,snowCover} from '../src/seasons.js';
 import {LiveWeather,readReport,weatherOf} from '../src/live-weather.js';
 import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions} from '../src/climate.js';
 import {ClimateSession} from '../src/climate-session.js';
 import {climateNote,climateOptions,climatePopover,clockLabel,sceneryLink} from '../src/climate-panel.js';
+import {Bicycle} from '../src/bicycle.js';
+import {Recumbent} from '../src/recumbent.js';
+import {Kayak} from '../src/kayak.js';
+import {RodRig} from '../src/fishing-rod.js';
+import {CatchModel} from '../src/fishing-fish.js';
+import {visitorWash} from '../src/sailing-material.js';
+import {streetMaterial} from '../src/roadside-material.js';
+import {solid as snackSolid,clear as snackClear} from '../src/snack-shader.js';
+import {snackFinish} from '../src/room-snack-art.js';
 
 const MINUTE=6e4;
 const usual={season:'fall',weather:'clear',time:'morning'},auto={season:'auto',weather:'auto',time:'auto'};
@@ -136,4 +147,58 @@ test('unknown choices fall back, defaults stay clean and controls keep auto firs
   const popHtml=climatePopover(DEFAULT_CLIMATE);
   for(const [field,val] of [['time','auto'],['weather','clear'],['season','fall']])
     assert.match(popHtml,new RegExp(`data-climate-field="${field}" data-climate-value="${val}" aria-pressed="true"`))
+});
+
+test('cockpit and local-camera shaders resolve VIEW_EYE and climate lighting without distance fog',()=>{
+  const light={u:{climate:{value:new T.Vector4()},keyLight:{value:new T.Vector4()},haze:{value:new T.Vector3()},sun:{value:new T.Vector3(0,1,0)},palette:{value:null}}};
+  const visitorSource=readFileSync(new URL('../src/life-visitor-material.js',import.meta.url),'utf8');
+  assert.ok(visitorSource.indexOf('#define VIEW_EYE cockpit[3].xyz')<visitorSource.indexOf('common+physicallyBased'),
+    'COCKPIT_VISITOR must define VIEW_EYE before common/physicallyBased');
+  assert.match(visitorSource,/#ifdef COCKPIT_VISITOR\s+gl_FragColor=vec4\(climateLit\(color,world\),coverage\);/,
+    'COCKPIT_VISITOR limbs must use climateLit instead of fogged');
+
+  const checkCockpit=(name,shader)=>{
+    const eyeDef=shader.indexOf('#define VIEW_EYE');
+    const commonAt=shader.indexOf('vec3 fogged(');
+    assert.ok(eyeDef>=0&&eyeDef<commonAt,name+' must define VIEW_EYE before common');
+    assert.match(shader,/climateLit\(/,name+' must pass through climateLit');
+  };
+  const bike=new Bicycle(light),recumbent=new Recumbent(light),kayak=new Kayak(light);
+  for(const [name,mat] of [['bicycle',bike.bars.material],['recumbent',recumbent.frame.material],['kayak',kayak.mat]]){
+    checkCockpit(name,mat.fragmentShader);
+    assert.match(mat.fragmentShader,/climateSkyAt\(/,name+' fallback sky reflection must follow climate');
+  }
+  const motoSource=readFileSync(new URL('../src/motorcycle-cockpit.js',import.meta.url),'utf8');
+  assert.ok(motoSource.indexOf('#define VIEW_EYE rider')<motoSource.indexOf('common+relief+varyings'));
+  assert.match(motoSource,/climateSkyAt\(/);
+  assert.doesNotMatch(motoSource,/uniforms\.haze=\{value:0\}/,'obsolete haze uniform override removed');
+
+  const scene=new T.Scene(),rod=new RodRig(scene,light),caught=new CatchModel(scene,rod,light);
+  checkCockpit('fishing-rod',rod.paint.fragmentShader);
+  assert.match(rod.paint.fragmentShader,/exposedSurface=0\.;/,'fishing rod must not accumulate snow');
+  checkCockpit('fishing-fish',caught.paint.fragmentShader);
+  assert.match(caught.paint.fragmentShader,/exposedSurface=0\.;/,'caught fish must not accumulate snow');
+
+  checkCockpit('snack-solid',snackSolid);
+  checkCockpit('snack-clear',snackClear);
+  const outdoorSnack=snackFinish({light,interior:false});
+  assert.match(outdoorSnack.fragmentShader,/exposedSurface=0\.;/);
+  assert.match(outdoorSnack.fragmentShader,/fogged\(color,point\)/);
+  assert.doesNotMatch(outdoorSnack.fragmentShader,/vec3 sky=vec3\(\.786,\.932,1\.\)/);
+});
+
+test('sailing wake, road markings and sailboats honor climate shaders',()=>{
+  const u={climate:{value:new T.Vector4()},keyLight:{value:new T.Vector4()},haze:{value:new T.Vector3()},sun:{value:new T.Vector3(0,1,0)},palette:{value:null}};
+  const wash=visitorWash(u,{});
+  assert.ok('climate' in wash.material.uniforms&&'keyLight' in wash.material.uniforms,'visitorWash needs climate uniforms');
+  assert.match(wash.material.fragmentShader,/vec3 fogged\(/,'visitorWash needs common climate helpers');
+  assert.match(wash.material.fragmentShader,/fogged\(result,vec3\(uv\.x,0\.,uv\.y\)\)/,'visitorWash uses world coordinates for fogged');
+
+  const street=streetMaterial({u});
+  assert.match(street.fragmentShader,/exposedSurface=1\.-\(climate\.x>\.94&&climate\.w<\.5\?\.52:\.79\);/,
+    'roadside markings and masks match plowed asphalt snow coverage');
+  assert.match(street.fragmentShader,/foliageYear\.w/,'roadside fallen leaves clear in winter');
+
+  const lakeSource=readFileSync(new URL('../src/lake.js',import.meta.url),'utf8');
+  assert.match(lakeSource,/vec3\(\.743\+\.367\*diffuse\*sunlit\)/,'moored sailboats dim with sunlit at night');
 });

@@ -42,6 +42,9 @@ export async function loadDetails(compact,worker){
 // Color is authored in display space. Ambient sky fill, direct sun, distance
 // haze and the warm highlights are kept consistent across all world surfaces.
 export const common=radiance+`
+#ifndef VIEW_EYE
+#define VIEW_EYE cameraPosition
+#endif
 precision highp sampler2DArray;
 precision highp sampler2DShadow;
 uniform sampler2DArray palette;
@@ -94,7 +97,7 @@ vec3 clearSky(vec3 ray){
 }
 vec3 skybox(vec3 ray){return climateSkyAt(clearSky(ray),ray);}
 vec3 fogged(vec3 c,vec3 pos){
-  vec3 ray=pos-cameraPosition;
+  vec3 ray=pos-VIEW_EYE;
   float d=max(0.,length(ray)-7.);
   float sunSide=pow(max(0.,dot(normalize(ray),sun)),5.);
   vec3 sky=mix(vec3(.805,.867,.918),vec3(1.,.92,.77),sunSide*.72);
@@ -121,7 +124,7 @@ float sunReaching(vec3 pos,vec3 normal){
   vec3 q=(sunVP*vec4(pos+normal*.023,1.)).xyz*.5+.5;
   // Drive the near->far shadow blend from continuous camera distance so
   // 8 m shadow-box snaps never teleport the crossfade across walls ahead.
-  float camDist=length(pos.xz-cameraPosition.xz);
+  float camDist=length(pos.xz-(VIEW_EYE).xz);
   float distFade=highQuality>.5?smoothstep(42.,58.,camDist):0.;
   float boxFade=smoothstep(highQuality>.5?.43:.338,.495,max(abs(q.x-.5),abs(q.y-.5)));
   float fade=max(distFade,boxFade);

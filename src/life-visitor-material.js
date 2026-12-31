@@ -203,13 +203,15 @@ void main(){
 }`;
 
 
-const fragment=common+physicallyBased+`
+const fragment=`
 #ifdef COCKPIT_VISITOR
   uniform mat4 cockpit;
+  #define VIEW_EYE cockpit[3].xyz
   #define EYE cockpit[3].xyz
 #else
   #define EYE cameraPosition
 #endif
+`+common+physicallyBased+`
 uniform sampler2D wardrobe,detailMap;
 uniform vec3 eye;
 uniform mat3 coat;
@@ -383,7 +385,11 @@ void main(){
       fill+=vec3(.073,.047,.024)*(1.-up)*(.48+.52*sunlit);
       vec3 color=base*sqrt(.962*fill+nl*(sunlit*key+vec3(.056,.039,.023)))*shadow;
       color+=head*base*vec3(.107,.084,.068)*(1.-nl*sunlit);
-      gl_FragColor=vec4(fogged(color,world),coverage);
+      #ifdef COCKPIT_VISITOR
+        gl_FragColor=vec4(climateLit(color,world),coverage);
+      #else
+        gl_FragColor=vec4(fogged(color,world),coverage);
+      #endif
     #endif
   #else
   float fade=1.-smoothstep(1.73,10.813,range);
@@ -459,7 +465,11 @@ void main(){
           vec3(.223,.236,.239)*pow(window,44.)*soft);
       }
     }
-    gl_FragColor=vec4(fogged(color,world),coverage);
+    #ifdef COCKPIT_VISITOR
+      gl_FragColor=vec4(climateLit(color,world),coverage);
+    #else
+      gl_FragColor=vec4(fogged(color,world),coverage);
+    #endif
   #endif
   #endif
 }`;

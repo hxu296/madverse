@@ -190,7 +190,7 @@ function marineFinish(light){
       }
       // Keep the backlit, translucent sails warm without bleaching out
       // the woven cloth or erasing seams and competition markings.
-      vec3 sailLight=mix(vec3(.743+.367*diffuse),
+      vec3 sailLight=mix(vec3(.743+.367*diffuse*sunlit),
         vec3(.584,.596,.637)+vec3(.478,.352,.187)*diffuse*(.22+.78*sunlit),shoreLate);
       color=base*sailLight*(.931+.128*cloth-.173*seam);
       color+=vec3(.088,.067,.049)*rim*sunlit;
