@@ -182,12 +182,12 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
   }
   .location{gap:8px}
   .location>img{width:30px}
-  .location strong{font-size:18px}
+  .location strong{font-size:17px;line-height:1.08}
   /* The clock already names Madison, and there is room for only one small line. */
   .location>div>span{display:none}
-  .clock-menu{margin-top:3px}
-  .clock-chip{font-size:11px;line-height:1.25;padding:2px 7px 2px 5px;gap:4px}
-  .clock-chip .clock-sky svg{width:12px;height:12px}
+  .clock-menu{margin-top:2px}
+  .clock-chip{font-size:11px;line-height:1.2;padding:1px 6px 1px 5px;gap:3px}
+  .clock-chip .clock-sky svg{width:11px;height:11px}
   .clock-chip .clock-caret svg{width:10px;height:10px}
   #hud .modes{width:220px}
   #hud .modes.land-only{width:152px}
