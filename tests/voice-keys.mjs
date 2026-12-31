@@ -12,11 +12,13 @@ const voice={
     return true
   }
 };
-const press=(options={})=>toggleMicKey({code:'Backquote',target:{},preventDefault(){events.push('handled')},...options},voice);
+const press=(options={})=>toggleMicKey({code:'KeyT',target:{},preventDefault(){events.push('handled')},...options},voice);
 
-// Keep G (route following) and M (campus map) untouched.
+// Keep G (route following), M (campus map), and V (friends) untouched.
 assert.equal(press({code:'KeyG'}),false);
 assert.equal(press({code:'KeyM'}),false);
+assert.equal(press({code:'KeyV'}),false);
+assert.equal(press({code:'Backquote'}),false);
 for(const target of [{tagName:'INPUT'},{tagName:'TEXTAREA'},{tagName:'SELECT'},{isContentEditable:true}]){
   assert.equal(press({target}),false)
 }
@@ -35,10 +37,10 @@ voice.room={public:true,voiceSupported:false};
 assert.equal(press(),false);
 assert.deepEqual(events,[]);
 
-// Backquote cleanly toggles Mic on / Mic off with repeat suppression.
+// KeyT ("T" for Talk) cleanly toggles Mic on / Mic off with repeat suppression.
 voice.room={public:true,voiceSupported:true};
-assert.equal(MIC_CODE,'Backquote');
-assert.equal(MIC_LABEL,'`');
+assert.equal(MIC_CODE,'KeyT');
+assert.equal(MIC_LABEL,'T');
 assert.equal(press(),true);
 assert.equal(voice.mode,'open');
 assert.equal(press({repeat:true}),true);
@@ -49,4 +51,4 @@ assert.equal(press(),true);
 assert.equal(voice.mode,'open');
 assert.deepEqual(events,['handled','toggle:open','handled','handled','toggle:listen','handled','toggle:open']);
 
-console.log('Voice key preserves map/route/text entry and toggles Mic on/off cleanly with Backquote.');
+console.log('Voice key preserves map/route/friends/text entry and toggles Mic on/off cleanly with T.');

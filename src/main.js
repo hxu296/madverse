@@ -1640,7 +1640,8 @@ window.addEventListener('keydown',e=>{
   if(key==='Slash'&&!e.shiftKey&&!e.repeat&&view==='game'&&friends?.chat){
     e.preventDefault();dispatch('chat');return
   }
-  if(view==='game'&&toggleMicKey(e,friends?.voice))return;
+  const sailing=active()&&!flying()&&state.mode==='sail';
+  if(view==='game'&&!sailing&&toggleMicKey(e,friends?.voice))return;
   if(flying()&&view==='game'&&!motionKeys.has(key)&&!FLIGHT_KEYS.has(key)&&e.key!=='?')return;
   if(!flying()&&game?.fishing?.key(e))return;
   if((key==='Enter'||key==='Space')&&e.target.closest('button,a[href]'))return;
@@ -1655,7 +1656,6 @@ window.addEventListener('keydown',e=>{
   if(view==='game'&&!flying()&&state.mode==='walk'&&key==='Space'){
     e.preventDefault();if(!e.repeat)jump();return
   }
-  const sailing=active()&&!flying()&&state.mode==='sail';
   if(active()&&(motionKeys.has(key)||sailing&&(key==='KeyZ'||key==='KeyX'))){
     e.preventDefault();
     if(!e.repeat){

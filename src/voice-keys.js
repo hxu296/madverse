@@ -1,7 +1,7 @@
-// G already starts or stops route following, and M opens the campus map.
-// Keep the mic toggle on the backquote key left of 1.
-export const MIC_CODE='Backquote';
-export const MIC_LABEL='`';
+// G already starts or stops route following, M opens the campus map, and V opens Friends.
+// Use T ("Talk") as the proximity mic toggle (yielding to sailing's T-to-tack while aboard a sailboat).
+export const MIC_CODE='KeyT';
+export const MIC_LABEL='T';
 
 export function toggleMicKey(event,voice){
   if(event.code!==MIC_CODE||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey||event.isComposing||
