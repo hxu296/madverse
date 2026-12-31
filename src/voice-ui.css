@@ -1,12 +1,13 @@
 /* Proximity voice HUD mic pill and Friends panel controls */
 #voice-hud{
-  position:absolute;right:var(--edge);top:calc(var(--top) + 165px);z-index:2;
+  position:absolute;right:calc(var(--edge) + 54px);top:calc(var(--top) + 111px);z-index:2;
   display:flex;align-items:center;pointer-events:auto
 }
-#hud:is(.flying,.fishing,.sail) #voice-hud{top:calc(var(--top) + 57px)}
+#hud:is(.flying,.sail) #voice-hud{right:var(--edge);top:calc(var(--top) + 57px)}
+#hud.fishing #voice-hud{right:var(--edge);top:calc(var(--top) + 178px)}
 body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
 #voice-hud .voice-pill{
-  height:40px;padding:0 14px 0 11px;border-radius:26px;gap:7px;
+  height:44px;padding:0 15px 0 12px;border-radius:26px;gap:7px;
   font-size:13.5px;font-weight:670;white-space:nowrap;
   transition:background-color .16s,border-color .16s,color .16s,box-shadow .16s
 }
@@ -112,13 +113,14 @@ body:has(dialog[open],#photo:not([hidden])) #voice-hud{display:none}
 }
 
 @media(max-width:990px){
-  #voice-hud{top:calc(var(--top) + 174px)}
+  #voice-hud{right:calc(var(--edge) + 108px);top:calc(var(--top) + 122px)}
 }
-@media(max-width:750px),(max-height:570px){
-  #voice-hud .voice-pill{height:36px;padding:0 11px;font-size:12.5px;gap:5px}
+@media(max-width:750px){
+  #voice-hud{right:var(--edge);top:calc(var(--top) + 174px)}
+  #voice-hud .voice-pill{height:38px;padding:0 12px 0 10px;font-size:12.5px;gap:5px}
 }
 @media(max-height:379px) and (orientation:landscape){
   #voice-hud{top:calc(var(--top) + 54px);right:calc(var(--edge) + 54px)}
   #voice-hud .voice-label{display:none}
-  #voice-hud .voice-pill{width:36px;padding:0}
+  #voice-hud .voice-pill{width:36px;height:36px;padding:0}
 }
