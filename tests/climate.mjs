@@ -4,9 +4,9 @@ import test from 'node:test';
 import {madisonDate,madisonParts,clockText,sunAt,sunTimes} from '../src/madison-time.js';
 import {SEASONS,seasonOf,snowCover} from '../src/seasons.js';
 import {LiveWeather,readReport,weatherOf} from '../src/live-weather.js';
-import {BAKED_SUN,TIMES,WEATHERS,choice,conditions} from '../src/climate.js';
+import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions} from '../src/climate.js';
 import {ClimateSession} from '../src/climate-session.js';
-import {climateNote,clockLabel,sceneryLink} from '../src/climate-panel.js';
+import {climateNote,climateOptions,climatePopover,clockLabel,sceneryLink} from '../src/climate-panel.js';
 
 const MINUTE=6e4;
 const usual={season:'fall',weather:'clear',time:'morning'},auto={season:'auto',weather:'auto',time:'auto'};
@@ -94,15 +94,21 @@ test('a session only asks for weather it needs and keeps the sun moving',async()
   session.read(new Date(0));
   await session.tick(10*MINUTE);
   assert.deepEqual([calls,changes],[0,0]);
+  assert.equal(clockLabel(session),'Morning · Fall · Clear');
   settings.time='auto';
   await session.tick(10*MINUTE);
   assert.deepEqual([calls,changes],[0,1]);
+  assert.equal(session.follows,false,'Default fall and clear do not request live weather');
+  assert.match(clockLabel(session),/^\d{1,2}:\d\d [AP]M · Fall · Clear$/);
   settings.weather='auto';
+  assert.match(clockLabel(session),/^\d{1,2}:\d\d [AP]M · Fall · Auto$/);
   await session.tick(20*MINUTE);
   assert.deepEqual([calls,changes],[1,2]);
   assert.equal(session.read(new Date(20*MINUTE)).weather,'fog');
-  assert.match(clockLabel(session),/ in Madison · fog, 28°F$/);
+  assert.match(clockLabel(session),/^\d{1,2}:\d\d [AP]M · Fall · fog, 28°F$/);
   assert.match(climateNote(session),/Open-Meteo/);
+  settings.season='auto';
+  assert.match(clockLabel(session,madisonDate(2026,12,31,15)),/^3:00 PM · Winter · fog, 28°F$/);
   settings.time='morning';
   await session.tick(25*MINUTE);
   assert.equal(changes,2,'A fixed time needs no new shadows')
@@ -117,8 +123,17 @@ test('the downloaded edition never asks for the weather',async()=>{
   }finally{if(location)globalThis.location=location;else delete globalThis.location}
 });
 
-test('unknown choices fall back and links stay short',()=>{
+test('unknown choices fall back, defaults stay clean and controls keep auto first',()=>{
+  assert.deepEqual(DEFAULT_CLIMATE,{season:'fall',weather:'clear',time:'auto'});
   assert.deepEqual([choice(TIMES,'noon','morning'),choice(TIMES,'auto','morning'),choice(TIMES,'toString','morning'),choice(TIMES,null,'morning')],['noon','auto','morning','morning']);
-  assert.deepEqual(sceneryLink(auto),{light:'auto'});
-  assert.deepEqual(sceneryLink({season:'winter',weather:'snow',time:'night'}),{light:'night',season:'winter',weather:'snow'})
+  assert.deepEqual(sceneryLink(DEFAULT_CLIMATE),{light:'auto'});
+  assert.deepEqual(sceneryLink(auto),{light:'auto',season:'auto',weather:'auto'});
+  assert.deepEqual(sceneryLink({season:'winter',weather:'snow',time:'night'}),{light:'night',season:'winter',weather:'snow'});
+  assert.deepEqual(sceneryLink({season:'fall',weather:'rain',time:'sunset'}),{light:'sunset',weather:'rain'});
+  const optionsHtml=climateOptions(DEFAULT_CLIMATE);
+  for(const id of ['season','weather','sunlight'])
+    assert.match(optionsHtml,new RegExp(`id="${id}"><option value="auto"`),id+' keeps Auto first');
+  const popHtml=climatePopover(DEFAULT_CLIMATE);
+  for(const [field,val] of [['time','auto'],['weather','clear'],['season','fall']])
+    assert.match(popHtml,new RegExp(`data-climate-field="${field}" data-climate-value="${val}" aria-pressed="true"`))
 });

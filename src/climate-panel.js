@@ -1,5 +1,5 @@
-import {SEASONS} from './seasons.js';
-import {TIMES,WEATHERS} from './climate.js';
+import {SEASONS,seasonOf} from './seasons.js';
+import {DEFAULT_CLIMATE,TIMES,WEATHERS} from './climate.js';
 import {clockText,dateText} from './madison-time.js';
 
 const select=(label,id,options,value)=>`
@@ -13,6 +13,24 @@ export function climateOptions({season,weather,time}){
     ${select('Time of day','sunlight',TIMES,time)}
     <small id="climate-note"></small></div>`
 }
+const POPOVER_GROUPS=[
+  ['time','Time of day',[['auto','Auto'],...Object.entries(TIMES).map(([k,o])=>[k,o.label])]],
+  ['weather','Weather',[['clear',WEATHERS.clear.label],['auto','Auto'],
+    ...Object.entries(WEATHERS).filter(([k])=>k!=='clear').map(([k,o])=>[k,o.label])]],
+  ['season','Season',[['fall',SEASONS.fall.label],['auto','Auto'],
+    ...Object.entries(SEASONS).filter(([k])=>k!=='fall').map(([k,o])=>[k,o.label])]]
+];
+export function climatePopover(settings){
+  return POPOVER_GROUPS.map(([field,label,items])=>`
+    <div class="climate-group">
+      <div class="climate-group-label">${label}</div>
+      <div class="climate-pills" role="group" aria-label="${label}">${items.map(([key,text])=>
+        `<button type="button" class="climate-pill" data-climate-field="${field}" data-climate-value="${key}" aria-pressed="${key===settings[field]}">${text}</button>`).join('')}
+      </div>
+    </div>`).join('')+
+    '<small class="climate-popover-status" id="hud-climate-status" role="status"></small>'+
+    '<small class="climate-popover-note" id="hud-climate-note"></small>'
+}
 const outside=report=>[WEATHERS[report.weather].label.toLowerCase(),
   report.temperature==null?'':Math.round(report.temperature)+'°F'].filter(Boolean).join(', ');
 export function climateNote({live,follows},now=new Date()){
@@ -21,10 +39,13 @@ export function climateNote({live,follows},now=new Date()){
   if(live.report)return `${time}: ${outside(live.report)}. Live weather by Open-Meteo.`;
   return time+(live.failed?'. Live weather isn’t available right now.':'. Checking the weather…')
 }
-export function clockLabel({live,follows},now=new Date()){
-  return clockText(now)+' in Madison'+(follows&&live.report?' · '+outside(live.report):'')
+export function clockLabel({settings,live},now=new Date()){
+  const time=settings.time==='auto'?clockText(now):TIMES[settings.time].label;
+  const season=SEASONS[settings.season==='auto'?seasonOf(now):settings.season].label;
+  const weather=settings.weather==='auto'?(live.report?outside(live.report):'Auto'):WEATHERS[settings.weather].label;
+  return `${time} · ${season} · ${weather}`
 }
-// What a shared link says about the scene. Without a choice it stays on auto.
+// What a shared link says about the scene. Without a choice it stays on the defaults.
 export function sceneryLink({season,weather,time}){
-  return {light:time,...(season!=='auto'&&{season}),...(weather!=='auto'&&{weather})}
+  return {light:time,...(season!==DEFAULT_CLIMATE.season&&{season}),...(weather!==DEFAULT_CLIMATE.weather&&{weather})}
 }
