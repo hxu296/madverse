@@ -134,13 +134,17 @@ void main(){
   gl_FragColor=vec4(fogged(litAt(base,n,sh,vP)+.12*shine*sh,vP),1.);
 }`;
 
+export function stopSignMaterial(light,map=null){
+  return material({...light.u,plates:{value:map}},vertex,fragment)
+}
+
 /** All signs around the visitor. Made once the bus lines have loaded; only
  *  then the poles of the map go. */
 export class StopPoles{
   constructor(scene,world,light,street,net){
     Object.assign(this,{scene,world,street,net});
     this.map=sheet();this.key='';
-    this.material=material({...light.u,plates:{value:this.map}},vertex,fragment);
+    this.material=stopSignMaterial(light,this.map);
     street.drop('bus_stop')
   }
   /** Puts up the sign of a stop. The card in bus-board.js looks for it. */

@@ -44,6 +44,11 @@ void main(){
   gl_FragColor=vec4(.032,.031,.04,alpha*info.w);
 }`;
 
+export function roadShadowMaterial(light){
+  return material(light.u,vertex,fragment,{transparent:true,forceSinglePass:true,depthWrite:false,
+    polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3})
+}
+
 // All visible vehicles share this draped mesh. Animation therefore costs
 // one translucent draw without invalidating either static shadow cascade.
 export class RoadShadows{
@@ -61,8 +66,7 @@ export class RoadShadows{
       indices.push(a-columns-2,a-columns-1,a,a-columns-2,a,a-1)
     }
     g.setIndex(indices);
-    const mat=material(light.u,vertex,fragment,{transparent:true,forceSinglePass:true,depthWrite:false,
-      polygonOffset:true,polygonOffsetFactor:-1.17,polygonOffsetUnits:-3});
+    const mat=roadShadowMaterial(light);
     const mesh=this.mesh=new T.Mesh(g,mat);
     mesh.renderOrder=9;mesh.name='Moving vehicle shadows';mesh.frustumCulled=false;
     this.mesh.visible=false;this.count=0;this.sun=light.sun;

@@ -2,7 +2,7 @@
 // traffic does the light and the glass; only what a coach needs is changed.
 import * as T from 'three';
 import {trafficFinish,trafficMotion} from './life-traffic-surface.js';
-import {RoadShadows} from './life-traffic-shadow.js';
+import {RoadShadows,roadShadowMaterial} from './life-traffic-shadow.js';
 import {coaches,LEAF} from './bus-coach.js';
 import {signPixels} from './bus-signs.js';
 
@@ -131,6 +131,27 @@ export function plainBody(g,kind,rear){
   return {position:position.array,color,ids}
 }
 
+const coachShadowBoth='varying vec2 other;flat varying vec3 twin;\n';
+function patchCoachShadow(m){
+  m.vertexShader=edit(m.vertexShader,[
+    ['attribute vec4 footprint;',coachShadowBoth+'attribute vec4 footprint;attribute vec2 mate;attribute vec3 hull;'],
+    ['info=footprint;','info=footprint;other=mate;twin=hull;']
+  ]);
+  m.fragmentShader=edit(m.fragmentShader,[
+    ['// The convex hull',coachShadowBoth+'// The convex hull'],
+    ['vec2(1.256,5.976)','vec2(1.27,mod(info.z,10.))'],
+    ['vec2(1.054,3.12)','vec2(1.054,floor(info.z*.1)*.1)'],
+    ['3.076','3.21'],
+    ['vec2 p=abs(local);',`if(twin.z>0.&&
+    swept(other,.211*twin.xy,3.21*twin.xy,vec2(1.27,twin.z),.161)<body)discard;
+  vec2 p=abs(local);`]
+  ]);
+  return m
+}
+export function coachShadowMaterial(light){
+  return patchCoachShadow(roadShadowMaterial(light))
+}
+
 // The shadow of the cars knows one coach length. Here each body has its own
 // half length and axle place, packed into the unused height channel. Each of
 // the two bodies of a long bus also knows the other: where both shade the
@@ -145,20 +166,7 @@ export class CoachShadows extends RoadShadows{
       this.geometry.setAttribute(name,a);return a
     };
     this.mate=extra('mate',2);this.hull=extra('hull',3);
-    const both='varying vec2 other;flat varying vec3 twin;\n';
-    m.vertexShader=edit(m.vertexShader,[
-      ['attribute vec4 footprint;',both+'attribute vec4 footprint;attribute vec2 mate;attribute vec3 hull;'],
-      ['info=footprint;','info=footprint;other=mate;twin=hull;']
-    ]);
-    m.fragmentShader=edit(m.fragmentShader,[
-      ['// The convex hull',both+'// The convex hull'],
-      ['vec2(1.256,5.976)','vec2(1.27,mod(info.z,10.))'],
-      ['vec2(1.054,3.12)','vec2(1.054,floor(info.z*.1)*.1)'],
-      ['3.076','3.21'],
-      ['vec2 p=abs(local);',`if(twin.z>0.&&
-    swept(other,.211*twin.xy,3.21*twin.xy,vec2(1.27,twin.z),.161)<body)discard;
-  vec2 p=abs(local);`]
-    ])
+    patchCoachShadow(m)
   }
   /** boxes: the bodies of one bus, planes: how they stand, from stand(). The
    *  shadow lies on the ground of the map, but on a bridge or a creek
