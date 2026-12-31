@@ -28,20 +28,42 @@ async function verify(mobile){
     },[field,value],{timeout:60000})
   };
   const clock=()=>page.locator('#clock').textContent();
+  const checkSky=async expected=>{
+    assert.equal(await page.locator('#clock-toggle').getAttribute('data-sky'),expected);
+    assert.equal(await page.locator('#clock-toggle .sky-sun svg').isVisible(),expected==='sun');
+    assert.equal(await page.locator('#clock-toggle .sky-moon svg').isVisible(),expected==='moon')
+  };
   const saved=()=>page.evaluate(()=>{const s=JSON.parse(localStorage.getItem('mendota.v1'));return [s.season,s.weather,s.time]});
   const settings=async()=>{await click('#tools [data-do=pause]');await click('#panel [data-do=options]')};
   const clockClear=()=>page.evaluate(()=>{
     const a=document.querySelector('#clock-toggle').getBoundingClientRect();
-    return ['#map-thumb','#tools'].filter(id=>{
-      const b=document.querySelector(id).getBoundingClientRect();
-      return b.width&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom
+    return ['#map-thumb','#tools','#nav'].filter(id=>{
+      const el=document.querySelector(id);
+      if(!el||el.hidden)return false;
+      const b=el.getBoundingClientRect();
+      return b.width&&b.height&&a.left<b.right&&b.left<a.right&&a.top<b.bottom&&b.top<a.bottom
     })
   });
   try{
     await start();
     assert.equal(await clock(),'Night · Winter · Snow');
+    await checkSky('moon');
     assert.equal(await page.locator('#climate-popover').isVisible(),false);
-    // The clock sits clear of the map and the buttons.
+    // The sun/moon button is visibly a pill at rest and sits clear of the map, tools, and nav.
+    const pillStyle=await page.locator('#clock-toggle').evaluate(el=>{
+      const s=getComputedStyle(el);
+      return {bg:s.backgroundColor,border:s.borderTopColor}
+    });
+    assert.notEqual(pillStyle.bg,'rgba(0, 0, 0, 0)');
+    assert.notEqual(pillStyle.border,'rgba(0, 0, 0, 0)');
+    // The HUD menu button shows the Settings gear icon (matching Settings, stroked, not filled).
+    const gearIcon=await page.evaluate(()=>{
+      const pause=document.querySelector('#tools [data-do=pause] svg');
+      const options=document.querySelector('#tools [data-do=options] svg');
+      return {same:pause.innerHTML===options.innerHTML,fill:getComputedStyle(pause).fill}
+    });
+    assert.equal(gearIcon.same,true);
+    assert.equal(gearIcon.fill,'none');
     assert.deepEqual(await clockClear(),[]);
     await shot('climate-winter-night');
     // Desktop hover opens the quick-switcher, bridges cleanly into the popover, and closes on leave.
@@ -70,6 +92,7 @@ async function verify(mobile){
     await page.waitForFunction(()=>document.querySelector('#hud-climate-note').textContent.includes('rain, 41°F'),null,{timeout:20000});
     assert.deepEqual(await saved(),['spring','auto','sunset']);
     assert.equal(await clock(),'Sunset · Spring · rain, 41°F');
+    await checkSky('sun');
     // Escape closes the popover without opening the Pause dialog.
     await page.keyboard.press('Escape');
     await page.locator('#climate-popover').waitFor({state:'hidden'});
@@ -83,6 +106,7 @@ async function verify(mobile){
     assert.ok(bounds[1]<=bounds[0]+1,'Settings scroll sideways');
     await pick('season','summer');await pick('weather','clear');await pick('sunlight','noon');
     assert.equal(await clock(),'Noon · Summer · Clear');
+    await checkSky('sun');
     await click('#panel .primary[data-do=close]');await click('#panel [data-do=resume]');
     // Popover pills reflect changes made in Settings, and outside click dismisses it.
     await click('#clock-toggle');

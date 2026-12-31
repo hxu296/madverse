@@ -223,7 +223,7 @@
     </footer>
   </main>
   <section id="hud" hidden aria-label="Game controls">
-    <div class="location"><img src="/crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong><div class="clock-menu" id="climate-menu"><button type="button" id="clock-toggle" class="clock-chip" aria-haspopup="true" aria-expanded="false" aria-controls="climate-popover" title="Change time, weather, or season"><time id="clock"></time><i data-icon="ChevronDown"></i></button><div id="climate-popover" class="glass" role="region" aria-label="Time, weather, and season" hidden></div></div></div></div>
+    <div class="location"><img src="/crest.svg" alt=""><div><span>UW–Madison</span><strong id="area">Memorial Union Terrace</strong><div class="clock-menu" id="climate-menu"><button type="button" id="clock-toggle" class="clock-chip" data-sky="sun" aria-haspopup="true" aria-expanded="false" aria-controls="climate-popover" title="Change time, weather, or season"><span class="clock-sky" aria-hidden="true"><span class="sky-sun"><i data-icon="Sun"></i></span><span class="sky-moon"><i data-icon="Moon"></i></span></span><time id="clock"></time><span class="clock-caret" aria-hidden="true"><i data-icon="ChevronDown"></i></span></button><div id="climate-popover" class="glass" role="region" aria-label="Time, weather, and season" hidden></div></div></div></div>
     <div id="compass" aria-hidden="true"><div id="ribbon"></div></div>
     <div id="nav" class="glass" hidden>
       <span id="turn"><i data-icon="ArrowUp"></i></span>
@@ -271,7 +271,7 @@
     <button class="round glass" data-do="sound" aria-pressed="true" aria-label="Sound" title="Mute sound"><i data-icon="Volume2"></i></button>
     <button class="round glass" data-do="full" aria-label="Fullscreen" title="Fullscreen (F)"><i data-icon="Maximize"></i></button>
     <button class="round glass" data-do="options" aria-label="Settings" title="Settings"><i data-icon="Settings"></i></button>
-    <button class="round glass" data-do="pause" aria-label="Pause" title="Pause (Esc)" hidden><i data-icon="Pause"></i></button>
+    <button class="round glass" data-do="pause" aria-label="Settings &amp; menu" title="Settings &amp; menu (Esc)" hidden><i data-icon="Settings"></i></button>
   </div>
   <div id="photo" hidden>
     <button class="glass round" data-do="photo" title="Close photo mode (P)" aria-label="Close photo mode"><i data-icon="X"></i></button>

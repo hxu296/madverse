@@ -8,7 +8,7 @@ import {SEASONS,seasonOf,snowCover} from '../src/seasons.js';
 import {LiveWeather,readReport,weatherOf} from '../src/live-weather.js';
 import {BAKED_SUN,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,conditions} from '../src/climate.js';
 import {ClimateSession} from '../src/climate-session.js';
-import {climateNote,climateOptions,climatePopover,clockLabel,sceneryLink} from '../src/climate-panel.js';
+import {climateNote,climateOptions,climatePopover,clockIcon,clockLabel,sceneryLink} from '../src/climate-panel.js';
 import {Bicycle} from '../src/bicycle.js';
 import {Recumbent} from '../src/recumbent.js';
 import {Kayak} from '../src/kayak.js';
@@ -146,7 +146,12 @@ test('unknown choices fall back, defaults stay clean and controls keep auto firs
     assert.match(optionsHtml,new RegExp(`id="${id}"><option value="auto"`),id+' keeps Auto first');
   const popHtml=climatePopover(DEFAULT_CLIMATE);
   for(const [field,val] of [['time','auto'],['weather','clear'],['season','fall']])
-    assert.match(popHtml,new RegExp(`data-climate-field="${field}" data-climate-value="${val}" aria-pressed="true"`))
+    assert.match(popHtml,new RegExp(`data-climate-field="${field}" data-climate-value="${val}" aria-pressed="true"`));
+  for(const time of ['sunrise','morning','noon','afternoon','sunset'])
+    assert.equal(clockIcon({settings:{...usual,time}}),'sun',time+' shows sun');
+  assert.equal(clockIcon({settings:{...usual,time:'night'}}),'moon','night shows moon');
+  assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,13)),'sun','daytime auto shows sun');
+  assert.equal(clockIcon({settings:DEFAULT_CLIMATE},madisonDate(2026,12,31,2)),'moon','nighttime auto shows moon')
 });
 
 test('cockpit and local-camera shaders resolve VIEW_EYE and climate lighting without distance fog',()=>{

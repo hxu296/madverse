@@ -1,5 +1,5 @@
 import {SEASONS,seasonOf} from './seasons.js';
-import {DEFAULT_CLIMATE,TIMES,WEATHERS} from './climate.js';
+import {DEFAULT_CLIMATE,TIMES,WEATHERS,conditions} from './climate.js';
 import {clockText,dateText} from './madison-time.js';
 
 const select=(label,id,options,value)=>`
@@ -44,6 +44,10 @@ export function clockLabel({settings,live},now=new Date()){
   const season=SEASONS[settings.season==='auto'?seasonOf(now):settings.season].label;
   const weather=settings.weather==='auto'?(live.report?outside(live.report):'Auto'):WEATHERS[settings.weather].label;
   return `${time} · ${season} · ${weather}`
+}
+export function clockIcon({settings,live,follows},now=new Date()){
+  const scene=conditions(settings,now,follows?live?.report:null);
+  return scene.moonlit||scene.night>.5?'moon':'sun'
 }
 // What a shared link says about the scene. Without a choice it stays on the defaults.
 export function sceneryLink({season,weather,time}){

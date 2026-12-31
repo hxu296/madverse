@@ -1,6 +1,6 @@
 import {
   createElement,Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Check,ArrowUp,X,Map,Keyboard,
+  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
@@ -17,7 +17,7 @@ import {climateOptions} from './climate-panel.js';
 import {bugReportPanel} from './bug-report.js';
 
 const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
-  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Check,ArrowUp,X,Map,Keyboard,
+  Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Moon,Check,ArrowUp,X,Map,Keyboard,
   Camera,BellRing,Pause,ZoomIn,Play,House,ChevronRight,ChevronLeft,Armchair,
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
@@ -152,7 +152,7 @@ function controls(touch){
     ${line('Launch or land a drone','Tap the drone')}
     ${line('Save a photo','Tap the camera')}
     ${line('Focus a photo','Tap the subject')}
-    ${line('Pause or adjust settings','Tap pause')}`:`
+    ${line('Pause or adjust settings','Tap the gear')}`:`
     ${line('Move',key('W','A','S','D')+' or '+key('↑','←','↓','→'))}
     ${line('Look around','Drag the view or '+key('Q','E'))}
     ${line('Look up or down',key('PgUp','PgDn'))}
