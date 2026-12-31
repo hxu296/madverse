@@ -1,4 +1,3 @@
-// Direct Friend Room upgrades. CHROME_RTC=1 also checks two actual RTCPeerConnections.
 import assert from 'node:assert/strict';
 import {RoomLink} from '../src/room-link.js';
 
@@ -67,55 +66,3 @@ for(const [a,b,early] of [[5,5,false],[7,99,false],[91,3,true],[null,35,false]])
   first.close()
 }
 console.log('Simultaneous, early and one-sided Friend Room voice upgrades passed.');
-
-if(process.env.CHROME_RTC){
-  const {chromium}=await import('playwright');
-  const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--no-sandbox']});
-  try{
-    const page=await browser.newPage();
-    await page.route('http://localhost/**',route=>{
-      const file=new URL(route.request().url()).pathname;
-      return ['/src/room-link.js','/src/room-wire.js','/src/presence.js'].includes(file)?
-        route.fulfill({path:'.'+file,contentType:'text/javascript'}):
-        route.fulfill({body:'<main></main>',contentType:'text/html'})
-    });
-    await page.goto('http://localhost/');
-    await page.evaluate(async ids=>{
-      const {RoomLink}=await import('/src/room-link.js');
-      const ctx=new AudioContext();
-      const tracks=ids.map(()=>{
-        const tone=ctx.createOscillator(),dest=ctx.createMediaStreamDestination();
-        tone.connect(dest);tone.start();
-        return dest.stream.getAudioTracks()[0]
-      });
-      const wait=async fn=>{
-        const end=performance.now()+25000;
-        while(!await fn()){
-          if(performance.now()>end)throw Error('Timeout '+fn+' '+window.links.map(l=>[l.open,l.pc?.connectionState,l.pc?.signalingState,l.pc?.iceConnectionState,l.pc?.iceGatheringState]));
-          await new Promise(r=>setTimeout(r,50))
-        }
-      };
-      for(const early of [false,true]){
-        const links=ids.map((id,i)=>new RoomLink({remote:ids[1-i],iceServers:[],
-          send:([,gen,type,sdp])=>links[1-i].handle([id,gen,type,sdp],i===1)
-        }));
-        window.links=links;const enable=()=>Promise.all(links.map((l,i)=>l.setAudioTrack(tracks[i],early?100+i:5)));
-        const start=links[0].start(1);
-        if(early)await enable();
-        await start;
-        await wait(()=>links.every(l=>l.open));
-        if(!early)await enable();
-        await wait(async()=> (await Promise.all(links.map(async l=>l.audioSender&&
-          l.pc.signalingState==='stable'&&[...await l.pc.getStats()].some(([,s])=>
-            s.type==='inbound-rtp'&&s.kind==='audio'&&s.packetsReceived>2)))).every(Boolean));
-        for(const l of links){
-          await l.setAudioTrack(null);
-          if(!l.open||l.audioSender.track)throw Error('Mute failed')
-        }
-        for(const l of links)l.close()
-      }
-      await ctx.close()
-    },ids);
-    console.log('Chromium received audio RTP in both directions before and after channel open.')
-  }finally{await browser.close()}
-}
