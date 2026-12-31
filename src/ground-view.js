@@ -4,7 +4,7 @@ import {uploadInstances} from './foliage-upload.js';
 // Keep enough margin to reuse a patch across a short camera movement.
 // For unit quaternions the maximum displacement under a rotation is
 // 2 * sqrt(1 - dot²) times the distance to the point, including roll.
-const travel=.45,alignment=.9998;
+const travel=.75,alignment=.999;
 const turn=2*Math.sqrt(1-alignment*alignment);
 
 // An 8 or 16 metre patch has a large bounding sphere compared to a leaf.
