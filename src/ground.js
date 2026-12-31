@@ -335,10 +335,6 @@ function splat(world,x,z,scale){
     for(const [k,w,m,name,p] of roads)if(list.includes(k)){
       if(m===4&&name==='Howard Temin Lakeshore Path'&&x< -128&&z<128)continue;
       stroke(p,w,name==='Howard Temin Lakeshore Path'&&x>=-128&&z<128?terrainColors[1]:terrainColors[m]);
-      if(k===7&&scale>=1){
-        stroke(p,2.62,'#01cffe','butt',[.2,.44]);stroke(p,1.72,'#193000');
-        stroke(p,1.45,'#1200ea')
-      }
       if(k===6&&scale>=2&&!(world.southCourt&&p[0]===-662.5&&p[1]===605.8))stroke(p,w,'#812402','butt',[.05,.33]);
     }
   }

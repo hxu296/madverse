@@ -2,6 +2,7 @@ import * as T from 'three';
 import {Batch,shade} from './mesh.js';
 import {clamp,dist,wayTo} from './geo.js';
 import {SurfaceBridges} from './creek.js';
+import {Railroad} from './railroad.js';
 import {nearOverpass,upperLevel} from './overpasses.js';
 import {crossingTreatment} from './crossings.js';
 import {lanes,approaches} from './road-controls.js';
@@ -923,6 +924,7 @@ export class Roadside {
     this.group.name='Roadside';
     scene.add(this.group);
     this.bridges=new SurfaceBridges(scene,light.solid,world);
+    this.rails=new Railroad(scene,world,light);
     this.world=world;
     this.bars=approaches(world);
     stairBarriers(world);
@@ -947,6 +949,7 @@ export class Roadside {
         if(!old||old.fine!==fine)this.jobs.push({x:a,z:b,key,d,fine});
       }
     let changed=this.bridges.update(x,z,q);
+    if(this.rails.update(x,z,q,[u,v]))changed=true;
     for(const [key,old] of this.active)if(!needed.has(key)){
       if(old.mesh)changed=true;
       this.remove(key,old);
