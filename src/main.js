@@ -11,7 +11,7 @@ import {tripStop} from './fishing-trip.js';
 import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
 import {shoreName} from './waterfront-place.js';
-import {dist,closest} from './geo.js';
+import {dist,closest,clamp} from './geo.js';
 import {Friends} from './room-ui.js';
 import {holdToTalk,TALK_CODE} from './voice-keys.js';
 import {worldAvailable,worldEndpoint} from './world.js';
