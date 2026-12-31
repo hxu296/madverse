@@ -320,7 +320,9 @@ export class Light {
       rayAtlas:{value:null},rayMoving:{value:new T.Vector2()},rayHeader:{value:new T.Vector4(0,0,0,0)},
       skyField:field,probeRect:rect,microContrast:{value:1},
       palette:{value:palette},closeTex:{value:options.closeTex},reliefMap:{value:options.reliefMap},skyDome:{value:options.skies},sun:{value:this.sun},time:{value:0},sunVP:{value:new T.Matrix4()},
-      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1}
+      shadows:{value:null},blockers:{value:null},texel:{value:0},shadeOn:{value:1},haze:{value:.00114},highQuality:{value:1},
+      leafWake:{value:Array.from({length:6},()=>new T.Vector4(0,0,-999,0))},
+      leafVel:{value:new T.Vector2(0,0)}
     };
     this.distant=new DistantShadow(world,this.u);
     this.solid=material(this.u,objVert,objFrag);
