@@ -350,19 +350,25 @@ export function buildBuckyGeometry() {
     // Smooth dark nose button nestled on the upper-front tip of the brown muzzle
     m.oval(0, 0.232, 0.340, 0.042, 0.025, 0.026, NOSE_DARK, 14, 8, 3);
 
-    // Wide, joyful open U-shaped mascot smile tucked directly beneath the plump brown muzzle!
+    // Wide, joyful U-shaped open mascot smile tucked directly beneath the plump brown muzzle!
     // Soft plush cream lower chin cushion cradling the smile
-    m.oval(0, 0.078, 0.206, 0.130, 0.054, 0.078, CREAM, 18, 8, 1);
-    // Joyful dark open smile cavity cradled right under the brown snout
-    m.oval(0, 0.144, 0.242, 0.092, 0.044, 0.042, MOUTH_DARK, 18, 10, 5);
-    // Cheerful upturned smile corners hugging up alongside the brown muzzle
+    m.oval(0, 0.076, 0.206, 0.136, 0.054, 0.078, CREAM, 18, 8, 1);
+    // Wide cheerful U-shaped dark open smile cavity cradled right under the brown snout
+    m.oval(0, 0.146, 0.242, 0.104, 0.042, 0.042, MOUTH_DARK, 18, 10, 5);
+    // Cheerful upturned smile corners hugging up alongside the plump brown muzzle
     for (const s of [-1, 1]) {
-      addCapsule(m, [s * 0.062, 0.146, 0.266], [s * 0.106, 0.174, 0.238], 0.015, 0.008, MOUTH_DARK, 5, 7);
+      addCapsule(m, [s * 0.068, 0.146, 0.264], [s * 0.118, 0.180, 0.232], 0.016, 0.008, MOUTH_DARK, 5, 7);
     }
 
-    // Expressive sleek almond mascot eyes tucked snugly right under the angled V-brow!
+    // Sleek, slightly tilted-inward dark almond eyes tucked cleanly beneath the dark-brown V-brow
+    // (angled down slightly toward the snout bridge — confident fierce-happy Bucky look, no bulging white sclera!)
     for (const s of [-1, 1]) {
-      m.oval(s * 0.112, 0.306, 0.214, 0.044, 0.024, 0.022, CREAM, 16, 10, 4);
+      addCapsule(
+        m,
+        [s * 0.094, 0.299, 0.230],
+        [s * 0.136, 0.311, 0.218],
+        0.017, 0.021, NOSE_DARK, 4, 10
+      );
     }
   });
 
@@ -564,19 +570,37 @@ float sdSeg(vec2 p, vec2 a, vec2 b) {
   return length(pa - ba * h);
 }
 
-// Iconic slanted UW-Madison "Motion W" SDF in normalized chest coordinates.
+// Sharp geometric box SDF (crisp corners, zero rounded cartoon caps).
+float sdBox(vec2 p, vec2 b) {
+  vec2 d = abs(p) - b;
+  return length(max(d, 0.0)) + min(max(d.x, d.y), 0.0);
+}
+
+// Sharp straight slanted bar clipped cleanly at horizontal yMin..yMax (exact parallelogram SDF).
+float sdSlantBar(vec2 p, vec2 a, vec2 b, float halfW, float yMin, float yMax) {
+  vec2 dir = normalize(b - a);
+  vec2 perp = vec2(-dir.y, dir.x);
+  float side = abs(dot(p - a, perp)) - halfW;
+  float caps = max(yMin - p.y, p.y - yMax);
+  return max(side, caps);
+}
+
+// Crisp, sharply slanted UW-Madison "Motion W" with geometric athletic corners, serifs & deep notches!
 float sdWisconsinW(vec2 p) {
-  // Signature forward-leaning athletic Motion W italic shear!
-  vec2 s = vec2(p.x - p.y * 0.16, p.y);
-  // 4 bold strokes: left outer down, left inner up, right inner down, right outer up
-  float d1 = sdSeg(s, vec2(-0.78, 0.52), vec2(-0.42, -0.52));
-  float d2 = sdSeg(s, vec2(-0.42, -0.52), vec2(-0.02, 0.24));
-  float d3 = sdSeg(s, vec2(-0.02, 0.24), vec2(0.38, -0.52));
-  float d4 = sdSeg(s, vec2(0.38, -0.52), vec2(0.76, 0.52));
-  // Bold collegiate horizontal top serifs
-  float sL = sdSeg(s, vec2(-0.92, 0.53), vec2(-0.56, 0.53));
-  float sR = sdSeg(s, vec2(0.56, 0.53), vec2(0.92, 0.53));
-  return min(min(min(d1, d2), min(d3, d4)), min(sL, sR));
+  // Bold forward athletic slant to the right (authentic Motion W shear!)
+  vec2 s = vec2(p.x - p.y * 0.25, p.y);
+  float w = 0.145;
+  // 4 crisp slanted varsity strokes clipped flat at top/bottom
+  float d1 = sdSlantBar(s, vec2(-0.78, 0.50), vec2(-0.44, -0.50), w, -0.50, 0.50);
+  float d2 = sdSlantBar(s, vec2(-0.44, -0.50), vec2(-0.02, 0.26), w * 0.94, -0.50, 0.26);
+  float d3 = sdSlantBar(s, vec2(-0.02, 0.26), vec2(0.40, -0.50), w * 0.94, -0.50, 0.26);
+  float d4 = sdSlantBar(s, vec2(0.40, -0.50), vec2(0.76, 0.50), w, -0.50, 0.50);
+  // Crisp flat athletic top serifs (sharp rectangular bars, no rounded blobs!)
+  float sL = sdBox(s - vec2(-0.77, 0.435), vec2(0.24, 0.068));
+  float sR = sdBox(s - vec2(0.76, 0.435), vec2(0.24, 0.068));
+  // Subtle crisp top-center apex cap bridging the middle peak cleanly
+  float midPeak = sdBox(s - vec2(-0.02, 0.18), vec2(0.11, 0.08));
+  return min(min(min(d1, d2), min(d3, d4)), min(min(sL, sR), midPeak));
 }
 
 // Curved dark-brown cheek-tuft swoosh hugging the lower-outer curve of Bucky's plush white cheeks,
@@ -672,31 +696,24 @@ void main() {
     gloss = 0.55;
     fuzz = 0.04;
   } else if (id == 4.0) {
-    // EXPRESSIVE SLEEK ALMOND MASCOT EYES tucked snugly under the angled V-brow (matching bucky-hero.jpg)!
+    // SLEEK DARK ALMOND MASCOT EYES (tilted downward-inward toward snout bridge, matching bucky-hero.jpg!)
+    // Rich glossy dark-brown/black almond with crisp tiny white specular glint dot — NO bulging white sclera!
     float s = sign(p.x);
-    vec2 center = vec2(s * 0.112, 0.306);
+    vec2 center = vec2(s * 0.113, 0.305);
     vec2 dxy = p.xy - center;
-    // Confident mascot V-angle slant (outer corner slightly higher, inner corner dipping toward nose bridge!)
-    float cs = 0.94, sn = -0.34 * s;
+    float cs = 0.96, sn = 0.28 * s;
     vec2 rot = vec2(cs * dxy.x + sn * dxy.y, -sn * dxy.x + cs * dxy.y);
-    vec2 q = rot / vec2(0.042, 0.022);
-    // Smooth eyelid blink curtain
-    float lid = smoothstep(0.82 - emote.x * 1.9, 0.98 - emote.x * 1.9, q.y);
-    float r = length(q * vec2(1.05, 0.95) - vec2(-s * 0.08, -0.06));
-    float fw = max(0.035, fwidth(r));
-    float iris = 1.0 - smoothstep(0.72 - fw, 0.80 + fw, r);
-    float pupil = 1.0 - smoothstep(0.55 - fw, 0.62 + fw, r);
-    vec3 irisCol = mix(vec3(0.16, 0.08, 0.035), vec3(0.02, 0.015, 0.014), pupil);
-    vec3 eyeCol = mix(vec3(0.96, 0.95, 0.92), irisCol, iris);
-    // Crisp glossy catchlight spark
-    float spark = 1.0 - smoothstep(0.09, 0.19, length(q - vec2(0.14, 0.22)));
-    eyeCol = mix(eyeCol, vec3(1.0), spark * 0.92 * (1.0 - lid));
-    // Bold dark-brown almond eyeliner rim
-    float rim = smoothstep(0.76, 0.95, length(q));
-    eyeCol = mix(eyeCol, DARK_BROWN * 0.50, max(rim * 0.90, lid));
+    vec2 q = rot / vec2(0.036, 0.017);
+    // Smooth eyelid blink curtain (closes down to cream/brown fur on blink)
+    float lid = smoothstep(0.85 - emote.x * 1.9, 1.0 - emote.x * 1.9, q.y);
+    vec3 eyeCol = vec3(0.028, 0.018, 0.015);
+    // Subtle tiny bright white specular glint dot on the upper-center iris!
+    float glint = 1.0 - smoothstep(0.14, 0.28, length(q - vec2(-s * 0.10, 0.18)));
+    eyeCol = mix(eyeCol, vec3(0.98, 0.97, 0.95), glint * 0.95 * (1.0 - lid));
+    eyeCol = mix(eyeCol, DARK_BROWN, lid);
     base = eyeCol;
-    rough = mix(0.24, 0.88, lid);
-    gloss = mix(0.88, 0.12, lid);
+    rough = mix(0.22, 0.90, lid);
+    gloss = mix(0.92, 0.10, lid);
     fuzz = mix(0.0, 0.18, lid);
   } else if (id == 5.0) {
     // WIDE CHEERFUL OPEN DARK MOUTH INTERIOR
@@ -741,17 +758,17 @@ void main() {
       n = surfaceNormal(vP, n, knitH, 0.0011 * fade);
       base *= 1.0 + fade * (0.045 * rib + 0.05 * noiseHi);
 
-      // LARGE BOLD RED "MOTION W" WITH THICK BLACK OUTLINE on front chest!
-      if (p.z > 0.12 && p.y > 0.02 && p.y < 0.46) {
-        vec2 cp = (p.xy - vec2(0.0, 0.235)) / vec2(0.155, 0.145);
-        if (abs(cp.x) < 1.25 && abs(cp.y) < 0.95) {
+      // LARGE BOLD SLANTED RED "MOTION W" WITH CRISP THICK BLACK OUTLINE on front chest!
+      if (p.z > 0.12 && p.y > 0.01 && p.y < 0.47) {
+        vec2 cp = (p.xy - vec2(0.0, 0.235)) / vec2(0.158, 0.148);
+        if (abs(cp.x) < 1.35 && abs(cp.y) < 0.95) {
           float wDist = sdWisconsinW(cp);
-          float wFw = max(0.016, fwidth(wDist));
-          // Thick crisp black varsity outline + bold cardinal red Motion W fill!
-          float blackBorder = 1.0 - smoothstep(0.215 - wFw, 0.245 + wFw, wDist);
-          float redFill = 1.0 - smoothstep(0.125 - wFw, 0.150 + wFw, wDist);
+          float wFw = max(0.012, fwidth(wDist));
+          // Crisp geometric black border (wDist <= 0.095) + sharp bold cardinal red Motion W fill (wDist <= 0.0)!
+          float blackBorder = 1.0 - smoothstep(0.088 - wFw, 0.098 + wFw, wDist);
+          float redFill = 1.0 - smoothstep(-wFw, wFw, wDist);
           base = mix(base, INK_BLACK, blackBorder);
-          base = mix(base, CARDINAL * 1.05, redFill);
+          base = mix(base, CARDINAL * 1.06, redFill);
         }
       }
       // Subtle ambient occlusion under mascot head & collar seam
