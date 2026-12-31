@@ -344,10 +344,10 @@ Which curb spaces are taken is a guess, because the map has no parking survey.
 
 In a car, on a motorcycle or in the hot dog truck, tap **Radio** or press **8**.
 All three share **Lake Drive 88.7 FM**, which ships with a built-in college-radio
-lineup alternating three original instrumental tracks (**Lakeshore Cruise**,
-**State Street Lo-Fi**, **Mendota Night Drive**) and three satirical UW–Madison
-campus news bulletins. The radio starts off and downloads no audio until you
-press **Power**, pick a track in **Queue**, or press **[** / **]**.
+lineup alternating three original sunny acoustic folk-indie instrumentals
+(**Lakeshore Morning**, **Terrace Breeze**, **Mendota Golden Hour**) and three
+satirical UW–Madison campus news bulletins. The radio starts off and downloads
+no audio until you press **Power**, pick a track in **Queue**, or press **[** / **]**.
 
 Choose **Add music** or drop local MP3, M4A, OGG, WAV or FLAC files onto the
 tuner to play your own songs alongside the station (your first added file starts

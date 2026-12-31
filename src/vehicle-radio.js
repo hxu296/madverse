@@ -6,11 +6,11 @@ import './vehicle-radio.css';
 const station='Lake Drive',frequency='88.7 FM';
 const titleOf=name=>name.replace(/\.[^.]+$/,'')||name;
 const BUILTIN_TRACKS=[
-  {title:'Lakeshore Cruise',path:'audio/radio/lakeshore-cruise.mp3',builtin:true},
+  {title:'Lakeshore Morning',path:'audio/radio/lakeshore-cruise.mp3',builtin:true},
   {title:'Campus News · Bascom Hill & Bus 80',path:'audio/radio/news-bascom-commute.mp3',builtin:true},
-  {title:'State Street Lo-Fi',path:'audio/radio/state-street-lofi.mp3',builtin:true},
+  {title:'Terrace Breeze',path:'audio/radio/state-street-lofi.mp3',builtin:true},
   {title:'Mendota Watch · Terrace & Cones',path:'audio/radio/news-terrace-weather.mp3',builtin:true},
-  {title:'Mendota Night Drive',path:'audio/radio/mendota-night-drive.mp3',builtin:true},
+  {title:'Mendota Golden Hour',path:'audio/radio/mendota-night-drive.mp3',builtin:true},
   {title:'Badger Beat · Babcock & Langdon',path:'audio/radio/news-babcock-late-night.mp3',builtin:true}
 ];
 const defaultStation=()=>BUILTIN_TRACKS.map(t=>({...t}));
