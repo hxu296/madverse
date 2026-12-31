@@ -7,7 +7,7 @@ import {selleryPaint} from './district-sellery.js';
 import {mallBase,treeWells,mallFunctions,mallJoints,mallFinish,stateCrossing} from './state-street.js';
 import {shoulderField} from './trail.js';
 import {walkPreamble,walkSample,walkJoints,walkEdges} from './walk-surface.js';
-import {grassField,grassNear} from './grass-field.js';
+import {grassField,grassBase,grassNear,grassFinish} from './grass-field.js';
 import {common,material,relief} from './light.js';
 import {closeSurface} from './closeup.js';
 import {physicallyBased} from './surface.js';
@@ -110,7 +110,8 @@ void main(){
     needGravel=true;
   #endif
   bool needBlocks=m.b>.001&&m.r>.001&&m.g<.999;
-  bool needForest=(m.b>.001&&m.g>.001)||edgeDrift>.001||(d<49.&&m.r<.999&&m.a<.99);
+  float leafMask=clamp((1.-m.a)*4.1+detail.z*.72+.061,0.,1.);
+  bool needForest=(m.b>.001&&m.g>.001)||edgeDrift>.001||(d<49.&&m.r<.999&&leafMask>.62);
   bool needLawn=(m.r<.999&&m.g<.999&&m.b<.999)||woodland>.001;
   bool needFineStone=needPave||needGravel||bank>.001||(needAsphalt&&d<135.);
 
@@ -135,26 +136,7 @@ void main(){
     asphalt=mix(gtex(3.,asphaltUV,dpx/3.62,dpy/3.62).rgb,grit,.471);
     asphalt*=vec3(.954,.966,.981)*(.995+.211*detail.y+.129*detail.x);
   }
-  vec2 sod=p+detail.yx*.137;
-  vec4 growth=vec4(0.),fescue=vec4(0.);
-  mat2 stemRot=mat2(.833,.553,-.553,.833);
-  vec2 stems=stemRot*sod;
-  vec3 lawn=vec3(0.);
-  float faded=0.,roughGrass=0.;
-  vec3 toEye=(cameraPosition-vP)/d;
-  float eyeWidth=d*max(length(dFdx(toEye)),length(dFdy(toEye)));
-  if(needLawn){
-    mat2 gM0=mat2(.019078,.011358,-.011358,.019078);
-    growth=textureGrad(grassMap,gM0*p,gM0*dpx,gM0*dpy)-.5;
-    mat2 gM1=mat2(.147231,-.085612,.085612,.147231);
-    vec2 fineGrassUV=gM1*p+.107*growth.rg;
-    fescue=textureGrad(grassMap,fineGrassUV,gM1*dpx,gM1*dpy)-.5;
-    vec2 laid=sod+.174*growth.rg+.023*fescue.rg;
-    stems=stemRot*laid;
-    vec3 shortGrass=gtex(36.,stems/2.27,stemRot*dpx/2.27,stemRot*dpy/2.27).rgb-vec3(.322,.379,.100);
-    vec3 fineGrass=gtex(1.,p/2.863,dpx/2.863,dpy/2.863).rgb-vec3(.514,.529,.238);
-    lawn=shortGrass*.671+fineGrass*.43;
-  }
+  ${grassBase}
   bool dirt=m.b>.47,hard=m.r>.47,drive=m.g>.47;
   // Loose limestone is scanned separately from pavement. Keep its
   // directional height response through the centre of the riding line.
@@ -180,60 +162,7 @@ void main(){
     else if(detailId==5.)pavement=mix(pavement,rolled*(1.-joint)*(.961+.08*hash12(floor(stoneUV))),.44*nearby);
   }
   ${mallFinish}
-  if(needLawn){
-    float stress=.765*growth.r+.478*growth.g+.227*growth.b+.413*fescue.r
-               +.052*smoothstep(2.,14.,vP.y)-.039;
-    float straw=.134*growth.g+.497*fescue.g+.911*fescue.b;
-    faded=.091+.639*smoothstep(-.165,.374,stress)+.27*smoothstep(.013,.29,straw);
-    vec3 grassTone=mix(vec3(.248,.418,.162),vec3(.477,.48,.293),faded);
-    float along=.9877*p.x+.1564*p.y,across=.9877*p.y-.1564*p.x;
-    float nap=sin(across*1.82+.931*growth.r+.057*sin(.186*along));
-    float acrossFw=abs(.9877*dpx.y-.1564*dpx.x)+abs(.9877*dpy.y-.1564*dpy.x);
-    float resolved=1.-smoothstep(.31,1.61,acrossFw);
-    float stripe=(smoothstep(-.36,.36,nap)-.5)*.031*(1.-.56*faded)*resolved;
-    roughGrass=dot(growth.yzw,vec3(.018,.069,.082))
-              +dot(fescue,vec4(.064,.148,.197,.238));
-    lawn=max(vec3(.023),grassTone+lawn)*(1.+stripe+roughGrass);
-    float pitch=max(.025,dot(toEye,vN)/max(.4,vN.y));
-    float width=eyeWidth;
-    float live=smoothstep(3.16,6.12,d)*(1.-smoothstep(.042,.094,width));
-    live*=1.-smoothstep(.014,.17,max(max(m.r,m.g),m.b));
-    live*=1.-smoothstep(.296,.521,pitch);
-    if(live>.001){
-      mat2 axes=mat2(.9483,.3174,-.3174,.9483);
-      vec2 beam=axes*toEye.xz;
-      vec2 face=abs(beam);
-      vec2 crown=axes*(p+toEye.xz*(.029/pitch));
-      vec2 stride=vec2(.218,.244);
-      vec2 strip=crown/stride,row=floor(strip),t=strip-row;
-      vec2 rowInv=1./max(vec2(.38),face);
-      vec2 weight=smoothstep(vec2(.38),vec2(.81),face);
-      weight*=inversesqrt(max(.001,dot(weight,weight)));
-      weight*=1.-smoothstep(vec2(.412),vec2(2.482),width*face/(pitch*stride));
-      weight*=inversesqrt(1.-2.*t*(1.-t));
-      vec2 lean=.107*fescue.gr+.065*growth.rg;
-      vec2 acrossRow=lean+stride*beam.yx*sign(beam)*rowInv;
-      vec2 anchor=crown.yx+.056*fescue.rg+.027*fescue.ba;
-      vec2 shift=vec2(.07237,.03178),rake=vec2(.4578,.1463);
-      vec2 fiber=vec2(0.);
-      for(int k=0;k<2;k++){
-        if(weight[k]>.001){
-          float lod=log2(max(1.,48.*width*rowInv[k]));
-          vec2 uv0=row[k]*shift+anchor[k]*rake;
-          vec2 offset=acrossRow[k]*rake;
-          vec2 a0=textureLod(grassMap,uv0-t[k]*offset,lod).ba;
-          vec2 a1=textureLod(grassMap,uv0+(1.-t[k])*offset+shift,lod).ba;
-          fiber+=(mix(a0,a1,t[k])-.5)*weight[k];
-        }
-      }
-      float curl=dot(fiber,vec2(.149,.474));
-      lawn*=1.+live*clamp(curl,-.26,.37);
-      lawn+=vec3(.064,.037,.013)*live*smoothstep(.061,.196,curl);
-    }
-    #ifdef LAKESHORE_FIELDS
-      lawn=turfAt(lawn,grassTone,p);
-    #endif
-  }
+  ${grassFinish}
   // Preserve the irregular breaks in the woodland and leaf covering.
   bool needPatch=woodland>.001||edgeDrift>.001||d<26.;
   mat2 patchRot=mat2(.864,.503,-.503,.864)*.186;
@@ -271,7 +200,6 @@ void main(){
   #endif
   ${walkEdges}
   base=mix(base,forest*vec3(.98,.876,.786),edgeDrift*.84);
-  float leafMask=clamp((1.-m.a)*4.1+detail.z*.72+.061,0.,1.);
   // Dry leaves collect between exposed roots and where foot traffic has
   // pushed them off the stone. Preserve the contrast of the curled edges
   // while blending the colour into the undergrowth at distance.
@@ -456,14 +384,13 @@ export function terrainGeo(w,x,z,step,scale){
     const raw=w.altitude(X,Z);
     const drop=Math.min(7,step*.65);
     const y=skirt?(raw>.002?Math.max(.002,raw-drop):raw-drop):raw;
-    if(y<minY)minY=y;
     positions.push(X,y,Z);
     const nx=w.altitude(X-1.5,Z)-w.altitude(X+1.5,Z),
       nz=w.altitude(X,Z-1.5)-w.altitude(X,Z+1.5);
     const d=Math.hypot(nx,3,nz);
     normals.push(nx/d,3/d,nz/d);uv.push((i*step*scale+2)/dto,(j*step*scale+2)/dto);
   };
-  let above=false,minY=Infinity;
+  let above=false;
   for(let j=0;j<=n;j++)for(let i=0;i<=n;i++){
     vertex(i,j);
     if(positions[positions.length-2]>0)above=true;
@@ -483,7 +410,8 @@ export function terrainGeo(w,x,z,step,scale){
     }
   }
   fitLandings(w,x,z,step,positions,normals,uv,indices,scale);
-  for(let i=1;i<positions.length;i+=3)if(positions[i]<minY)minY=positions[i];
+  let minY=Infinity;
+  for(let i=1;i<positions.length;i+=3)minY=Math.min(minY,positions[i]);
   const g=new T.BufferGeometry();
   g.setAttribute('position',new T.Float32BufferAttribute(positions,3));
   g.setAttribute('normal',new T.Float32BufferAttribute(normals,3));
@@ -501,8 +429,9 @@ export function buildGround(w,light,x,z,lod,walk){
   const t=splat(w,x,z,scale);
   const bank=shoulderField(w.roadsGrid.get(x,z),x,z);
   const extra=bank?{shoulders:{value:bank},tileOrigin:{value:new T.Vector2(x,z)}}:{};
-  const defines=bank?{TEMIN:1}:{};
-  if(g.userData.needsClip)defines.GROUND_CLIP=1;
+  // Three includes define insertion order in the program key. Match warmup.
+  const defines=g.userData.needsClip?{GROUND_CLIP:1}:{};
+  if(bank)defines.TEMIN=1;
   if((z===128&&x>=128)||(z===256&&x>=768))defines.STATE_MALL=1;
   if(w.nielsenCourts&&w.areasGrid.get(x,z).includes(w.nielsenCourts))defines.NIELSEN_COURTS=1;
   else if(recTile(w,x,z))defines.REC_COURTS=1;
