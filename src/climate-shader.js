@@ -47,7 +47,9 @@ vec3 litRoom(float seed){
   return step(.34,fract(seed*7.31))*mix(vec3(.98,.67,.34),vec3(.87,.84,.71),fract(seed*23.7))*(.62+.5*fract(seed*3.17));
 }
 // Headlights. Low beams fall on the road ahead and fade within a block.
+// night-lights.js packs active beams from slot 0, so slot 0 == 0 means none are active.
 vec3 beamLight(vec3 p){
+  if(beamAt[0].w<=0.)return vec3(0.);
   float sum=0.;
   for(int i=0;i<${BEAMS};i++){
     vec3 ray=p-beamAt[i].xyz;
@@ -72,7 +74,7 @@ vec3 climateLit(vec3 c,vec3 p){
   return result;
 }
 float snowOn(vec3 n,vec3 p){
-  if(climate.z<.004)return 0.;
+  if(climate.z<.004||n.y<=.299)return 0.;
   float drift=softNoise(p.xz*.73)*.62+softNoise(p.xz*3.9+p.y)*.38;
   float level=smoothstep(.42,.77,n.y+.24*(drift-.5));
   float depth=smoothstep(.0,.3,climate.z*exposedSurface*1.32-drift);
@@ -120,7 +122,7 @@ vec3 throughFog(vec3 sky,vec3 ray){
   return mix(sky,atmosphere(vec3(.79,.83,.86),ray),thick);
 }
 vec3 climateSkyAt(vec3 clear,vec3 ray){
-  vec3 sky=mix(clear,mix(vec3(.702,.735,.768),vec3(.67,.696,.727),smoothstep(.01,.35,ray.y)),smoothstep(0.,.85,climate.x));
+  vec3 sky=climate.y>=1.?vec3(0.):mix(clear,mix(vec3(.702,.735,.768),vec3(.67,.696,.727),smoothstep(.01,.35,ray.y)),smoothstep(0.,.85,climate.x));
   if(climate.y>.004)sky=mix(sky,mix(nightAir(ray),cityCloud(ray),climate.x*.94),climate.y);
   return throughFog(sky,ray);
 }
@@ -150,11 +152,21 @@ vec3 cloudDeck(vec3 ray){
   return mix(level,deck,smoothstep(.01,.35,ray.y));
 }
 vec3 openSky(vec3 ray){
-  vec3 sky=clearSky(ray);
-  if(climate.x>.004)sky=mix(sky,cloudDeck(ray),smoothstep(0.,.85,climate.x));
+  vec3 sky=vec3(0.);
+  if(climate.y<1.){
+    if(climate.x>=.85)sky=cloudDeck(ray);
+    else{
+      sky=clearSky(ray);
+      if(climate.x>.004)sky=mix(sky,cloudDeck(ray),smoothstep(0.,.85,climate.x));
+    }
+  }
   if(climate.y>.004){
-    float folds=.86+.28*softNoise(ray.xz/(max(0.,ray.y)+.3)*2.1);
-    sky=mix(sky,mix(nightSky(ray),cityCloud(ray)*folds,climate.x*.94),climate.y);
+    vec3 night=nightSky(ray);
+    if(climate.x>0.){
+      float folds=.86+.28*softNoise(ray.xz/(max(0.,ray.y)+.3)*2.1);
+      night=mix(night,cityCloud(ray)*folds,climate.x*.94);
+    }
+    sky=climate.y>=1.?night:mix(sky,night,climate.y);
   }
   return throughFog(sky,ray);
 }

@@ -53,7 +53,7 @@ varying vec3 vP,vN,vColor;
 varying vec2 vUv;
 varying float vTile;
 void main(){
-  headlights=beamLight(vP);
+  if(climate.y>.004&&beamAt[0].w>0.)headlights=beamLight(vP);
   float id=floor(vTile+.5);
   vec2 p=vP.xz;
   vec3 n=normalize(vN);

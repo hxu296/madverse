@@ -113,7 +113,10 @@ void main(){
   // can be less than a millimetre apart on a kilometre-scale coordinate.
   // Interpolate relative to the camera for stable surface derivatives.
   vDelta=pos-cameraPosition;
-  gl_Position=projectionMatrix*viewMatrix*vec4(pos,1.);
+  vec4 clip=projectionMatrix*viewMatrix*vec4(pos,1.);
+  if(tile>35.15&&tile<35.4&&projectionMatrix[3][3]<.5&&dot(vDelta,vDelta)>1056.25)
+    clip.z=abs(clip.w)*2.+1.;
+  gl_Position=clip;
 }`;
 const frag=common+physicallyBased+leafModel+twigDistance+`
 uniform sampler2D trees;
@@ -224,32 +227,37 @@ void main(){
     sampleCol.rgb*=vec3(.831,.913,.853)+sampleCol.a*vec3(.168,.095,.138);
     cut=.572-.159*smoothstep(11.,74.,apparent);
     float closePine=1.-smoothstep(12.,40.,apparent);
-    // Break up conifer bough cards into radiating needle tufts, serrated
-    // needle-tip silhouettes, and grazing-angle edge softening.
-    vec3 px=dFdx(vDelta),py=dFdy(vDelta);
-    vec2 du=dFdx(vUv),dv=dFdy(vUv);
-    vec3 surf=normalize(cross(px,py));
-    float face=abs(dot(surf,view));
-    sampleCol*=mix(1.,smoothstep(.08,.36,face),closePine*.78);
-    vec2 off=vec2(vUv.x-.41016,vUv.y);
-    float sgn=off.x>=0.?1.:-1.;
-    vec2 nDir=normalize(vec2(sgn*.76,.65));
-    vec2 nPerp=vec2(-nDir.y,nDir.x);
     vec3 org=tex(31.,vUv*2.75).rgb-.5;
-    float across=dot(off,nPerp)+org.x*.042;
-    float along=dot(off,nDir)+org.y*.035;
-    float fine1=sin(across*195.+along*14.+org.z*4.5);
-    float fine2=sin(across*315.-along*22.+org.x*6.2);
-    pineRib=(fine1*.62+fine2*.38)*closePine;
-    pineTip=smoothstep(.12,.85,abs(off.x)*1.9+vUv.y*.45)*closePine;
-    float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
-    cut-=pineRib*.145*fringe+org.y*.055*fringe;
-    cut+=closePine*.038;
-    float lum=dot(sampleCol.rgb,vec3(.25,.67,.08))/max(.12,sampleCol.a);
-    vec3 tA=normalize(px*dv.y-py*du.y+vec3(1e-5)),tB=normalize(py*du.x-px*dv.x+vec3(1e-5));
-    vec3 needleT=normalize(tA*nPerp.x+tB*nPerp.y);
-    vec3 lGrad=tA*dFdx(lum)+tB*dFdy(lum);
-    normal=normalize(normal+needleT*(pineRib*.52)+clamp(lGrad*12.,vec3(-.55),vec3(.55))*closePine);
+    if(closePine>0.){
+      // Break up conifer bough cards into radiating needle tufts, serrated
+      // needle-tip silhouettes, and grazing-angle edge softening.
+      vec3 px=dFdx(vDelta),py=dFdy(vDelta);
+      vec2 du=dFdx(vUv),dv=dFdy(vUv);
+      vec3 surf=normalize(cross(px,py));
+      float face=abs(dot(surf,view));
+      sampleCol*=mix(1.,smoothstep(.08,.36,face),closePine*.78);
+      vec2 off=vec2(vUv.x-.41016,vUv.y);
+      float sgn=off.x>=0.?1.:-1.;
+      vec2 nDir=normalize(vec2(sgn*.76,.65));
+      vec2 nPerp=vec2(-nDir.y,nDir.x);
+      float across=dot(off,nPerp)+org.x*.042;
+      float along=dot(off,nDir)+org.y*.035;
+      float fine1=sin(across*195.+along*14.+org.z*4.5);
+      float fine2=sin(across*315.-along*22.+org.x*6.2);
+      pineRib=(fine1*.62+fine2*.38)*closePine;
+      pineTip=smoothstep(.12,.85,abs(off.x)*1.9+vUv.y*.45)*closePine;
+      float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
+      cut-=pineRib*.145*fringe+org.y*.055*fringe;
+      cut+=closePine*.038;
+      float lum=dot(sampleCol.rgb,vec3(.25,.67,.08))/max(.12,sampleCol.a);
+      vec3 tA=normalize(px*dv.y-py*du.y+vec3(1e-5)),tB=normalize(py*du.x-px*dv.x+vec3(1e-5));
+      vec3 needleT=normalize(tA*nPerp.x+tB*nPerp.y);
+      vec3 lGrad=tA*dFdx(lum)+tB*dFdy(lum);
+      normal=normalize(normal+needleT*(pineRib*.52)+clamp(lGrad*12.,vec3(-.55),vec3(.55))*closePine);
+    }else{
+      float fringe=smoothstep(.18,.48,sampleCol.a)*(1.-smoothstep(.58,.92,sampleCol.a));
+      cut-=org.y*.055*fringe;
+    }
     sampleCol.rgb*=mix(vec3(.78,.88,.74),vec3(1.),smoothstep(.35,.88,sampleCol.a));
     sampleCol.rgb*=.89+.16*pineRib+.08*org.z*closePine;
   }

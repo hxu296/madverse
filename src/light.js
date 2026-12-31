@@ -95,7 +95,7 @@ vec3 clearSky(vec3 ray){
   a=mix(a,mix(vec3(.812,.864,.916),vec3(.991,.821,.659),late),.327*(1.-smoothstep(.0,.14,v)));
   return a;
 }
-vec3 skybox(vec3 ray){return climateSkyAt(clearSky(ray),ray);}
+vec3 skybox(vec3 ray){return climateSkyAt(climate.x>=.85||climate.y>=1.?vec3(0.):clearSky(ray),ray);}
 vec3 fogged(vec3 c,vec3 pos){
   vec3 ray=pos-VIEW_EYE;
   float d=max(0.,length(ray)-7.);
@@ -164,7 +164,10 @@ float sunReaching(vec3 pos,vec3 normal){
   }
   return mix(k*.25,distant,fade);
 }
-float visibility(vec3 pos,vec3 normal){return sunReaching(pos,normal)*directPower();}
+float visibility(vec3 pos,vec3 normal){
+  float power=directPower();
+  return power<=0.?0.:sunReaching(pos,normal)*power;
+}
 vec3 lit(vec3 col,vec3 n,float sh){
   float face=dot(n,sun);
   vec3 fill=mix(vec3(.505,.554,.64),vec3(.481,.518,.578),lowSun())*(.91+.131*n.y+.061*face);
@@ -285,12 +288,12 @@ void main(){
     if(id==11.)base*=.809+.265*smoothstep(.02,.42,vUv.y);
   }
   float shadow=visibility(vP,n);
-  vec3 result=litAt(base,n,shadow,vP);
+  vec3 result;
   if(roughLayer>=0.&&roughLayer<24.)result=surfaceShading(base,n,vP,shadow,matUV,roughLayer,strength,gloss);
   else if(id>=48.&&id<=60.){
     vec3 vein=surfaceNormal(vP,n,dot(base,vec3(.3,.56,.14)),.00185);
     result=daylight(base,vein,vP,shadow,.631,.925,.216);
-  }
+  }else result=litAt(base,n,shadow,vP);
   result=mix(result,base,.52*glossy);
   gl_FragColor=vec4(fogged(result,vP),1.);
 }`;

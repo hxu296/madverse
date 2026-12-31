@@ -57,7 +57,7 @@ void main(){
       if(vP.z<end)discard;
     }
   #endif
-  headlights=beamLight(vP);
+  if(climate.y>.004&&beamAt[0].w>0.)headlights=beamLight(vP);
   vec4 m=texture2D(groundMap,vUv);
   vec2 p=vP.xz;
   vec2 dpx=dFdx(p),dpy=dFdy(p);

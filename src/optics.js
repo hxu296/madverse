@@ -47,7 +47,7 @@ uniform vec3 keyInEye;
 uniform float afternoon,directPower;
 ${gatherLocal}
 vec3 throughAir(vec3 p,float seed){
-  if(quality<.5)return vec3(0.);
+  if(quality<.5||directPower<=0.)return vec3(0.);
   float z=length(p),march=min(42.,z);
   vec3 ray=p/max(.001,z);
   float cosine=dot(ray,keyInEye);
@@ -203,9 +203,12 @@ void main(){
     vec4 ambient=texture2D(nearField,v);
   #endif
   vec3 glow=field.rgb;float ao=field.a;
+  const vec2 ring[8]=vec2[8](
+    vec2(1.,0.),vec2(.7071068,.7071068),vec2(0.,1.),vec2(-.7071068,.7071068),
+    vec2(-1.,0.),vec2(-.7071068,-.7071068),vec2(0.,-1.),vec2(.7071068,-.7071068)
+  );
   for(int i=0;i<8;i++){
-    float angle=float(i)*.785398;
-    vec2 d=vec2(cos(angle),sin(angle));
+    vec2 d=ring[i];
     vec2 off=v+d*pitch*1.13;
     vec4 s=texture2D(lightField,off);
     float w=1./(1.+abs(z-depth(off))*28./max(1.,z));
