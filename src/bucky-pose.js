@@ -256,12 +256,12 @@ export function evaluatePose(out, state, phase, opts = {}) {
     // Left & right thumb tips kiss cleanly at x=0 (center peak) while both sets of fingers angle
     // upward & outward like a crisp V-V ("W") — framed cleanly above the sweater's W crest!
     const lift = 0.05 * bounce;
-    setJ(out, 'lUpperArm', -0.96 - lift, 0.0, 0.14);
-    setJ(out, 'lForearm', -1.48, -1.04, 0.0);
-    setJ(out, 'lPaw', 0.44, 2.34, -1.84);
-    setJ(out, 'rUpperArm', -0.96 - lift, 0.0, -0.14);
-    setJ(out, 'rForearm', -1.48, 1.04, 0.0);
-    setJ(out, 'rPaw', 0.44, -2.34, 1.84);
+    setJ(out, 'lUpperArm', -0.96 - lift, 0.0, 0.08);
+    setJ(out, 'lForearm', -1.48, -1.16, 0.0);
+    setJ(out, 'lPaw', 0.38, 2.34, -1.84);
+    setJ(out, 'rUpperArm', -0.96 - lift, 0.0, -0.08);
+    setJ(out, 'rForearm', -1.48, 1.16, 0.0);
+    setJ(out, 'rPaw', 0.38, -2.34, 1.84);
     out.pawSpread = 0.95;
     out.happy = 1.0;
     return out;
