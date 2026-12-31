@@ -10,7 +10,7 @@ import {Fishing} from './fishing.js';
 import {tripStop} from './fishing-trip.js';
 import {decorate,icon,$,all,showPage} from './interface.js';
 import {PLACES} from './places.js';
-import {shoreName} from './waterfront-place.js';
+import {shoreName,waterModesVisible,WATER_MODE_RANGE} from './waterfront-place.js';
 import {dist,closest,clamp} from './geo.js';
 import {Friends} from './room-ui.js';
 import {holdToTalk,TALK_CODE} from './voice-keys.js';
@@ -99,6 +99,7 @@ const bag=new Pocket(stored.pocket);
 let origin=resolveDestination(link.get('start'),VENUES)||resolveDestination(stored.origin,VENUES)||PLACES[0];
 // Cars are taken where they stand, so 'car' is no travel button or start.
 const MODES=['walk','bike','recumbent','kayak','sail'];
+const LAND_MODES=['walk','bike','recumbent'];
 // B goes round these five and still steps ashore from a boat. The motorcycle has its own key.
 const allModes=[...MODES,'moto'];
 const FLIGHT_KEYS=new Set(['KeyU','KeyP','KeyM','KeyF','KeyH','KeyV','Escape','Enter','Slash']);
@@ -183,6 +184,23 @@ const invitations=gameIds.map(id=>{
 });
 let lastDraw=0,lastTick=0,lastInfo=0,queued=0,toastTimer,hintTimer,touch=isTouch;
 let discovery=0,landing=null,viewHinted=false;
+let waterModesShown=true,waterCheckX=Infinity,waterCheckZ=Infinity,waterCheckMode='',waterCheckInside=null;
+const hudModes=$('#hud .modes');
+const hudKayakBtn=$('#hud .modes [data-do="kayak"]');
+const hudSailBtn=$('#hud .modes [data-do="sail"]');
+function syncWaterModes(force=false){
+  const w=game?.world;
+  if(!w)return;
+  const inside=game.interior||null;
+  if(!force&&state.mode===waterCheckMode&&inside===waterCheckInside&&dist(state.x,state.z,waterCheckX,waterCheckZ)<=3)return;
+  waterCheckX=state.x;waterCheckZ=state.z;waterCheckMode=state.mode;waterCheckInside=inside;
+  const show=waterModesVisible(w,state,inside,waterModesShown);
+  if(show===waterModesShown)return;
+  waterModesShown=show;
+  hudModes.classList.toggle('land-only',!show);
+  hudKayakBtn.hidden=!show;
+  hudSailBtn.hidden=!show
+}
 const active=()=>view==='game'||view==='photo';
 const flying=()=>!!game?.drone?.flying;
 const flash=$('#toast'),hint=$('#hint');
@@ -243,6 +261,10 @@ function mode(to){
     if(to!=='sail')race?.stop();
     // Without a street in reach nothing changes, except that a boat still lands.
     if(riding&&!player.ride.mount(state))return isAfloat(prev)?mode('walk'):undefined;
+    if(isAfloat(to)&&!isAfloat(prev)&&player&&active()&&!waterModesVisible(game?.world,state,game?.interior,waterModesShown)){
+      toast(`Move within ${WATER_MODE_RANGE} m of Lake Mendota to ${to==='sail'?'sail':'kayak'}`,2400,'Waves');
+      return
+    }
     if(!onLand(to)&&state.target?.bird)target(null);
     if(wheeled&&player&&active()&&!isAfloat(prev)&&!player.makeRoomForCycle(to)){
       toast('Step into a wider space to ride',2400,'Footprints');return
@@ -298,7 +320,8 @@ function mode(to){
   rides?.show(to==='moto',horn);
   hud.classList.toggle('sail',to==='sail');
   if(to==='sail'&&active())helm?.update();
-  hud.classList.toggle('kayak',to==='kayak')
+  hud.classList.toggle('kayak',to==='kayak');
+  syncWaterModes(true)
 }
 function unlock(){if(document.pointerLockElement)document.exitPointerLock?.()}
 function stop(){
@@ -804,7 +827,7 @@ function leaveVehicle(){
   if(bus.riding){bus.leave();game.cutView()}
   cars.reset();
   if(state.mode==='car')mode('walk');
-  refreshBus();refreshCar();
+  refreshBus();refreshCar();syncWaterModes(start);
   toast('Parked before joining multiplayer',3200,'UsersRound');
   return true
 }
@@ -1014,7 +1037,7 @@ function telemetry(start=false){
     if(label)label.textContent=hdRole==='driver'?'Drive Hot Dog Mobile':'Ride as Passenger';
   }
   if(indoors.action.hidden)indoors.actions.classList.toggle('joint',nearby==='bowling'&&counters.near===sett);
-  refreshBus();refreshCar();
+  refreshBus();refreshCar();syncWaterModes(start);
   const name=counters?.near?.name||room||(player.chair&&!game.bus?.riding?'Memorial Union Terrace':areaName(nearest,best));
   if(area!==name||start){area=name;$('#area').textContent=name}
   $('#visited').textContent=room?'Campus map':visited.size+' / '+PLACES.length+' visited';
@@ -1515,7 +1538,10 @@ window.addEventListener('keydown',e=>{
     else if(key==='Digit4')mode('kayak');
     else if(key==='Digit5')mode('sail');
     else if(key==='Digit7')dispatch('moto');
-    else mode(MODES[(MODES.indexOf(state.mode)+1)%MODES.length]);
+    else{
+      const cycle=waterModesShown?MODES:LAND_MODES;
+      mode(cycle[(cycle.indexOf(state.mode)+1)%cycle.length])
+    }
     return
   }
   if(view==='title'){

@@ -47,6 +47,7 @@ body.playing{
   position:absolute;left:50%;bottom:var(--btm);transform:translateX(-50%);
   width:428px;border-radius:40px;gap:3px;padding:4px;
 }
+#hud .modes.land-only{width:316px}
 #hud .modes button{font-size:15px;height:40px;border-radius:27px;gap:8px}
 #hud .modes svg{width:20px;height:20px}
 .shortcuts{
@@ -121,6 +122,7 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
   .location strong{font-size:18px}
   .location span{font-size:9px}
   #hud .modes{width:220px}
+  #hud .modes.land-only{width:152px}
   #hud .modes button{height:40px;padding:0;min-width:0}
   #hud .modes span{display:none}
   #map-thumb .atlas-mini{border-width:2px}
@@ -152,6 +154,7 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
   body:has(#bus-near:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 222px)}
   #stick{width:105px;height:105px}
   #hud .modes{width:192px}
+  #hud .modes.land-only{width:136px}
   .shortcuts [data-do=map]{display:none}
   .shortcuts{bottom:calc(var(--btm) + 51px)}
   #speed{bottom:var(--btm);font-size:11px;gap:0;padding:3px 3px 3px 6px}
@@ -166,6 +169,7 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
   body.playing{--edge:10px;--atlas-diameter:91px}
   #stick{width:86px;height:86px}
   #hud .modes{width:172px}
+  #hud .modes.land-only{width:124px}
   .location strong{font-size:16px}
 }
 @media(max-width:465px){
@@ -173,6 +177,7 @@ body:has(#nav:not([hidden])) #toast{top:auto;bottom:calc(var(--btm) + 79px)}
     left:auto;right:var(--edge);transform:none;
     width:clamp(186px,53vw,222px)
   }
+  #hud .modes.land-only{width:clamp(132px,38vw,160px)}
   #hud .shortcuts,#hud:not(.bike) .shortcuts{bottom:calc(var(--btm) + 59px)}
   #speed{bottom:calc(var(--btm) + 59px);right:calc(var(--edge) + 54px);height:44px}
 }
