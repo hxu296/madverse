@@ -204,6 +204,12 @@ void main(){
     sampleCol.rgb*=vec3(.831,.913,.853)+sampleCol.a*vec3(.168,.095,.138);
     cut=.572-.159*smoothstep(11.,74.,apparent);
   }
+  if((vTile>39.5&&vTile<43.5)||(vTile>73.5&&vTile<75.5)){
+    // Fade riverbank and garden shrubs smoothly before their 16 m landscape
+    // cells stream out (39 / 59 / 79 m) so ground bushes never pop abruptly.
+    float shrubEnd=highQuality<.5?35.:highQuality<1.5?55.:75.;
+    sampleCol.a*=1.-smoothstep(shrubEnd-10.,shrubEnd,d);
+  }
   float alpha=maskEdge(sampleCol.a,cut);
   if(alpha<.018)discard;
   vec3 vP=vDelta+cameraPosition;
