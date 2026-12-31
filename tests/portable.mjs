@@ -254,7 +254,12 @@ try{
       await page.keyboard.press('7');
       await page.waitForSelector('#limit:visible');
       await page.keyboard.down('w');
-      await page.waitForFunction(()=>+document.querySelector('#speed b').textContent>20);
+      // The lane nearest the Terrace is posted at 20 mph. W alone
+      // should reach the displayed limit without requiring a speeding boost.
+      await page.waitForFunction(()=>{
+        const limit=Number(document.querySelector('#limit strong').textContent);
+        return limit>=20&&Number(document.querySelector('#speed b').textContent)===limit
+      });
       await page.keyboard.up('w')
     }
     await page.keyboard.press('2');

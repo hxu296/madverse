@@ -155,7 +155,7 @@ export function testJobs({node,browser,portable}){
     {name:'Lake and controls',node:'',browser:'',portable:false}
   ];
   for(const test of tests){
-    const group=['recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout'].includes(test)?groups[2]:
+    const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout'].includes(test)?groups[2]:
       ['kayak','vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs'].includes(test)?groups[3]:groups[1];
     group.browser+=(group.browser?' ':'')+test
   }
