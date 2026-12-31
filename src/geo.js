@@ -324,8 +324,12 @@ export class Campus {
   // A height above the ground, or an absolute top, lets a walker jump onto
   // or over an object. Without either it blocks at every height.
   circle(x,z,r,type='object',{height=Infinity,top}={}){
-    const v=r+.46;this.solid.insert({x,z,r,type,height,top},x-v,z-v,x+v,z+v)
+    const v=r+.46,o={x,z,r,type,height,top};
+    this.solid.insert(o,x-v,z-v,x+v,z+v);
+    return o
   }
+  // Something that was moved away. Every search skips an object without a top.
+  clearCircle(o){o.top=-Infinity}
   topOf(o){
     if(o.rings||o.height===Infinity&&o.top===undefined)return Infinity;
     return o.top??=this.floor(o.x,o.z)+o.height

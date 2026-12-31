@@ -56,13 +56,14 @@ try{
       window.demo=type=>{
         game.player={chair:type==='chair'||type==='patio'?{at:{}}:null};
         game.outdoorChairs={id:0,grid:{get(){return [{}]}}};
-        const pool=type==='pool';
-        const interior=pool||type==='counter'||type==='chair';
+        const pool=type==='pool',ride=type==='elevator';
+        const interior=pool||ride||type==='counter'||type==='chair';
         Object.assign(state,room.entries[0],{foot:room.floor});
         if(pool)Object.assign(state,findSite('union','stiftskeller').arrival);
         game.interior=interior?{...room,entry:0,exits:room.entries,
           counters:[{...state,id:'rathskeller'}],floorplan:type==='counter'?plan:{draw(){}}}:null;
         hud.classList.toggle('inside',interior);
+        if(ride)Object.assign(game.interior,{counters:[],elevators:[{...room.entries[0],y:room.floor,to:2,label:'Elevator to floor 2',arrive:{name:'Second floor'}}]});
         if(type==='door')Object.assign(state,room.entries[3]);
         fish.hidden=type!=='door'&&type!=='patio';
         counters.update();indoors.update();
@@ -80,16 +81,18 @@ try{
     }
     for(const [width,height] of sizes){
       await page.setViewportSize({width,height});
-      for(const type of ['pair','door','counter','chair','patio','pool']){
+      for(const type of ['pair','door','counter','chair','patio','pool','elevator']){
         const problems=await page.evaluate(async ([type,meal])=>{
           window.demo(type);
           await document.fonts.ready;
           const issues=[],get=q=>document.querySelector(q);
           const controls=[...(meal?['#serving [data-do="taste"]','#serving [data-do="pack"]']:[]),'#door',type==='chair'||type==='patio'?'#chair':'.market-visit',...(type==='pool'?['#pool-near']:[]),'#hud .modes','.shortcuts','#go-fishing','#stick','#map-thumb','#tools','#run-button','#jump-button'];
           const overlaps=(a,b)=>a.width&&b.width&&a.left+.2<b.right&&a.right>b.left+.2&&a.bottom>b.top+.2&&a.top+.2<b.bottom;
+          const text=get('#door span');
+          if(type==='elevator'&&(text.textContent!=='Elevator to floor 2'||text.scrollWidth>text.clientWidth))issues.push('elevator label cut off');
           for(let i=0;i<(meal?4:2)+(type==='pool'?1:0);i++){
             const id=controls[i],el=get(id),a=el.getBoundingClientRect();
-            if(!a.width&&(id==='.market-visit'&&type==='door'||id==='#door'&&type==='patio'))continue;
+            if(!a.width&&(id==='.market-visit'&&(type==='door'||type==='elevator')||id==='#door'&&type==='patio'))continue;
             if(!a.width||a.left<-.2||a.top<-.2||a.right>innerWidth+.2||a.bottom>innerHeight+.2)issues.push(id+' clipped');
             if(document.elementFromPoint(a.x+a.width/2,a.y+a.height/2)?.closest('button')!==el)issues.push(id+' not clickable');
             for(const name of controls.slice(i+1)){
@@ -111,7 +114,7 @@ try{
         },[type,meal]);
         if(touch&&width===390){
           let calls=await page.evaluate(()=>window.nTap);
-          for(const sel of type==='pool'?['#pool-near','.market-visit','#door']:type==='door'?['#door']:type==='patio'?['#chair']:type==='chair'?['#chair','#door']:['.market-visit','#door']){
+          for(const sel of type==='pool'?['#pool-near','.market-visit','#door']:type==='door'||type==='elevator'?['#door']:type==='patio'?['#chair']:type==='chair'?['#chair','#door']:['.market-visit','#door']){
             await page.locator(sel).tap({timeout:5000});
             const num=await page.evaluate(()=>window.nTap);
             if(num===calls)problems.push(sel+' tap missed');
@@ -128,4 +131,4 @@ try{
 }finally{await browser.close()}
 assert.deepEqual(errors,[]);
 assert.deepEqual(bad,[]);
-console.log(12*sizes.length,meal?'meal and interior HUD checks passed.':'interior HUD checks passed.');
+console.log(14*sizes.length,meal?'meal and interior HUD checks passed.':'interior HUD checks passed.');

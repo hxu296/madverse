@@ -5,10 +5,12 @@ import * as T from 'three';
 import {readFileSync} from 'node:fs';
 import {createCollege} from '../src/college-visit.js';
 import {local,pose,angle,floor} from '../src/college-plan.js';
+import {upper} from '../src/college-upper-plan.js';
 import {mat} from '../src/college-frame.js';
 import {swim} from '../src/waterfront.js';
 import {campus} from './college-access.mjs';
 import {shots} from './college-bake.mjs';
+import {shots as upstairs} from './college-upper-bake.mjs';
 
 const world=campus(),scene=new T.Scene();
 const borrowed=new T.Texture(),slot={value:borrowed};
@@ -19,17 +21,17 @@ const light={u:{skyDome:slot,palette:slot,sun:{value:new T.Vector3(.654203,.6018
 const loader=T.TextureLoader.prototype,load=loader.loadAsync;
 const bundle=globalThis.MENDOTA_FILES;
 const primary='inside/hcw-prints.webp',key='data:image/webp,test';
-let interrupted=false,invalid=false,loaded=0,released=0;
+let interrupted='',invalid='',loaded=0,released=0;
 loader.loadAsync=async url=>{
   const path=url===key?'./'+primary:url;
-  assert.match(path,/^\.\/inside\/hcw-(?:matter|sun|light|probes|volumes|prints)\.webp$/);
-  if(interrupted&&path.includes('probes'))throw Error('Interrupted transfer');
+  assert.match(path,/^\.\/inside\/hcw-(?:(?:2f-)?(?:sun|light|probes)|matter|volumes|prints)\.webp$/);
+  if(interrupted&&path.includes(interrupted))throw Error('Interrupted transfer');
   const data=readFileSync(new URL('../public/'+path,import.meta.url));
   assert.equal(data.toString('ascii',8,12),'WEBP');
   const type=data.toString('ascii',12,16);
   const width=type==='VP8X'?1+data.readUIntLE(24,3):type==='VP8L'?1+(data.readUInt32LE(21)&16383):data.readUInt16LE(26)&16383;
   const height=type==='VP8X'?1+data.readUIntLE(27,3):type==='VP8L'?1+((data.readUInt32LE(21)>>>14)&16383):data.readUInt16LE(28)&16383;
-  const t=new T.Texture({width:invalid&&path.includes('light')?31:width,height});
+  const t=new T.Texture({width:invalid&&path.includes(invalid)?31:width,height});
   t.addEventListener('dispose',()=>released++);
   loaded++;
   return t
@@ -80,6 +82,84 @@ function culling(visit,hall,outside){
   console.log({frames:points.length,meanPages:+(pages/points.length).toFixed(2),panes,hidden,culled})
 }
 
+// The first ride brings three sheets and the second floor's own meshes.
+async function secondFloor(room,root,compact){
+  const [hall,outside,board]=root.children,near=room.elevators[0];
+  assert.equal(root.children.length,3);
+  assert.equal(loaded,released+6,'The second floor loads with the first');
+  // A dropped or outdated picture leaves everything as it was, twice.
+  for(const fault of [()=>{interrupted='2f-sun'},()=>{invalid='2f-light'}]){
+    const [had,gone]=[loaded,released];
+    fault();
+    const error=await room.prepare(upper).catch(e=>e);
+    interrupted=invalid='';
+    assert.equal(error.notice,'Could not load the second floor. Try again.');
+    assert.equal(loaded-had,released-gone);
+    assert.equal(root.children.length,3);
+    assert(!room.visibleAt(near.x,near.z,upper))
+  }
+  assert.equal(room.prepare(floor),undefined);
+  const before=loaded,trips=[room.prepare(upper),room.prepare(upper)];
+  await Promise.all(trips);
+  assert.equal(loaded,before+3,'Two riders share one download');
+  assert.equal(room.prepare(upper),undefined);
+  const storey=root.children[3],windows=outside.getObjectByName('College Library · upper windows');
+  assert.equal(storey.name,'College Library · second floor');
+  assert.equal(storey.position.y,upper);
+  root.updateMatrixWorld(true);
+
+  // Only the floor one stands on is drawn, with its own friends.
+  const lens=new T.PerspectiveCamera(64,1.7,.055,730),ray=new T.Raycaster();
+  let panes=0,pages=0;
+  const stand=(p,y)=>{
+    lens.position.set(p.x,y+1.65,p.z);
+    lens.rotation.set(p.pitch*Math.PI/180,-p.yaw*Math.PI/180,0,'YXZ');
+    room.tick(2,.02,lens)
+  };
+  // The board can be read from across room 1193, so it must not pop up.
+  stand(pose(-20.5,12.5,171),floor);assert(board.visible);
+  for(let i=0;i<2;i++){
+    stand(near,floor);
+    assert(hall.visible&&board.visible&&!storey.visible&&!windows.visible);
+    assert(room.visibleAt(near.x,near.z,floor)&&!room.visibleAt(near.x,near.z,upper));
+    stand(near,upper);
+    assert(!hall.visible&&!board.visible&&storey.visible&&windows.visible);
+    assert(!room.visibleAt(near.x,near.z,floor)&&room.visibleAt(near.x,near.z,upper))
+  }
+  for(const [id,x,z,yaw,pitch=0] of upstairs){
+    const p=pose(x,z,yaw,pitch);
+    assert(!room.blocked(p.x,p.z,.224,upper),'Test camera is in furniture at '+id);
+    stand(p,upper);
+    pages+=storey.children.filter(o=>o.visible).length;
+    for(const [u,v] of [[0,0],[.79,.59],[-.77,-.51],[-.83,.37],[.56,-.17],[-.31,.84]]){
+      ray.setFromCamera({x:u,y:v},lens);
+      let closed=false;
+      for(const hit of ray.intersectObjects(storey.children,false)){
+        const {coat}=hit.object.geometry.attributes,code=coat.array[hit.face.a*4+3];
+        assert(hit.object.visible,hit.object.name+' culled at '+id);
+        if([mat.inner,mat.blind,mat.letter,mat.reeded,mat.mesh,mat.kite].includes(code))continue;
+        if(code===mat.pane){assert(outside.visible,'Missing exterior at '+id);panes++}
+        closed=true;break
+      }
+      assert(closed,'Open room at '+id)
+    }
+  }
+  console.log({upstairs:upstairs.length,meanPages:+(pages/upstairs.length).toFixed(2),of:storey.children.length,panes});
+  assert(panes>3&&pages/upstairs.length<11);
+  // Its light follows the same clock and the same time of day.
+  const solid=storey.children.find(o=>!o.userData.glass&&o.renderOrder===0).material;
+  assert.equal(solid.uniforms.late.value,hall.children[0].material.uniforms.late.value);
+  assert.equal(solid.uniforms.seconds.value,2);
+  assert.equal(solid.uniforms.specimens.value,hall.children[0].material.uniforms.specimens.value,'Surfaces are shared');
+  assert.notEqual(solid.uniforms.illumination.value,hall.children[0].material.uniforms.illumination.value);
+  if(compact)assert.equal(solid.uniforms.strips.value,null);
+  // Without a camera the whole floor is drawn, and only that floor.
+  room.tick(3,.02);
+  assert(!hall.visible&&!board.visible&&storey.visible&&outside.visible&&storey.children.every(o=>o.visible));
+  stand(near,floor);room.tick(3,.02);
+  assert(hall.visible&&board.visible&&!storey.visible&&hall.children.every(o=>o.visible))
+}
+
 async function trial(compact){
   const then=performance.now();
   light.afternoon=compact;
@@ -91,7 +171,8 @@ async function trial(compact){
   assert.deepEqual(room.staff.map(t=>t.room),['open-book','checkout']);
   assert.deepEqual(room.counters.map(t=>t.id),['open-book']);
   assert.equal(room.counters[0].id,'open-book');
-  assert.equal(room.seats.length,184);
+  assert.equal(room.seats.length,357);
+  assert.deepEqual(room.elevators.map(t=>t.label),['Elevator to floor 2','Elevator to floor 1']);
   const root=scene.children[0];
   root.updateMatrixWorld(true);
   const [hall,outside]=root.children;
@@ -111,7 +192,8 @@ async function trial(compact){
       bytes+=a.array.byteLength
     }
   });
-  assert(geometry.size<44&&materials.size<=7&&triangles<324000&&bytes<33554432);
+  // One more mesh than before: the board beside the elevator.
+  assert(geometry.size<45&&materials.size<=8&&triangles<324000&&bytes<33554432);
   assert(outside.getObjectByName('College Library · October foliage'));
   const courtyard=outside.getObjectByName('College Library · court');
   // The gallery overhang ends at the door side of the courtyard.
@@ -180,12 +262,21 @@ async function trial(compact){
   assert.equal(uniforms.late.value,+!compact);
   assert(hall.children.every(o=>o.visible)&&outside.visible);
   assert(room.staff.every(t=>room.visibleAt(t.x,t.z)));
-  // Unique owned textures include the loaded sheets, shadow map,
-  // shore profile and, for larger displays, the ceiling reflections.
-  const textures=new Set();
-  for(const shader of materials)for(const v of Object.values(shader.uniforms))
-    if(v?.value?.isTexture&&v.value!==borrowed)textures.add(v.value);
-  assert.equal(textures.size,compact?8:9);
+  // Unique owned textures include the loaded sheets, shadow map, shore
+  // profile, the elevator board and, for larger displays, the ceiling
+  // reflections. The second floor adds three sheets, its letters and its
+  // own reflections.
+  const textures=new Set(),collect=()=>root.traverse(o=>{
+    if(!o.geometry)return;
+    geometry.add(o.geometry);materials.add(o.material);
+    for(const v of Object.values(o.material.uniforms))
+      if(v?.value?.isTexture&&v.value!==borrowed)textures.add(v.value)
+  });
+  collect();
+  assert.equal(textures.size,compact?9:10);
+  await secondFloor(room,root,compact);
+  collect();
+  assert.equal(textures.size,compact?13:15);
   const owned=[...materials,...geometry,...textures];
   let freed=0;
   for(const obj of owned)obj.addEventListener('dispose',()=>freed++);
@@ -200,15 +291,25 @@ async function trial(compact){
   console.log({compact,ms,triangles,meshes:geometry.size,shaders:materials.size,bytes})
 }
 
+// The door closes behind someone while the second floor is on its way.
+async function hurry(){
+  const room=await createCollege({scene,world,light}),ride=room.prepare(upper).catch(e=>e);
+  room.dispose();
+  assert.match((await ride).message,/closed during the ride/);
+  assert.equal(scene.children.length,0);
+  assert.equal(released,loaded)
+}
+
 try{
   await trial(false);
   // The same six sheets may be supplied via the portable bundle.
   globalThis.MENDOTA_FILES={[primary]:key};
   await trial(true);
-  interrupted=true;
+  await hurry();
+  interrupted='probes';
   await assert.rejects(createCollege({scene,world,light}),/Interrupted transfer/);
-  interrupted=false;
-  invalid=true;
+  interrupted='';
+  invalid='light';
   await assert.rejects(createCollege({scene,world,light}),/sheet has changed/);
   assert.equal(scene.children.length,0);
   assert.equal(loaded,released);

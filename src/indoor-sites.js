@@ -4,6 +4,8 @@
 import {ground,grounded,level,stepHeight,together} from './indoor-level.js';
 import {occupiedChair,besideChair} from './indoor-chair.js';
 import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
+import {pose as collegePose} from './college-plan.js';
+import {upper as quietFloor} from './college-upper-plan.js';
 function unionArea(x,z){
   const [u,v]=unionPoint(x,z);
   if(u>14.18&&v< -1.28)return 'Lakeview Lounge';
@@ -35,6 +37,12 @@ export const INDOORS=[
     bounds:[-15,39,72,93]},
   {id:2,slug:'college',name:'College Library',floor:9.47,sound:'hall',
     entries:[door('College Library',-104.4344,41.03968,1.071431,2)],
+    // Upstairs: the big quiet room, and the way into its prayer space.
+    // Both are reached from the café's stop in the courtyard.
+    arrivals:[
+      {id:'second-floor',stop:'open-book',...collegePose(-25.2,18.5,318,-2),y:quietFloor},
+      {id:'reflection-space',stop:'open-book',...collegePose(-44.9,9.05,14,-4),y:quietFloor}
+    ],
     tables:[
       [22,23,6,10],[32,33,14,17],[44,45,12,3],[97,98,17,12],
       [106,107,14,6],[136,137,3,10],[173,174,12,17]
@@ -66,7 +74,7 @@ export function nearestDoor(places,p,range=Infinity){
   return result
 }
 export function entrance(p,sites=INDOORS){
-  if(p.mode==='kayak'||p.mode==='sail')return;
+  if(p.mode==='kayak'||p.mode==='sail'||p.mode==='car')return;
   let closest=3.63,match;
   for(const site of sites){
     const i=nearestDoor(site.entries,p,closest);
@@ -81,6 +89,12 @@ export function entrance(p,sites=INDOORS){
     closest=gap(p,door)
   }
   return match
+}
+// An elevator answers on its own floor, within reach and when the visitor
+// looks toward its doors. Anywhere else the way outside stays on offer.
+export function elevator(room,s){
+  return room.elevators?.find(p=>Math.abs(p.y-s.foot)<.5&&gap(p,s)<1.9&&
+    Math.cos((p.yaw-s.yaw)*Math.PI/180)>.4)
 }
 export function stepOut(site,i){
   const pos=site.entries[i]||site.entries[0];

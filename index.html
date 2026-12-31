@@ -77,7 +77,7 @@
         if((base!==pages&&base!==site)||![base,base+'index.html'].includes(home.origin+home.pathname))return;
         const other=new URL(base===pages?site:pages);
         const fields={start:'terrace bascom lakeshore mendota steps redgym library science carillon observatory capitol garden boathouse picnic avenue union stadium',
-          mode:'walk bike recumbent kayak sail',light:'morning afternoon'};
+          mode:'walk bike recumbent kayak sail moto',light:'morning afternoon'};
         for(const [key,values] of Object.entries(fields)){
           const value=home.searchParams.get(key);
           if(values.split(' ').includes(value))other.searchParams.set(key,value)
@@ -200,6 +200,7 @@
           <button data-do="recumbent" aria-pressed="false"><i data-icon="RecumbentIcon"></i>Recumbent</button>
           <button data-do="kayak" aria-pressed="false"><i data-icon="Kayak"></i>Kayak</button>
           <button data-do="sail" aria-pressed="false" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i>Sail</button>
+          <button data-do="moto" aria-pressed="false" aria-label="Motorcycle" title="Ride a motorcycle on the streets (7)"><i data-icon="Motorbike"></i>Moto</button>
         </div>
         <div class="start-actions">
           <button class="primary" id="play" data-do="play">Start exploring<i data-icon="ArrowRight"></i></button>
@@ -239,6 +240,7 @@
       <button data-do="recumbent" aria-pressed="false" aria-label="Recumbent bike" title="Recumbent bike (3)"><i data-icon="RecumbentIcon"></i><span>Recumbent</span></button>
       <button data-do="kayak" aria-pressed="false" aria-label="Kayak" title="Kayak on Lake Mendota (4)"><i data-icon="Kayak"></i><span>Kayak</span></button>
       <button data-do="sail" aria-pressed="false" aria-label="Sail" title="Sail on Lake Mendota (5)"><i data-icon="Sailboat"></i><span>Sail</span></button>
+      <button data-do="moto" aria-pressed="false" aria-label="Motorcycle" title="Motorcycle (7)"><i data-icon="Motorbike"></i><span>Moto</span></button>
     </div>
     <div id="speed" class="glass" hidden><span><b>0</b> mph</span><button data-do="bell" title="Ring bell (R)" aria-label="Ring bike bell"><i data-icon="BellRing"></i></button></div>
     <div class="shortcuts">
@@ -249,8 +251,11 @@
     <button id="fieldgoal-near" data-launch class="glass sit-nearby" hidden data-do="fieldgoal" aria-haspopup="dialog" aria-keyshortcuts="Enter" title="Kick field goals (Enter)"><i data-icon="Gamepad2"></i><span>Kick field goals</span><kbd>Enter</kbd></button>
     <button id="bowling-near" data-launch class="glass sit-nearby" hidden data-do="bowling" aria-haspopup="dialog" aria-keyshortcuts="Enter" title="Bowl at the Sett (Enter)"><i data-icon="Gamepad2"></i><span>Bowl at the Sett</span><kbd>Enter</kbd></button>
     <button id="bags-near" data-launch class="glass sit-nearby" hidden data-do="bags" aria-haspopup="dialog" aria-keyshortcuts="Enter" title="Play cornhole (Enter)"><i data-icon="Gamepad2"></i><span>Play cornhole</span><kbd>Enter</kbd></button>
+    <button id="car-near" class="glass sit-nearby" hidden data-do="car" aria-keyshortcuts="Enter" title="Drive this car (Enter)"><i data-icon="CarFront"></i><span>Drive</span><kbd>Enter</kbd></button>
+    <button id="bus-near" class="glass sit-nearby" hidden data-do="bus" aria-keyshortcuts="Enter" title="Get on the bus (Enter)"><i data-icon="BusFront"></i><span>Get on the bus</span><kbd>Enter</kbd></button>
     <button id="games-button" class="glass" data-do="activities" aria-haspopup="dialog" aria-keyshortcuts="6" aria-label="Games and activities" title="Games and activities (6)"><i data-icon="Gamepad2"></i><span>Games</span></button>
     <button id="gesture-button" class="glass" data-do="gestures" aria-haspopup="dialog" aria-keyshortcuts="N" title="Gestures (N)" aria-label="Gestures"><i data-icon="Hand"></i><span>Gestures</span></button>
+    <button id="view-button" class="glass round" data-do="view" aria-pressed="false" aria-label="Third-person view" title="Third-person view (C)" aria-keyshortcuts="C"><i data-icon="PersonStanding"></i></button>
     <button id="run-button" class="glass" data-do="run" aria-label="Run" aria-pressed="false" aria-keyshortcuts="R" title="Toggle running (R)"><i data-icon="PersonRunning"></i>Run<kbd>R</kbd></button>
     <button id="jump-button" class="glass" data-do="jump" aria-label="Jump" title="Jump (Space)"><i data-icon="ChevronsUp"></i></button>
     <div id="stick" aria-hidden="true"><div></div></div>
@@ -259,7 +264,7 @@
     <a id="contribute" class="glass" target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madverse" aria-label="Contribute on GitHub (opens in a new tab)">
       <i data-icon="GitPullRequest"></i><span><span>Contribute on </span>GitHub</span><i data-icon="ArrowUpRight"></i>
     </a>
-    <button class="round glass" data-do="chat" aria-label="Campus chat" title="Campus chat (/)" aria-keyshortcuts="/" aria-haspopup="dialog" hidden><i data-icon="MessageCircle"></i></button>
+    <button class="round glass" data-do="chat" aria-label="Campus chat" title="Campus chat (/)" aria-keyshortcuts="/" aria-controls="world-chat" hidden><i data-icon="MessageCircle"></i></button>
     <button class="round glass" data-do="friends" aria-label="Friends" title="Friends (V)" aria-haspopup="dialog" hidden><i data-icon="UsersRound"></i><span></span></button>
     <button class="round glass" data-do="sound" aria-pressed="true" aria-label="Sound" title="Mute sound"><i data-icon="Volume2"></i></button>
     <button class="round glass" data-do="full" aria-label="Fullscreen" title="Fullscreen (F)"><i data-icon="Maximize"></i></button>

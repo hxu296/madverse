@@ -5,7 +5,7 @@ import {
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone
 } from 'lucide';
 import {TALK_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
@@ -19,7 +19,7 @@ const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,RecumbentIcon};
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,RecumbentIcon};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML
@@ -64,6 +64,29 @@ function sailingHelp(touch){
     <p class="note">In shallow water the centerboard lifts and the boat slows. The depth reading is an estimate based on a 1981 chart. Dock appears near a safe landing.</p>
   </details>`
 }
+function ridingHelp(touch){
+  const keys=touch?`
+    ${line('Ride at the posted limit','Push the stick up')}
+    ${line('Go up to 45 mph','Drag past the stick')}
+    ${line('Brake','Pull the stick down, further to brake hard')}
+    ${line('Back up','Stop, then pull down again')}
+    ${line('Steer','Move the stick sideways')}
+    ${line('Look around','Swipe the view')}
+    ${line('Sound the horn','Tap the horn')}`:`
+    ${line('Ride at the posted limit',key('W'))}
+    ${line('Go up to 45 mph','Hold '+key('W','Shift'))}
+    ${line('Brake / brake hard',key('S')+' / '+key('Space'))}
+    ${line('Back up','Stop, then hold '+key('S'))}
+    ${line('Steer',key('A','D')+' or '+key('Q','E'))}
+    ${line('Look around','Drag the view')}
+    ${line('Sound the horn',key('R'))}`;
+  return `<details class="sailing-help" ${$('#hud')?.classList.contains('moto')?'open':''}>
+    <summary>Riding the motorcycle</summary>
+    <p>The motorcycle stays on public streets and public alleys. State Street, Library Mall, paths, service drives and parking lots are closed to it. You start in the nearest clear lane within 200 m.</p>
+    <div class="control-list">${keys}</div>
+    <p class="note">The sign beside your speed shows the posted limit. Routes and Follow for the motorcycle come later. Friends see you on a bicycle for now.</p>
+  </details>`
+}
 function droneHelp(touch){
   const keys=touch?`
     ${line('Launch or call it back','Tap the drone')}
@@ -97,6 +120,8 @@ function controls(touch){
     ${line('Toggle running on foot','Tap Run')}
     ${line('Jump on or over things','Tap the double arrow')}
     ${line('Change mode','Tap a travel icon')}
+    ${line('See yourself from behind','Tap the standing person')}
+    ${line('Drive a car','Stand by a car and tap Drive')}
     ${line('Find a landmark','Tap the minimap')}
     ${line('Games & activities','Tap the gamepad')}
     ${line('Invite friends','Tap the two people')}
@@ -107,6 +132,7 @@ function controls(touch){
     ${line('Wave or dance','Tap the hand or Friends → Gestures')}
     ${line('Enter or leave','Tap the door prompt')}
     ${line('Sit or stand','Tap the chair prompt')}
+    ${line('Ride the bus','Tap Get on at a University Avenue stop')}
     ${line('Pool in Der Stiftskeller','Tap Play pool')}
     ${line('Food & shops','Tap a counter or pause')}
     ${line('Eat or drink','Bag · Hold · Eat or Drink')}
@@ -126,7 +152,10 @@ function controls(touch){
     ${line('Toggle running on foot',key('R'))}
     ${line('Jump on or over things (on foot)',key('Space'))}
     ${line('Switch travel mode',key('1','2','3','4','5')+' or '+key('B'))}
-    ${line('Brake / bike bell',key('Space')+' / '+key('R'))}
+    ${line('Get on the motorcycle',key('7'))}
+    ${line('See yourself from behind',key('C'))}
+    ${line('Get in or out of a car',key('Enter'))}
+    ${line('Brake / bell or horn',key('Space')+' / '+key('R'))}
     ${line('Map / photo',key('M')+' / '+key('P'))}
     ${line('Launch or land a drone',key('U'))}
     ${line('Friends / wave',key('V')+' / '+key('Y'))}
@@ -137,6 +166,7 @@ function controls(touch){
     ${line('Gestures / respond',key('N'))}
     ${line('Enter or leave a building',key('Enter'))}
     ${line('Sit down or stand up',key('X'))}
+    ${line('Get on or off the bus at a stop',key('Enter'))}
     ${line('Pool in Der Stiftskeller',key('U'))}
     ${line('Food & shops / bag',key('O')+' / '+key('I'))}
     ${line('Bite or sip / put away',key('Space')+' / '+key('K'))}
@@ -147,7 +177,7 @@ function controls(touch){
   return `<div class="tabs" role="group" aria-label="Input method">
     <button data-do="keyboard" aria-pressed="${!touch}">${icon('Keyboard')}Keyboard</button>
     <button data-do="touch" aria-pressed="${touch}">${icon('Smartphone',18)}Touch</button>
-  </div>${sailingHelp(touch)}${droneHelp(touch)}<div class="control-list">${content}</div>
+  </div>${sailingHelp(touch)}${ridingHelp(touch)}${droneHelp(touch)}<div class="control-list">${content}</div>
   <p class="note">Visit all ${PLACES.length} landmarks at your own pace. Set a route on the map, then choose Follow to travel automatically. Your discoveries are saved in this browser.</p>`
 }
 function optionRow(name,sub,action,enabled){
@@ -162,7 +192,6 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock}
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
     case 'regatta':return [race.run.course.name,race.info()];
     case 'market':return ['Food & shops','<section id="market"></section>'];
-    case 'chat':return ['Campus chat','<section id="world-chat"></section>'];
     case 'online':return ['Public campus',`
       ${characterPanel(settings.character,true)}
       <p class="note">${worldPrivacy}</p>
@@ -196,7 +225,7 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock}
         </select>
       </label>
       <small id="sunlight-status" role="status"></small>
-      ${optionRow('Sound','Lake, birds, footsteps and bike','sound',audio.enabled)}
+      ${optionRow('Sound','Lake, birds, footsteps, bike and motorcycle','sound',audio.enabled)}
       ${optionRow('Summer piers','Add the swim platform and seasonal boat slips','piers',settings.summerPiers)}
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       <button class="primary" data-do="close">Done</button>`];

@@ -124,20 +124,20 @@ export function source(){
     'const float views[][6]={' + tuples(positions) + '};')
 }
 
-export function generate({folder,samples=448,inspect=false,write=false}){
+export function generate({folder,samples=448,inspect=false,write=false,
+  room=collegeModel(true),program=source(),stem='hcw-'}){
   const {env}=process,work=resolve(folder);
   mkdirSync(work,{recursive:true});
   const cmd=(name,args)=>execFileSync(name,args,{cwd:work,stdio:'inherit',
     env:{...env,OMP_NUM_THREADS:env.OMP_NUM_THREADS||'1',MAGICK_THREAD_LIMIT:'1'}});
-  const room=collegeModel(true);
   writeFileSync(join(work,'scene.f32'),serialize(panes(room)));
-  writeFileSync(join(work,'solve.cpp'),source());
+  writeFileSync(join(work,'solve.cpp'),program);
   const i=env.EMBREE_INCLUDE;
   cmd(env.CXX||'c++',[...flags('-O3 -march=native -std=c++17 -fopenmp'),...(i?['-I'+resolve(i)]:[]),
     'solve.cpp',env.EMBREE_LIBRARY||'-lembree4','-o','solve']);
   cmd(join(work,'solve'),[String(samples),...(inspect?['inspect']:[])]);
   function webp(src,file,size,q){
-    const name='hcw-'+file+'.webp';
+    const name=stem+file+'.webp';
     const packed=file==='sun';
     if(packed){
       // Morning, late and sky exposure have independent boundaries.

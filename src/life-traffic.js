@@ -31,8 +31,11 @@ export class Traffic{
   begin(time){
     this.flow=new TrafficFlow(this.world,time);
     this.shadows=new RoadShadows(this.group,this.light);
-    this.signs={value:coachSigns()};
-    this.environment=roadEnvironment(this.light,this.world)
+    this.prepareFinish()
+  }
+  prepareFinish(){
+    this.signs??={value:coachSigns()};
+    this.environment??=roadEnvironment(this.light,this.world)
   }
   geometryFor(v,detail){
     // Four silhouettes/wheel combinations share shape buffers. Paint
@@ -42,7 +45,7 @@ export class Traffic{
     if(!this.geometry.has(key))this.geometry.set(key,motorGeometry(v.bus,variant,detail));
     return this.geometry.get(key)
   }
-  model(v,detail){
+  model(v,detail,group=this.group){
     const geometry=this.geometryFor(v,detail);
     if(!v.mesh){
       const bodyColor=v.bus?[1,1,1]:rgb(carPaint(v.seed));
@@ -50,37 +53,61 @@ export class Traffic{
       const uniforms={...this.light.u,...this.environment,signs:this.signs,bodyColor:{value:bodyColor},
         wisconsin:this.surface.uniforms.wisconsin,ride:{value:v.ride},shape:{value:v.shape}};
       v.mesh=new T.Mesh(geometry,trafficFinish(uniforms));
-      v.mesh.name=v.bus?'Campus bus':'City car';v.mesh.renderOrder=12;
-      this.group.add(v.mesh)
+      v.mesh.name=v.bus?'Campus bus':'City car';v.mesh.renderOrder=12
     }
+    if(v.mesh.parent!==group)group.add(v.mesh);
     v.mesh.geometry=geometry;v.detail=detail
   }
-  vulnerable(camera,dt,actors){
-    const users=[],{x,y,z}=camera.position;
-    if(y-this.world.altitude(x,z)<3.55){
+  pose(v,fade,opening=0){
+    const hub=v.bus?.491:.331;
+    v.shape.set(hub,Number(v.detail),Number(!!this.environment.wallGrid.value),Number(v.bus));
+    v.ride.set(v.distance/hub,v.braking,fade,opening);
+    v.mesh.visible=true;
+    onGrade(this.world,v)
+  }
+  // Cars that the player has driven or left, and their former drivers.
+  others=()=>[];
+  // Someone in a vehicle is in nobody's way: the vehicle is the road user.
+  riders=[];
+  get aboard(){return this.riders.some(riding=>riding())}
+  vulnerable(walker,dt,actors,moto){
+    const users=[],{x,z,y=0}=moto??walker;
+    if(!this.aboard&&y-this.world.altitude(x,z)<3.55){
       let vx=dt>0?(x-this.last.x)/dt:0,vz=dt>0?(z-this.last.z)/dt:0;
-      if(vx*vx+vz*vz>169)vx=vz=0;
-      users.push({x,z,vx,vz,radius:.589})
+      // Faster than this is a jump on the map. Drivers see a motorcycle at every speed it has.
+      if(vx*vx+vz*vz>(moto?900:169))vx=vz=0;
+      users.push({x,z,vx,vz,radius:moto?1.1:.589})
     }
-    this.last.copy(camera.position);
+    this.last.set(x,y,z);
     for(const [agent,{mesh}] of actors){
       if(!mesh.visible||agent.seated)continue;
       const {x,z}=mesh.position,s=agent.idle?0:agent.speed,theta=mesh.rotation.y;
       users.push({x,z,vx:s*Math.sin(theta),vz:s*Math.cos(theta),radius:agent.ride?.815:.45})
     }
+    users.push(...this.others());
     return users
   }
-  update(camera,time,dt,q,actors){
+  // The bus and its rider move ahead of the camera, once per frame.
+  moved=false;
+  step(time,dt,actors,walker,moto){
+    const fresh=!this.flow||time<this.lastTime||time>this.lastTime+2;
+    if(!this.flow)this.begin(time);
+    else if(fresh)this.flow.reset(time);
+    if(fresh&&moto)this.flow.makeRoom(moto.x,moto.z,time);
+    this.lastTime=time;
+    this.users=this.vulnerable(walker,dt,actors,moto);
+    this.flow.step(time,Math.min(.25,dt),this.users)
+  }
+  update(camera,time,dt,q,actors,walker=camera.position,moto){
     const {x,z}=camera.position,range=[92,136,158][q]||136;
     const avenue=x> -820-range&&x<435+range&&z>395-range&&z<562+range;
     const park=(x-clamp(x,-84,-40))**2+(z-clamp(z,148,783))**2<range*range;
     this.group.visible=avenue||park;
     if(!this.group.visible)return;
-    if(!this.flow)this.begin(time);
-    else if(time<this.lastTime||time>this.lastTime+2)this.flow.reset(time);
-    this.lastTime=time;
-    const users=this.vulnerable(camera,dt,actors);
-    this.flow.step(time,Math.min(.25,dt),users);
+    // A rider's bus has already moved this frame, ahead of the camera.
+    if(!this.moved)this.step(time,dt,actors,walker,moto);
+    this.moved=false;
+    const {users}=this;
     const look=camera.getWorldDirection(this.look);
     const width=Math.atan(Math.tan(camera.fov*RAD*.5)*camera.aspect);
     const cosine=Math.cos(width+.092),horizontal=Math.hypot(look.x,look.z);
@@ -103,12 +130,8 @@ export class Traffic{
       if(fade<=0)continue;
       const detail=d<(v.bus?q===0?27:45:q===0?13:22)+(v.detail?3:0);
       if(v.detail!==detail)this.model(v,detail);
-      const hub=v.bus?.491:.331;
       const opening=clamp(Math.min(4.86-v.dwell,v.dwell)*1.63);
-      v.shape.set(hub,Number(detail),Number(!!this.environment.wallGrid.value),Number(v.bus));
-      v.ride.set(v.distance/hub,v.braking,fade,opening*opening*(3-2*opening));
-      v.mesh.visible=true;
-      onGrade(this.world,v);
+      this.pose(v,fade,opening*opening*(3-2*opening));
       this.shadows.place(this.world,v,fade)
     }
     this.shadows.flush()

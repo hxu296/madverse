@@ -54,15 +54,18 @@ float blindMask(float seed,float y,float pixel){
   if(drop<.02)return 0.;
   return 1.-smoothstep(drop-pixel,drop+pixel,y);
 }
+#ifndef RAY_DEPTH
 float openingSeed(vec2 cell,vec3 n,vec3 p){
   // Include the position of the wall, preventing duplicated shade patterns
   // at parallel fronts with the same window count.
   return hash12(cell+floor(n.xz*73.)+floor(dot(n,p)*.46));
 }
+#endif
 `;
 
 // Keep the reflective pass and its visible window on the same bent pane.
 export const paneField=windowField+`
+#ifndef RAY_DEPTH
 vec3 paneNormal(vec3 n,vec2 uv,float seed,float height,out vec2 pane,out vec3 smudge){
   vec2 axis=vec2(n.z,-n.x);
   vec2 p=vec2(dot(vP.xz,axis),vP.y);
@@ -73,6 +76,7 @@ vec3 paneNormal(vec3 n,vec2 uv,float seed,float height,out vec2 pane,out vec3 sm
   bow+=.0051*smudge.rg+.0037*vec2(seed-.5,fract(seed*4.213)-.5);
   return normalize(n+vec3(bow.x*axis.x,bow.y,bow.x*axis.y));
 }
+#endif
 
 // Opening extents match the four measured sash rectangles in objects.webp.
 // The first two storeys can be real holes in a wall. The same coordinates
@@ -105,31 +109,45 @@ bool windowFrame(float style,vec3 n,vec3 V,out vec2 q,out float height,out float
       delta=min(q,1.-q)*rect.zw;
       rim=min(delta.x,delta.y);
       if(rim<0.){
-        bool side=delta.x<delta.y;
-        vec3 sideNormal=side?vec3(axis.x,0.,axis.y):vec3(0.,-1.,0.);
-        sideNormal*=sign(.5-(side?q.x:q.y));
-        float falloff=smoothstep(0.,.056,-rim/rect.z);
-        vec3 tone=side?(vTile<132.?vec3(.473,.259,.186):vec3(.53,.497,.424)):vec3(.394,.376,.336);
-        if(!side&&q.y>1.)tone=vec3(.692,.666,.598);
-        paint=vec4(litAt(tone,sideNormal,.418+.406*falloff,vP)*(.788+.213*falloff),1.);
-        return true;
+        #ifdef RAY_MASK
+          paint=vec4(0.,0.,0.,1.);
+          return true;
+        #else
+          bool side=delta.x<delta.y;
+          vec3 sideNormal=side?vec3(axis.x,0.,axis.y):vec3(0.,-1.,0.);
+          sideNormal*=sign(.5-(side?q.x:q.y));
+          float falloff=smoothstep(0.,.056,-rim/rect.z);
+          vec3 tone=side?(vTile<132.?vec3(.473,.259,.186):vec3(.53,.497,.424)):vec3(.394,.376,.336);
+          if(!side&&q.y>1.)tone=vec3(.692,.666,.598);
+          paint=vec4(litAt(tone,sideNormal,.418+.406*falloff,vP)*(.788+.213*falloff),1.);
+          return true;
+        #endif
       }
     }
-    float front=dot(sun,n);
-    vec2 fromSun=q+depth*vec2(dot(sun.xz,axis),-sun.y)/(max(.117,front)*spans);
-    vec2 margin=min(fromSun,1.-fromSun)*rect.zw;
-    float shadow=1.-smoothstep(-aa,aa,min(margin.x,margin.y));
-    shade-=.286*shadow*smoothstep(0.,.268,front);
+    #ifndef RAY_MASK
+      float front=dot(sun,n);
+      vec2 fromSun=q+depth*vec2(dot(sun.xz,axis),-sun.y)/(max(.117,front)*spans);
+      vec2 margin=min(fromSun,1.-fromSun)*rect.zw;
+      float shadow=1.-smoothstep(-aa,aa,min(margin.x,margin.y));
+      shade-=.286*shadow*smoothstep(0.,.268,front);
+    #endif
   }
   float width=style<1.5?2.41:3.018;
   float flange=style<1.5?10.18:8.147;
-  vec3 trim=style<1.5?vec3(.793,.759,.691):vec3(.166,.184,.182);
+  #ifndef RAY_MASK
+    vec3 trim=style<1.5?vec3(.793,.759,.691):vec3(.166,.184,.182);
+  #endif
   float edge=1.-smoothstep(flange-aa,flange+aa,rim);
   if(edge>.99){
-    vec3 seal=mix(vec3(.093,.098,.101),trim,smoothstep(2.,4.+aa*.46,rim));
-    seal*=.768+.239*smoothstep(3.,7.,rim);
-    paint=vec4(litAt(seal,n,frameExposure(vP,n,1.,.78),vP)*shade,1.);
-    return true;
+    #ifdef RAY_MASK
+      paint=vec4(0.,0.,0.,1.);
+      return true;
+    #else
+      vec3 seal=mix(vec3(.093,.098,.101),trim,smoothstep(2.,4.+aa*.46,rim));
+      seal*=.768+.239*smoothstep(3.,7.,rim);
+      paint=vec4(litAt(seal,n,frameExposure(vP,n,1.,.78),vP)*shade,1.);
+      return true;
+    #endif
   }
   // Directional shadow just inside the reveal plus thin reflected
   // highlights on the aluminium or painted timber muntins.
@@ -142,9 +160,13 @@ bool windowFrame(float style,vec3 n,vec3 V,out vec2 q,out float height,out float
   else y=min(min(abs(q.y-.4),abs(q.y-.62)),abs(q.y-.8));
   float d=min(x*rect.z,y*rect.w);
   float bar=max(edge,1.-smoothstep(max(0.,width-aa),width+aa,d));
-  shade*=.769+.231*smoothstep(.029,.147,q.y);
-  shade*=.791+.209*smoothstep(8.,23.,rim);
-  paint=vec4(litAt(trim,n,frameExposure(vP,n,bar,.74),vP)*(.832+.23*smoothstep(0.,width+.61,d)),bar);
+  #ifdef RAY_MASK
+    paint=vec4(0.,0.,0.,bar);
+  #else
+    shade*=.769+.231*smoothstep(.029,.147,q.y);
+    shade*=.791+.209*smoothstep(8.,23.,rim);
+    paint=vec4(litAt(trim,n,frameExposure(vP,n,bar,.74),vP)*(.832+.23*smoothstep(0.,width+.61,d)),bar);
+  #endif
   return true;
 }
 
@@ -158,8 +180,10 @@ bool paneOpening(float id,vec3 n,vec3 V,out vec2 shape,out float height,out floa
       shape=vec2(.5);
       return true;
     }
-    seed=openingSeed(floor(vUv),n,vP);
-    blind=style>2.5?0.:1.;
+    #ifndef RAY_DEPTH
+      seed=openingSeed(floor(vUv),n,vP);
+      blind=style>2.5?0.:1.;
+    #endif
   }else{
     height=vOpening.w*(255./32.);
     seed=height>.01?vOpening.z:.451;

@@ -4,6 +4,7 @@ import {Matrix4,Vector3} from 'three';
 import {danceMs as DANCE_MS} from './presence.js';
 import {clamp,mix} from './geo.js';
 import {reachTarget,shoulderPoint} from './people.js';
+import {orient,swing} from './room-pose.js';
 
 export const DANCES=[
   {kind:'step',name:'Side step'},
@@ -35,7 +36,7 @@ const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const sides=[['l',-1],['r',1]];
 const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
-const center=new Vector3(),axis=new Vector3(),along=new Vector3(),cross=new Vector3(),elbow=new Vector3();
+const center=new Vector3(),elbow=new Vector3();
 const turn=new Matrix4(),wrist=new Matrix4();
 
 function stepSpace(dir,e,w){
@@ -75,25 +76,6 @@ function heel(actor,i,shoe,foot,angle){
   const a=1-cos(angle),b=sin(angle);
   foot.set(0,.193*b-.082*a-round,.193*a+.082*b).applyMatrix4(shoe);
   shoe.multiply(turn.makeRotationX(angle))
-}
-
-function orient(matrix,euler,p,x,y,z,amount){
-  euler.setFromRotationMatrix(matrix,'YXZ');
-  matrix.makeRotationFromEuler(euler.set(mix(euler.x,x,amount),mix(euler.y,y,amount),mix(euler.z,z,amount),'YXZ'))
-    .setPosition(p)
-}
-
-// Sweep through the front of the body to raise an arm. Blending between
-// the two wrist positions directly would send the wrist through the elbow.
-function swing(bone,p,angle,outward,amount){
-  const v=bone.elements;
-  angle=mix(Math.atan2(v[6],-v[5]),angle,amount);
-  const x=mix(v[4],outward,amount),r=Math.sqrt(1-x*x);
-  const c=cos(angle),s=sin(angle);
-  along.set(x,-c*r,s*r);
-  cross.set(r,x*c,-x*s);
-  axis.set(0,-s,-c);
-  bone.makeBasis(cross,along,axis).premultiply(turn).setPosition(p)
 }
 
 export function dancePose(actor,entry,floor,kind,beat,reduce){
@@ -167,8 +149,8 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       palm=.45+.81*lift
     }
     // Keep fingertips clear of pockets as the elbows leave the hips.
-    swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount);
-    swing(fore,elbow.set(0,.31,0).applyMatrix4(arm),bend,side*across,amount);
+    swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);
+    swing(fore,elbow.set(0,.31,0).applyMatrix4(arm),bend,side*across,amount,turn);
     hand.copy(fore).multiply(wrist.makeRotationY(side*palm*amount))
   }
   return mix(.237,groove?.069:twist?.459:.366,amount)

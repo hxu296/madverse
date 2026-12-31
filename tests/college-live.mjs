@@ -1,9 +1,9 @@
 /**
  * Optional local WebGL image and visibility regressions. Uses the real
  * campus, environment, visitor meshes, shaders, room and game camera.
- * Run with --render. Add --all, --compare, --toggle, --compact,
- * --portrait, --late, --summer, --aa, --motion, --history or --empty.
- * Names select individual frames.
+ * Run with --render. Add --all (first floor), --upper (second floor),
+ * --compare, --toggle, --compact, --portrait, --late, --summer, --aa,
+ * --motion, --history or --empty. Names select individual frames.
  */
 import assert from 'node:assert/strict';
 import {mkdirSync,writeFileSync} from 'node:fs';
@@ -13,8 +13,10 @@ import {createServer} from 'vite';
 import {visitorAssets} from '../scripts/visitor-packs.mjs';
 import {chromium} from 'playwright';
 import {shots} from './college-bake.mjs';
+import {shots as upstairs} from './college-upper-bake.mjs';
 import {tables} from './college-access.mjs';
 import {floor,pose} from '../src/college-plan.js';
+import {upper} from '../src/college-upper-plan.js';
 
 const views=Object.fromEntries(shots.map(([name,...data])=>[name,data]));
 Object.assign(views,{
@@ -42,10 +44,19 @@ Object.assign(views,{
 const points=Object.fromEntries(Object.entries(views).map(([k,p])=>[k,{
   ...pose(...p),eye:floor+(p[5]||1.65),fov:p[4]||64,aspect:p[6]
 }]));
+// Second floor. Names begin with 2f, and the first one takes the elevator.
+const above=Object.fromEntries(upstairs.map(([name,...data])=>[name,data]));
+Object.assign(above,{
+  elevator:[-20.1,18.4,186,0],pods:[-23.4,9.3,112,-9],eggs:[-40.6,9.2,292,-10],study:[-27.6,49.6,172,-1],
+  court:[-27.5,44.4,63,-3],row:[-26.6,34.5,8,-4],ring:[-35.4,29.6,153,-9],low:[-30.2,6.2,8,-9,64,1.2],
+  tiles:[-31.2,19.6,320,38],shelf:[-40.6,45.4,196,-6]
+});
+for(const [k,p] of Object.entries(above))
+  points['2f-'+k]={...pose(...p),eye:upper+(p[5]||1.65),fov:p[4]||64,aspect:p[6],foot:upper};
 
 async function mount(lib,settings){
   const {T,Light,getImage,loadPalette,loadCrowns,readCampus,unpack,createCollege,People,loadVisitors,IndoorPeople,freeChairs,Optics}=lib;
-  const {compact,afternoon,tables,empty,aa,floor,history,motion,summer}=settings;
+  const {compact,afternoon,tables,empty,aa,floor,upper,history,motion,summer}=settings;
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(64,1,.065,11200);
   const renderer=new T.WebGLRenderer({antialias:aa,preserveDrawingBuffer:true});
   const canvas=renderer.domElement,gl=renderer.getContext();
@@ -84,12 +95,13 @@ async function mount(lib,settings){
 
   async function frame({point,width,late,time,portrait,compare}){
     if(late!==light.afternoon)await light.setAfternoon(late);
+    if(point.foot||room.seats[point.seat]?.y>upper)await visit.prepare(upper);
     let p=point,blocked=false;
     if('seat' in point){
       const chair=room.seats[point.seat];
       blocked=!chairs.includes(chair);
       p={...chair,eye:chair.y+.766,pitch:-11,yaw:chair.yaw+(point.offset||0)}
-    }else blocked=room.blocked(p.x,p.z,.224);
+    }else blocked=room.blocked(p.x,p.z,.224,p.foot??floor);
     const height=Math.round(width/(portrait?390/844:p.aspect||1.75));
     if(canvas.width!==width||canvas.height!==height)renderer.setSize(width,height);
     camera.fov=p.fov||64;camera.aspect=width/height;camera.updateProjectionMatrix();
@@ -172,6 +184,7 @@ async function run(){
   const args=process.argv.slice(2),flag=name=>args.includes('--'+name);
   const names=args.filter(k=>!k.startsWith('--'));
   if(flag('all'))names.splice(0,names.length,...Object.keys(views));
+  if(flag('upper'))names.push(...Object.keys(above).map(k=>'2f-'+k));
   if(flag('tour'))names.splice(0,names.length,...shots.map(v=>v[0]));
   if(!names.length)names.push('entry','desk','lake','counter','booths','stacks','spines','sailing','services');
   const compact=flag('compact'),afternoon=flag('late'),compare=flag('compare'),aa=flag('aa'),empty=flag('empty');
@@ -181,7 +194,7 @@ async function run(){
   const port=Number(process.env.HCW_PORT||5335);
   const history=flag('history')?Number(process.env.HCW_FRAMES||4):0;
   const motion=flag('motion'),summer=flag('summer');
-  const options={compact,afternoon,tables,aa,empty,floor,history,motion,summer};
+  const options={compact,afternoon,tables,aa,empty,floor,upper,history,motion,summer};
   const source=`<!doctype html><html><head><meta charset="utf-8"><link rel="icon" href="data:,"></head>
     <body style="margin:0"><script type="module">
     import * as T from 'three';
@@ -227,7 +240,7 @@ async function run(){
     });
     await page.goto('http://127.0.0.1:'+port+'/white-hall.html',{timeout:90000});
     const start=await page.evaluate(()=>window.ready);
-    assert.equal(start.staff,2);assert.equal(start.free,170);
+    assert.equal(start.staff,2);assert.equal(start.free,331);
     console.log({compact,afternoon,portrait,empty,history,motion,summer,target,...start});
     for(const id of names){
       const [name,seat,offset]=id.split(':');

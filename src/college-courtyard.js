@@ -1,5 +1,6 @@
 import {random,PI,TAU} from './geo.js';
 import {origin,floor,angle} from './college-plan.js';
+import {storey} from './college-upper-plan.js';
 
 // Exterior details immediately across the glass. Only the surfaces visible
 // from this floor are needed. All local dimensions use the interior datum.
@@ -8,8 +9,9 @@ function place(b,x=0,z=0,a=0){
   const c=Math.cos(angle),s=Math.sin(angle);
   return b.at(origin.x+c*x-s*z,floor,origin.z+s*x+c*z,angle+a)
 }
-function reveal(b,x,z,a,w,n,y){
-  place(b,x,z,a);
+function reveal(b,x,z,a,w,n,y,lift=0){
+  const c=Math.cos(angle),s=Math.sin(angle);
+  b.at(origin.x+c*x-s*z,floor+lift,origin.z+s*x+c*z,angle+a);
   b.box(0,y-.147,-.469,w+.4,.211,1.306,limestone,202);
   b.box(0,y-.031,-.503,w+.17,.044,1.162,0x9c8f77,203);
   b.box(0,y-.036,-1.086,w+.22,.081,.074,0x90887a,209);
@@ -20,6 +22,18 @@ function reveal(b,x,z,a,w,n,y){
     b.box(u,1.579,-.424,.474,3.229,1.158,limestone,202);
     b.box(u,1.579,-1.051,.471,3.218,.111,0xab9a81,202)
   }
+}
+// The same surrounds one storey up, for visitors on the second floor.
+export function upperReveals(b){
+  for(const [x,z,a,w] of [
+    [-38.11,.39,0,8.62],[-29.2,.39,0,9.2],[-22.125,.39,0,4.95],
+    [-46.2,8.355,-PI*.5,7.69],[-46.2,28.075,-PI*.5,9.45],[-46.2,36.66,-PI*.5,7.72],
+    [-42.42,21.725,-PI*.5,3.25],[-42.42,42.8,-PI*.5,3.2],[-42.42,49.6,-PI*.5,1.2]
+  ])reveal(b,x,z,a,w,1,.7,storey);
+  // Flanks of the two bays, seen from the windows between them.
+  place(b);
+  for(const z of [12.42,23.13,40.74])b.box(-44.35,storey+1.6,z,3.86,4.4,.28,limestone,202);
+  b.at()
 }
 function sill(b){
   reveal(b,4.96,.39,0,20.02,2,.716);

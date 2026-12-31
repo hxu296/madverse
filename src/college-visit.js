@@ -3,6 +3,9 @@ import {indoorTexture} from './indoor-texture.js';
 import {origin,angle,floor,spawn,exits,counters,staff,areaAt} from './college-plan.js';
 import {Library} from './college-frame.js';
 import {parts} from './college-model.js';
+import {upper,elevators,reflection,areaAt as upperArea} from './college-upper-plan.js';
+import {parts as upperParts,UpperLibrary} from './college-upper.js';
+import {furnish,directory} from './college-upstairs.js';
 import {printSize} from './college-prints.js';
 import {collegeMaterials} from './college-material.js';
 import {views} from './college-sight.js';
@@ -13,8 +16,7 @@ import {outlook} from './college-outlook.js';
 
 const sheets={light:null,sun:null,probes:[1536,512],matter:[2048,1024],prints:printSize,volumes:[2048,2048]};
 const yieldThread=()=>new Promise(done=>setTimeout(done,0));
-async function assemble(){
-  const hall=new Library();
+async function assemble(hall,parts){
   let start=performance.now();
   for(const part of parts){
     part(hall);
@@ -68,13 +70,13 @@ function piece(page,materials){
   geometry.setAttribute('sampleAt',new T.BufferAttribute(page.light,2));
   geometry.setIndex(new T.BufferAttribute(page.idx,1));
   geometry.computeBoundingBox();
-  const mesh=new T.Mesh(geometry,page.glass?materials.glass:materials.solid);
+  const mesh=new T.Mesh(geometry,page.glass?materials.glass:page.pierced?materials.pierced:materials.solid);
   mesh.name=page.label;
   mesh.userData.zone=page.zone;
   mesh.userData.glass=page.glass;
   // The aperture pass already tests each individual box.
   mesh.frustumCulled=false;
-  if(page.glass)mesh.renderOrder=2;
+  mesh.renderOrder=page.glass?2:page.pierced?1:0;
   return mesh
 }
 
@@ -89,24 +91,51 @@ function release(root,owned){
   root.clear();owned.length=0
 }
 
-function interior(root,owned,hall,outdoors,{stage,seats,screens},u,light,syncPiers){
-  let sight=views(hall,outdoors,screens);
-  let prior=light?.afternoon;
-  const copy=o=>({...o});
+const copy=o=>({...o}),middle=(floor+upper)*.5;
+// Walls, seats and readers of both floors are here from the start, so
+// the map and friends never wait. Only the pictures arrive later.
+export function storeys({stage,seats},second){
   return {
-    spawn:copy(spawn),exits:exits.map(copy),counters:counters.map(copy),
-    seats,staff:staff.map(copy),areaAt,
-    blocked:(x,z,r=.34)=>stage.blocked(x,z,r),
-    visibleAt:(x,z)=>sight?.visibleAt(x,z)??false,
+    upper,elevators:elevators.map(copy),seats:[...seats,...second.seats],
+    readers:second.readers.map(([i,style])=>[seats.length+i,style]),
+    areaAt:(x,z,foot)=>(foot>middle?upperArea:areaAt)(x,z),
+    quietAt:(x,z,foot)=>foot>middle&&reflection(x,z),
+    floorAt:(x,z,foot)=>foot>middle?upper:floor,
+    blocked:(x,z,r=.34,foot)=>(foot>middle?second.stage:stage).blocked(x,z,r)
+  }
+}
+function interior(root,owned,hall,outdoors,model,u,light,syncPiers,second,board){
+  let sight=views(hall,outdoors,model.screens);
+  let prior=light?.afternoon;
+  let above=null,pending=null,up=false;
+  const failed=error=>{
+    throw Object.assign(error,{notice:'Could not load the second floor. Try again.'})
+  };
+  return {
+    ...storeys(model,second.model),
+    spawn:copy(spawn),exits:exits.map(copy),counters:counters.map(copy),staff:staff.map(copy),
+    visibleAt:(x,z,y)=>!!sight&&(y>middle?!!above?.root.visible:hall.visible&&sight.visibleAt(x,z)),
+    prepare(y){
+      if(above||!(y>middle))return;
+      return pending??=second.open(()=>!!sight).then(v=>{above=v},failed).finally(()=>{pending=null})
+    },
     tick(time,dt,camera){
       if(!sight)return;
       syncPiers?.();
-      sight.cull(camera);
+      if(camera)up=!!above&&camera.position.y>upper-.5;
+      hall.visible=board.visible=!up;
+      if(above){
+        above.root.visible=above.surrounds.visible=up;
+        above.u.seconds.value=time
+      }
+      if(up)above.cull(camera,outdoors);
+      else sight.cull(camera);
       u.seconds.value=time;
       if(light?.afternoon!==prior){
         prior=light.afternoon;
         u.late.value=prior?1:0
       }
+      if(above)above.u.late.value=u.late.value
     },
     dispose(){
       if(!sight)return;
@@ -132,11 +161,11 @@ export async function createCollege({scene,renderer,compact=false,afternoon,ligh
     const loader=new T.TextureLoader(),names=Object.keys(sheets);
     const max=compact?1:Math.min(4,renderer?.capabilities?.getMaxAnisotropy?.()||1);
     const loads=names.map(name=>pageTexture(loader,name));
-    const result=await Promise.allSettled([assemble(),...loads]);
+    const result=await Promise.allSettled([assemble(new Library(),parts),...loads]);
     for(const t of result.slice(1))if(t.status==='fulfilled')owned.push(t.value);
     const failed=result.find(r=>r.status==='rejected');
     if(failed)throw failed.reason;
-    const model=result[0].value;
+    const model=result[0].value,storey=await assemble(new UpperLibrary(),upperParts);
     const maps={};
     for(const [i,name] of names.entries()){
       maps[name]=owned[i];
@@ -150,7 +179,10 @@ export async function createCollege({scene,renderer,compact=false,afternoon,ligh
     for(const part of model.pages)hall.add(piece(part,materials));
     await yieldThread();
     const syncPiers=await outlook(outdoors,world,light,materials.uniforms,compact,owned);
-    const visit=interior(root,owned,hall,outdoors,model,materials.uniforms,light,syncPiers);
+    const second={model:storey,open:open=>furnish({root,outdoors,model:storey,maps,piece,compact,light,owned,open,
+      load:name=>pageTexture(loader,name),afternoon:!!materials.uniforms.late.value})};
+    const board=directory(owned);root.add(board);
+    const visit=interior(root,owned,hall,outdoors,model,materials.uniforms,light,syncPiers,second,board);
     scene.add(root);
     return visit
   }catch(error){

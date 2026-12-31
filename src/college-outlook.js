@@ -80,7 +80,7 @@ vec3 localEye(vec3 p){
 // Keep overhanging branch tips, especially the maples on Park Street,
 // behind the actual plane of each projecting bank of windows.
 bool within(vec3 p){
-  if(p.y<-.034||p.y>3.28)return false;
+  if(p.y<-.034||p.y>7.44)return false;
   if(p.z<.39||p.x>41.58)return false;
   if(p.z<32.46&&p.x> -46.72)return true;
   if(p.z<41.04&&p.x>19.62)return true;

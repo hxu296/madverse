@@ -9,6 +9,7 @@ import {closestPlace,invitation,inviteURL,invitedPiers,meetingPoint,pierMismatch
 import {swim} from '../src/waterfront.js';
 import {berthRadius} from '../src/water-access.js';
 import {People} from '../src/people.js';
+import {forFriends} from '../src/ride.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {SailingBoat} from '../src/sailing-boat.js';
 import {Company,crewMember} from '../src/room-avatars.js';
@@ -77,7 +78,16 @@ assert(validSample(sail));assert.deepEqual(pose(sail).sail,sailing);
 const cast={dx:-95,dz:95,dy:-45,pitch:180,tension:1};
 const fish=sample(4,{...state,mode:'kayak'},player,0,1,false,false,cast);
 assert(validSample(fish));assert.deepEqual(pose(fish).fishing,cast);
-for(const invalid of [first.slice(1),first.concat(0),first.with(0,0),first.with(6,Infinity),
+// A motorcycle goes out as a plain bicycle at its true place, heading and speed. Nothing else in
+// the message tells them apart. A mode of its own would be refused.
+for(const [forward,paused] of [[20.1168,false],[0,false],[-.6,false],[11.2,true]]){
+  const send=mode=>sample(5,forFriends({state:{...state,mode}}).state,{forward,side:0},0,0,paused,false);
+  const s=send('moto'),at=pose(s);
+  assert(validSample(s));assert.deepEqual(s,send('bike'));
+  assert.equal(at.mode,'bike');assert(Math.abs(at.forward-(paused?0:forward))<.006)
+}
+assert.equal(new URL(inviteURL(code,{...state,mode:'moto'},link)).searchParams.get('mode'),'moto');
+for(const invalid of [first.slice(1),first.concat(0),first.with(0,0),first.with(6,Infinity),first.with(5,6),
   first.with(2,-179201),first.with(5,19),sail.with(5,3),sail.with(13,156),
   fish.with(16,.5),fish.with(13,-9501),fish.with(17,101),fish.with(5,1)]){
   assert(!validSample(invalid))

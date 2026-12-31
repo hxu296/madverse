@@ -7,6 +7,26 @@ import {atChair} from './indoor-seats.mjs';
 // party outside must never see a visitor behind an exterior wall.
 export async function testMeeting({a,b,wait,log,out,tag}){
   const site=findSite(process.env.INSIDE||'union');
+  // Same place on the plan, another floor. Neither page may show the other
+  // player, their name, their shadow or their dot on the floor plan.
+  async function apart(lower,upper){
+    for(const [page,pos] of [[a,lower],[b,upper]]){
+      await wait(page,q=>{
+        const peer=[...tour.friends.room.peers.values()][0];
+        const t=peer.motion.read(performance.now(),tour.game.interior);
+        return Math.hypot(t.x-q.x,t.z-q.z,t.y-q.y)<.012
+      },pos);
+      assert(await page.evaluate(()=>{
+        const {game:g,friends:f,indoors:i}=tour,r=g.interior;
+        const peer=[...f.room.peers.values()][0];
+        i.update();g.render(.01,{force:true});
+        return !f.company.records.get(peer.id)?.actor.mesh.visible&&
+          !f.company.shadows.mesh.visible&&document.querySelector('.friend-label').hidden&&
+          !r.floorplan.last.split('/').includes(peer.id)
+      }))
+    }
+    log('No guest, label, shadow or floor-plan dot on the opposite storey.')
+  }
   async function inspect(page,which){
     const data=await page.evaluate(()=>{
       const {game:g,player:p,friends:f,state:s}=tour;
@@ -48,23 +68,36 @@ export async function testMeeting({a,b,wait,log,out,tag}){
       g.force=true;
       return at
     },upper);
-    const lower=await move(b,false),upper=await move(a,true);
-    for(const [page,pos] of [[a,lower],[b,upper]]){
-      await wait(page,q=>{
-        const peer=[...tour.friends.room.peers.values()][0];
-        const t=peer.motion.read(performance.now(),tour.game.interior);
-        return Math.hypot(t.x-q.x,t.z-q.z,t.y-q.y)<.012
-      },pos);
-      assert(await page.evaluate(()=>{
-        const {game:g,friends:f,indoors:i}=tour,r=g.interior;
-        const peer=[...f.room.peers.values()][0];
-        i.update();g.render(.01,{force:true});
-        return !f.company.records.get(peer.id)?.actor.mesh.visible&&
-          !f.company.shadows.mesh.visible&&document.querySelector('.friend-label').hidden&&
-          !r.floorplan.last.split('/').includes(peer.id)
-      }))
-    }
-    log('No guest, label, shadow or floor-plan dot on the opposite storey.')
+    await apart(await move(b,false),await move(a,true))
+  }
+  if(site.slug==='college'){
+    // Stand before the same elevator doors on both floors.
+    const doors=(page,i)=>page.evaluate(i=>{
+      const {game:g,player:p,indoors}=tour,{label,arrive,to,...at}=g.interior.elevators[i];
+      if(!p.enter(g.interior,at))throw Error('Could not reach the elevator');
+      indoors.update();g.force=true;return at
+    },i);
+    const floorOf=(page,up)=>wait(page,up=>tour.view()==='game'&&document.querySelector('#loading').hidden&&
+      tour.state.foot===(up?tour.game.interior.upper:tour.game.interior.floor),up);
+    await doors(a,0);
+    await a.keyboard.press('Enter');await floorOf(a,true);
+    await apart(await doors(b,0),await doors(a,1));
+    // The guest has not been upstairs yet. Meet takes them there.
+    const seat=await atChair(a,await a.evaluate(()=>{
+      const r=tour.game.interior,used=new Set(r.readers.map(p=>p[0]));
+      return r.seats.findIndex((p,i)=>p.y>r.upper&&!used.has(i)&&p.room==='2191')
+    }));
+    await a.keyboard.press('x');
+    await wait(b,q=>{
+      const p=[...tour.friends.room.peers.values()][0].motion.read(performance.now());
+      return p.y>tour.game.interior.upper-.1&&Math.hypot(q.x-p.x,q.z-p.z)<.009
+    },seat);
+    await b.locator('[data-do="friends"]').tap();
+    await b.locator('[data-room="meet"]').tap();
+    await floorOf(b,true);
+    const above=await inspect(b,'upstairs-chair');
+    assert(above.seated&&above.chair===seat.index);
+    log('Guest rode up to meet the host at a table on the second floor.')
   }
   const pos=await atChair(a,site.slug==='college'?110:site.slug==='redgym'?9:125);
   await a.keyboard.press('x');

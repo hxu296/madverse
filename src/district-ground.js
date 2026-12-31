@@ -20,6 +20,7 @@ import {heightsGround} from './district-heights-site.js';
 import {nielsenGround} from './district-nielsen-site.js';
 import {medicalGround} from './medical-center-site.js';
 import {luckysGround} from './street-luckys-site.js';
+import {mcdonaldsGround} from './street-mcdonalds-site.js';
 
 // New construction postdating the 2017 terrain. Retain compact public
 // outlines at grade and use separate outlines for the cantilevers.
@@ -190,6 +191,7 @@ export function gradeDistrict(w){
   if(ox<=-3006&&oz<=-1292)heightsGround(w,apron);
   if(ox<=-2528&&oz<=-340&&ex>=-2404&&ez>=-220)nielsenGround(w,apron,grade);
   if(ox<=-691&&ex>=-642&&oz<=1032&&ez>=1098)luckysGround(w,apron);
+  if(ox<=-383&&ex>=-359&&oz<=983&&ez>=1011)mcdonaldsGround(w,apron);
   if(ox<=-1740&&oz<=-154){
     // Observatory Drive. Restore continuous paths to both sides of the
     // Bakke entrance court, where the old Natatorium lawn had remained.

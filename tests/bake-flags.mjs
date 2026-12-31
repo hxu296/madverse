@@ -29,6 +29,7 @@ const scripts={
   'redgym-bake':[union,'FLAGS light.cpp LIBRARY -o bake','p.z> -7.79f?1.91f:1.369f'],
   'redgym-rays':['-O3 -std=c++17 -fopenmp','FLAGS trace.cpp LIBRARY -o trace','p.z> -7.79f?1.91f:1.369f'],
   'college-bake':['-O3 -march=native -std=c++17 -fopenmp','FLAGS solve.cpp LIBRARY -o solve','p.z<15.f?1.12f:'],
+  'college-upper-bake':['-O3 -march=native -std=c++17 -fopenmp','FLAGS solve.cpp LIBRARY -o solve','p.z<15.f?1.12f:'],
   'college-sight':['-std=c++17 -fopenmp -O3 -march=native','cull.cpp FLAGS LIBRARY -o cull','p.z<15.f?1.12f:']
 };
 const mac={CXXFLAGS:'-O3  -std=c++17 ',EMBREE_INCLUDE:'/embree/include',EMBREE_LIBRARY:'/embree/lib/libembree4.dylib'};

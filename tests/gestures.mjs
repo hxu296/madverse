@@ -115,6 +115,23 @@ try{
     g.friends.room=null;g.play('step');g.pose.started-=4900;g.tick()});
   assert.equal(await button.innerText(),'Gestures');
   assert.deepEqual(await page.evaluate(()=>sent),['wave','groove','-']);
+  // A quiet space takes waves but no dances, and offers none to join.
+  const quiet=await page.evaluate(()=>{
+    const at=[],said=[];
+    Object.assign(game.state,{x:3,z:4,foot:5});
+    game.interior={quietAt:(...p)=>(at.push(p.join()),true)};
+    g.friends.toast=text=>said.push(text);
+    g.play('twist');g.offer('groove',4200);
+    const danced=!!(g.pose||g.reply);
+    delete g.wavedAt;g.play('wave');
+    const waved=g.pose?.kind;
+    g.stop();g.toggle();
+    return {at:[...new Set(at)],said:said[0],danced,waved}
+  });
+  assert.deepEqual(quiet,{at:['3,4,5'],said:'Quiet space. Step out to dance.',danced:false,waved:'wave'});
+  assert.match(await page.locator('#gestures p').textContent(),/^Quiet space/);
+  for(const kind of ['step','twist','groove'])assert(await choice(kind).isDisabled());
+  assert(await choice('wave').isEnabled());
   assert.deepEqual(errors,[]);
   console.log('Gesture controls, replies, offline, legacy and live rooms passed at',sizes.length,'sizes')
 }finally{await browser.close()}

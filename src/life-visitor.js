@@ -384,7 +384,7 @@ export class Visitor{
       .setPosition(origin.setFromMatrixPosition(m.body)).multiply(b[0]);
     o[1].multiplyMatrices(m.body,b[1]);o[2].multiplyMatrices(m.head,b[2]);
     const links=actor.u.pose.value;
-    const slope=actor.walk?Math.atan(grade):null;
+    const slope=actor.walk||actor.striding?Math.atan(grade):null;
     for(let i=0;i<2;i++){
       const j=3+5*i;
       o[j].multiplyMatrices(links[j],b[j]);

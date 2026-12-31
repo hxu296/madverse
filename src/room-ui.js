@@ -1,3 +1,4 @@
+import {track} from './posthog.js';
 import './room-ui.css';
 import * as T from 'three';
 import {FriendRoom,identities,roomEndpoint} from './friend-room.js';
@@ -9,6 +10,8 @@ import {invitation,inviteURL,meetingPoint,closestPlace,pierMismatch} from './roo
 import {grounded,together} from './indoor-level.js';
 import {occupiedChair} from './indoor-chair.js';
 import {Company} from './room-avatars.js';
+import {isAfloat} from './sailing-rules.js';
+import {forFriends} from './ride.js';
 import {characterPanel,mountProfile} from './character-panel.js';
 import {icon,worldPrivacy} from './interface.js';
 import {VoiceController} from './voice.js';
@@ -91,8 +94,8 @@ function groupArrivals(peers,records){
   }
 }
 export class Friends{
-  constructor({game,read,atlas,travel,toast,dismiss,popup,view,saveName,activity}){
-    Object.assign(this,{game,read,atlas,travel,toast,dismiss,popup,view,saveName});
+  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity}){
+    Object.assign(this,{game,read,ready,atlas,travel,toast,dismiss,popup,view,saveName});
     this.endpoint=roomEndpoint(location);
     this.worldEndpoint=worldEndpoint(location);
     this.invite=invitation(location.hash);
@@ -194,10 +197,11 @@ export class Friends{
   start(code,onUnavailable){
     if(this.room&&!this.room.closed)return;
     if(this.open&&!this.saveName())return;
+    if(!this.ready()){this.note('Drive to an open spot first, then join.');return}
     this.onUnavailable=onUnavailable;
     const direct=this.query('[name="direct"]')?.checked===true;
     this.clearInvite();
-    const callbacks={read:this.read,change:room=>this.changed(room)};
+    const callbacks={read:()=>forFriends(this.read()),change:room=>this.changed(room)};
     this.room=code?new FriendRoom({...callbacks,code,endpoint:this.endpoint,direct}):
       new World({...callbacks,endpoint:this.worldEndpoint});
     this.lastStatus=this.room.status;
@@ -366,7 +370,6 @@ export class Friends{
     if(room.status!=='live')this.gestures.reset();
     this.updateButton();
     if(room.closed){
-      if(this.panel.open&&this.panel.dataset.name==='chat')this.dismiss();
       this.cleanup();
       if(this.open)this.mount();
       else if(room.status==='unavailable'){
@@ -376,6 +379,7 @@ export class Friends{
       else if(room.status==='full')this.toast(room.public?'The public campus is full':'The room is full',3200,'UsersRound');
       return
     }
+    if(room.public&&room.status==='live'&&this.lastStatus==='joining')track('online_world_joined');
     if(room.public&&room.status!==this.lastStatus&&this.view()==='game'){
       if(room.status==='live')this.toast('Joined public campus · '+room.online+' online',2800,'UsersRound');
       if(room.status==='reconnecting')this.toast('Reconnecting… You can keep exploring.',3200,'UsersRound')
@@ -463,6 +467,15 @@ export class Friends{
       this.toast(entry.name+' waved',1830,'Hand');
       if(!entry.label.hidden)entry.label.textContent=entry.name+' · Waving'
     }
+  }
+  // Friends outdoors and on land, for a motorcycle that must not ride into them.
+  around(){
+    const now=performance.now(),list=[];
+    for(const p of this.room?.peers.values()||[]){
+      const s=p.age<19000&&p.motion.read(now,this.game.outdoorChairs);
+      if(s&&!s.interior&&!isAfloat(s.mode))list.push(s)
+    }
+    return list
   }
   updateMap(now){
     const peers=[];

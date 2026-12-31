@@ -12,13 +12,16 @@ import {Controller} from './drone-controller.js';
 import {bridgeFloor} from './park-bridge.js';
 import {visitorFor} from './life-visitor.js';
 import {characterStyle,defaultCharacter} from './characters.js';
+import {seatOf} from './car-shape.js';
 import {danceBeat,dancePose} from './room-dance.js';
+import {Stride,footing} from './room-stride.js';
 
 const sideNames=[['l',-1],['r',1]];
 export function crewMember(light,seat){
   return visitorFor(light,{character:defaultCharacter(seat)})?.id||'f09'
 }
 const V=T.Vector3;
+const forearmTurn=new T.Matrix4();
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const breath=actor=>actor.u.motion.value.y;
 function hand(actor,side,position,swivel=0){
@@ -33,13 +36,43 @@ function wave(actor,seconds){
   // One hand leaves the bars. For a standard bicycle front and rear
   // are wheel transforms, so the gesture must leave them alone.
   const shoulder=shoulderPoint(actor,1,actor.style,breath(actor));
-  const target=shoulder.add(new V(.191+.115*Math.sin(13.7*seconds),.361,.176));
+  const swing=.36*Math.sin(13.7*seconds);
+  const target=shoulder.add(new V(.248+.279*Math.sin(swing),-.118+.279*Math.cos(swing),.13));
   const before=new V(0,.279,0).applyMatrix4(actor.matrices.rfore);
   const amount=smooth(seconds/.29)*smooth((1.87-seconds)/.31);
   actor.wave=amount;
-  hand(actor,1,before.lerp(target,amount),-1.17*amount)
+  hand(actor,1,before.lerp(target,amount),.89*amount);
+  // Turning the palm forward at the wrist alone would wring the cuff.
+  const {rfore,rear}=actor.matrices;
+  rfore.multiply(forearmTurn.makeRotationY(amount));
+  if(!actor.ride)rear.copy(rfore)
 }
+// Pedals and the lower rim of the steering wheel, from the driver's seat.
+function sitAtWheel({actor,car},time){
+  const {matrices:m,style}=actor,eye=seatOf(car).eye;
+  const hips=new V(0,eye-.74,-.13);
+  m.body.makeRotationFromEuler(actor.euler.set(-.13+.006*breath(actor),0,0,'YXZ')).setPosition(hips);
+  m.head.makeRotationFromEuler(actor.euler.set(.02,.05*Math.sin(.6*time+style)-1.1*(car.steer||0),0,'YXZ'))
+    .setPosition(shoulderPoint(actor,0,style,breath(actor)));
+  for(const [s,j] of sideNames){
+    const ankle=new V(j*.13,.27,.63);
+    reachTarget(m[s+'thigh'],m[s+'shin'],new V(j*.089,hips.y,hips.z),ankle,.459,.447,1);
+    m[s+'shoe'].makeRotationX(-.62).setPosition(ankle);
+    hand(actor,j,new V(j*.15,eye-.255,.395),-j*.3)
+  }
+}
+// A bus seat has no table: hands lie in the lap or on the steering wheel.
+const LAP={side:.115,above:.2,ahead:.37};
+function restHands(actor,{y,foot,wheel}){
+  for(const [,j] of sideNames){
+    const at=wheel?new V(j*wheel.side,wheel.up,wheel.ahead):new V(j*LAP.side,y-foot+LAP.above,LAP.ahead);
+    hand(actor,j,at,-j*.3)
+  }
+}
+// Seen from their own eyes, a body ends at the collar.
+const NO_HEAD=new T.Matrix4().makeScale(.001,.001,.001).setPosition(0,-.07,-.02);
 function sit(record,time){
+  if(record.mode==='car')return sitAtWheel(record,time);
   const {actor,parts,travel,mode}=record;
   const reclined=mode==='recumbent';
   const {matrices:m,style}=actor;
@@ -85,9 +118,6 @@ function sit(record,time){
   }
 }
 
-function resetGait(walk){
-  if(walk)for(const leg of [walk.left,walk.right])leg.next=leg.here=null
-}
 function bearing(a,b){return Math.atan2(Math.sin(a-b),Math.cos(a-b))}
 export class Company{
   records=new Map();
@@ -100,11 +130,11 @@ export class Company{
   }
   begin(){this.shadows.count=0;this.close=0}
   create(peer,character,mode,detail,chair){
-    const style=characterStyle(character),y=chair&&ground(this.game.interior??this.game.outdoorChairs,chair);
+    const style=characterStyle(character),y=chair&&(chair.foot??ground(this.game.interior??this.game.outdoorChairs,chair));
     const agent={style,character,seed:style*101+peer.seat,scale:1,idle:mode!=='walk'&&mode!=='bike',
       ride:mode==='bike',recumbent:mode==='recumbent',paddling:mode==='kayak',seated:false,coffee:false,speed:1.352,lane:0};
     if(chair)Object.assign(agent,{remoteChair:true,seated:true,idle:true,look:0,depth:chair.depth??.787,x:chair.x,z:chair.z,
-      tableX:chair.tableX,tableZ:chair.tableZ,seatHeight:chair.y-y,tableHeight:chair.tableY-y});
+      tableX:chair.tableX,tableZ:chair.tableZ,seatHeight:chair.y-y,tableHeight:Number.isFinite(chair.tableY)?chair.tableY-y:undefined});
     const actor=this.people.outfit(agent,detail);
     actor.manner.paired=false;
     actor.mesh.name=peer.name;
@@ -114,7 +144,7 @@ export class Company{
       indoorVisitor(actor)
     }else this.game.scene.add(parts.root);
     const path={line:[{x:0,z:0,s:0},{x:0,z:0,s:10000}],length:10000};
-    const record={mode,actor,agent,chair,parts,path,travel:30,stroke:0,effort:0,heading:0,hidden:true,seat:peer.seat,character};
+    const record={mode,stride:mode==='walk'&&!chair?new Stride():null,actor,agent,chair,parts,path,travel:30,stroke:0,effort:0,heading:0,hidden:true,seat:peer.seat,character};
     if(mode==='sail'&&this.game.createFriendBoat)record.boat=this.game.createFriendBoat(actor.source?.id);
     this.records.set(peer.id,record);
     return record
@@ -122,7 +152,7 @@ export class Company{
   draw(peer,s,since,time,dt,d,q){
     let r=this.records.get(peer.id);
     const character=s.character??peer.character??defaultCharacter(peer.seat);
-    const chair=occupiedChair(this.game.interior??this.game.outdoorChairs,s);
+    const chair=s.chair??occupiedChair(this.game.interior??this.game.outdoorChairs,s);
     if(r&&(r.mode!==s.mode||r.seat!==peer.seat||r.character!==character||r.chair!==chair)){this.remove(peer.id);r=null}
     // Keep every player visible at a crowded spawn. Spend the detailed
     // meshes on the closest players in the server's distance order.
@@ -132,7 +162,7 @@ export class Company{
       this.close++
     }
     if(!r)r=this.create(peer,character,s.mode,quality,chair);
-    const {actor,agent,parts,mode,path,boat}=r;
+    const {actor,agent,parts,mode,path,boat,stride}=r;
     const {x,z,y}=s;
     const speed=Math.hypot(s.forward,s.side),heading=(chair?.yaw??s.yaw)*Math.PI/180;
     const dx=Math.sin(heading),dz=-Math.cos(heading);
@@ -158,18 +188,22 @@ export class Company{
       this.people.dress(actor,quality);
       if(this.game.interior)indoorVisitor(actor)
     }
-    const water=mode==='kayak',seated=mode==='recumbent'||water;
-    if(jump)resetGait(actor.walk);
+    const water=mode==='kayak',driving=mode==='car',seated=mode==='recumbent'||driving||water;
+    if(driving)r.car=s.car;
+    if(jump)stride?.reset();
+    const climb=dt&&!jump?(y-r.y)/Math.abs(dt):0;
     const reverse=s.forward<-.2&&Math.abs(s.forward)>Math.abs(s.side);
     if(!jump)r.travel+=step*(reverse?-1:1);
-    if(r.travel<10||r.travel>9990){r.travel=30;resetGait(actor.walk)}
-    r.heading=heading;r.hidden=false;r.x=x;r.z=z;
+    if(r.travel<10||r.travel>9990)r.travel=30;
+    r.heading=heading;r.hidden=false;r.x=x;r.z=z;r.y=y;
     const turn=jump?0:clamp(-delta/Math.max(.3,step),-.47,.47);
     actor.steering=agent.ride?turn:0;
     const tilt=water?.013*Math.sin(time*2.3+x):0;
     const roll=water?.022*Math.cos(time*1.78+z):agent.ride?-turn*.24:0;
     const {world}=this.game;
-    const floor=s.perched?{floor:()=>y}:s.interior?{floor:(u,v)=>level(this.game.interior,u,v,y)}:{floor:(X,Z)=>bridgeFloor(X,Z,world.floor(X,Z),y)};
+    const below=stride&&!s.interior&&footing(world,s,bridgeFloor(x,z,world.floor(x,z),y));
+    const aloft=below?below.aloft:!!s.airborne;
+    const floor=aloft||s.perched||below?.raised?{floor:()=>y}:s.interior?{floor:(u,v)=>level(this.game.interior,u,v,y)}:{floor:(X,Z)=>bridgeFloor(X,Z,world.floor(X,Z),y)};
     const grade=water||d>65?0:clamp(floor.floor(x+.5*dx,z+.5*dz)-floor.floor(x-.5*dx,z-.5*dz),-.265,.265);
     const root=actor.mesh;
     root.visible=true;root.position.set(x,y+(water?.013*Math.cos(time*1.6+z):0),z);
@@ -183,16 +217,22 @@ export class Company{
     b.x=x+dx*(path.length-travel);b.z=z+dz*(path.length-travel);
     const entry={x,z,y,d,dx,dz,travel,grade,fade:1,ride:agent.ride,agent,steer:0,path};
     const walk=actor.walk;
-    if(walk&&(!moving||s.fishing)){
-      actor.walk=null;actor.idle=true;
-      resetGait(walk)
-    }
+    // Stand first. The visitor's own stride is laid over that pose.
+    if(walk){actor.walk=null;actor.idle=true}
     if(chair){
       actor.look=clamp(bearing(heading,s.yaw*Math.PI/180),-.88,.88);
       actor.dx=dx;actor.dz=dz;entry.travel=time
     }
     animateStudent(actor,entry,floor,time);
+    if(s.chair)restHands(actor,s.chair);
+    if(s.ownEyes)actor.matrices.head.multiply(NO_HEAD);
     const gripAtRest=beat?dancePose(actor,entry,floor,dance.kind,beat,this.game.settings?.reduce):.237;
+    let fist=gripAtRest;
+    if(stride){
+      stride.advance({step:jump?0:step,forward:s.forward,side:s.side,moving:moving&&!s.fishing,aloft,climb,dt,software:this.game.software,dance:beat});
+      actor.striding=stride.active;
+      if(actor.striding)fist=stride.pose(actor,entry,floor,gripAtRest)
+    }
     if(seated){
       r.effort+=(clamp(speed/2.4)-r.effort)*(1-Math.exp(-8*Math.abs(dt)));
       // Backing up sweeps the blade from stern to bow.
@@ -218,14 +258,17 @@ export class Company{
     }else if(r.snack)dropSnack(r);
     if(actor.visitor){
       const grip=actor.visitor.shader.uniforms.grasp.value;
-      const closed=agent.ride||seated||s.fishing||s.piloting;
-      grip.x=chair&&!s.piloting?.084:closed?.962:actor.walk?.grip===-1?.831:gripAtRest;
-      grip.y=(chair&&!s.piloting?.084:closed?.962:actor.walk?.grip===1?.831:gripAtRest)*(1-actor.wave);
+      const closed=agent.ride||seated||chair?.wheel||s.fishing||s.piloting;
+      grip.x=chair&&!chair.wheel&&!s.piloting?.084:closed?.962:fist;
+      grip.y=(chair&&!chair.wheel&&!s.piloting?.084:closed?.962:fist)*(1-actor.wave);
       actor.visitor.update(actor,grade);
       if(r.snack)finishSnack(r)
     }
     if(mode==='recumbent'){entry.ride=true;entry.lowCycle=parts}
-    if(!water&&d<72)this.shadows.place(floor,entry,actor);
+    if(!water&&!driving&&!s.chair&&d<72){
+      if(aloft)entry.y=below?below.top:y-(s.hop||0);
+      this.shadows.place(aloft?{floor:(X,Z)=>below&&!below.raised?bridgeFloor(X,Z,world.floor(X,Z),y):entry.y}:floor,entry,actor)
+    }
     actor.walk=walk;actor.idle=agent.idle
   }
   hide(id){

@@ -8,6 +8,7 @@ import {resolve} from 'node:path';
 import {Triangle,Vector3} from 'three';
 import {Campus} from '../src/geo.js';
 import {Player} from '../src/player.js';
+import {ground} from '../src/indoor-level.js';
 import {indoorMeeting,validateInterior,clearWalk,approach,entrance,stepOut,gap} from '../src/indoor-sites.js';
 import {freeChairs,occupiedChair,selectChair,sitDown,standUp} from '../src/indoor-chair.js';
 import {collegeModel} from '../src/college-model.js';
@@ -50,11 +51,11 @@ function seating(room,state,index){
 
 // Follow a shortest-path tree using the actual walking controller.
 // Smooth a straight segment only when the route still clears the walls.
-function walk(room,parent,goal,point){
-  const s={mode:'walk'},p=new Player({},s,{step(){}},()=>{});
-  assert(p.enter(room,room.spawn));
+export function walk(room,parent,goal,point,from=room.spawn){
+  const s={mode:'walk'},p=new Player({},s,{step(){}},()=>{}),foot=ground(room,from);
+  assert(p.enter(room,from));
   const path=[];
-  for(let i=goal;parent[i]!==i;i=parent[i])path.push(point(i));
+  for(let i=goal;parent[i]!==i;i=parent[i])path.push({...point(i),y:foot});
   path.reverse();
   let distance=0;
   for(let i=0;i<path.length;){
@@ -67,14 +68,36 @@ function walk(room,parent,goal,point){
     if(j%2)p.keys.add('ShiftLeft');
     for(let k=0;k<1600&&gap(s,q)>.037;k++){
       distance+=p.tick(1/48);
-      assert.equal(s.foot,room.floor);
-      assert.equal(p.eye,room.floor+1.65);
-      assert(!room.blocked(s.x,s.z,.224))
+      assert.equal(s.foot,foot);
+      assert.equal(p.eye,foot+1.65);
+      assert(!room.blocked(s.x,s.z,.224,foot))
     }
     assert(gap(s,q)<=.037,'Stuck on path to '+JSON.stringify(q));
     i=j+1
   }
   return distance
+}
+
+// Everywhere a visitor of radius r can walk from one point.
+const step=.088,w=1039,h=748;
+export const index=(x,z)=>Math.round((z+1)/step)*w+Math.round((x+48)/step);
+export const point=i=>pose(i%w*step-48,Math.floor(i/w)*step-1);
+export function flood(room,from,r){
+  const queue=new Int32Array(w*h),state=new Uint8Array(w*h),parent=new Int32Array(w*h);
+  const foot=ground(room,from);
+  let end=0;
+  function add(i,last=i){
+    if(state[i])return;
+    const {x,z}=point(i);
+    if(room.blocked(x,z,r,foot))state[i]=1;
+    else{state[i]=2;queue[end++]=i;parent[i]=last}
+  }
+  add(index(...local(from.x,from.z)));
+  for(let t=0;t<end;t++){
+    const i=queue[t];
+    add(i-1,i);add(i+1,i);add(i-w,i);add(i+w,i)
+  }
+  return {state,parent,end,area:Math.round(end*step*step)}
 }
 
 function paths(room,world){
@@ -101,26 +124,9 @@ function paths(room,world){
     const q=indoorMeeting(room,{...p,interior:room.id,mode:'walk'});
     assert(q&&clearWalk(room,p,q,.084),'Friend joining at '+JSON.stringify(p))
   }
-  const step=.088,w=1039,h=748;
-  const index=(x,z)=>Math.round((z+1)/step)*w+Math.round((x+48)/step);
-  const queue=new Int32Array(w*h),state=new Uint8Array(w*h);
-  const point=i=>pose(i%w*step-48,Math.floor(i/w)*step-1);
-  const parent=new Int32Array(w*h);
   const areas=[];let distance=0;
   for(const r of [.224,.265,.34,.4]){
-    let end=0;
-    state.fill(0);
-    function add(i,from=i){
-      if(state[i])return;
-      const {x,z}=point(i);
-      if(room.blocked(x,z,r))state[i]=1;
-      else{state[i]=2;queue[end++]=i;parent[i]=from}
-    }
-    add(index(...local(spawn.x,spawn.z)));
-    for(let t=0;t<end;t++){
-      const i=queue[t];
-      add(i-1,i);add(i+1,i);add(i-w,i);add(i+w,i)
-    }
+    const {state,parent,end}=flood(room,spawn,r);
     assert.deepEqual(targets.filter(point=>state[index(...point)]!==2),[],'Unreachable stops at r='+r);
     if(r===.265)seating(room,state,index);
     if(r===.34)for(const t of targets)distance+=walk(room,parent,index(...t),point);
@@ -138,7 +144,7 @@ function paths(room,world){
 
 // Check horizontal slices of the actual mesh at seven player heights.
 // Furniture and structural details must always be protected by barriers.
-function checkSolids(model){
+export function checkSolids(model){
   const heights=[.081,.318,.552,.743,1.12,1.68,1.91];
   let count=0;
   for(const {label,idx,xyz} of model.pages)for(let j=0;j<idx.length;j+=3){
@@ -168,19 +174,33 @@ function checkSolids(model){
 function guests(model){
   assert.equal(model.seats.length,184);
   assert.deepEqual(model.guestPairs,tables.map(([a,b])=>[a,b]));
+  bodies(model,model.seats.concat(staff),floor);
+  for(const [i,j] of model.guestPairs){
+    const a=model.seats[i],b=model.seats[j],rad=a.yaw*Math.PI/180;
+    const d=gap(a,b),dx=(b.x-a.x)/d,dz=(b.z-a.z)/d;
+    assert(d>1.5&&d<1.92&&a.room===b.room&&a.tableY===b.tableY);
+    assert(Math.abs(Math.abs(b.yaw-a.yaw)-180)<.001);
+    assert(dx*Math.sin(rad)-dz*Math.cos(rad)>.999);
+    assert(model.stage.blocked((a.x+b.x)*.5,(a.z+b.z)*.5,.04))
+  }
+  assert.equal(staff[0].reach,.418);
+  assert.equal(staff[0].room,counters[0].id);
+  assert.equal(staff[0].tableY,floor+1.04)
+}
+// Nobody sits in a table or a wall, and nobody shares a place.
+export function bodies(model,people,floor){
   const tri=new Triangle(),index=new Map(),q=new Vector3();
-  const people=model.seats.concat(staff);
   for(const [i,t] of people.entries()){
     assert(t.y>=floor&&t.tableY>t.y+.26&&t.tableY<floor+1.16);
     assert(model.stage.blocked(t.x,t.z,.005),'Missing seat or counter '+i);
     for(let j=0;j<i;j++)assert(gap(t,people[j])>.532);
     const [x,z]=local(t.x,t.z),a=t.yaw*Math.PI/180-angle;
-    const attendant=i>=model.seats.length;
+    const attendant=!!t.reach,lift=attendant?0:t.y-floor-.452;
     // Compare head, pelvis, knee and shoulder volumes against surfaces.
     const points=attendant?[[.61,0,.229],[1.124,0,.254],[1.64,0,.231]]:
       [[.971,0,.173],[1.27,.023,.161],[.306,.478,.128]];
     for(const [y,forward,r] of points){
-      const point=new Vector3(x+forward*Math.sin(a),y,z-forward*Math.cos(a));
+      const point=new Vector3(x+forward*Math.sin(a),y+lift,z-forward*Math.cos(a));
       const key=Math.floor(point.x)+128*Math.floor(point.z);
       const probes=index.get(key)||[];
       probes.push({point,r,i});
@@ -204,22 +224,11 @@ function guests(model){
       }
     }
   }
-  for(const [i,j] of model.guestPairs){
-    const a=model.seats[i],b=model.seats[j],rad=a.yaw*Math.PI/180;
-    const d=gap(a,b),dx=(b.x-a.x)/d,dz=(b.z-a.z)/d;
-    assert(d>1.5&&d<1.92&&a.room===b.room&&a.tableY===b.tableY);
-    assert(Math.abs(Math.abs(b.yaw-a.yaw)-180)<.001);
-    assert(dx*Math.sin(rad)-dz*Math.cos(rad)>.999);
-    assert(model.stage.blocked((a.x+b.x)*.5,(a.z+b.z)*.5,.04))
-  }
-  assert.equal(staff[0].reach,.418);
-  assert.equal(staff[0].room,counters[0].id);
-  assert.equal(staff[0].tableY,floor+1.04)
 }
 
 // Even a single reused texel can cast one shelf's shadow onto another
 // wall. Check every rectangle, including the transposed tall patches.
-function lighting({size,pages,charts}){
+export function lighting({size,pages,charts},total=2887943){
   const [width,height]=size;
   const used=new Uint8Array(width*height);
   let samples=0;
@@ -244,7 +253,7 @@ function lighting({size,pages,charts}){
     }
   }
   assert.equal(samples,charts.samples);
-  assert.equal(samples,2887943,'Rebake the light sheets after a geometry change')
+  assert.equal(samples,total,'Rebake the light sheets after a geometry change')
 }
 
 // Posters keep roughly the shape they were drawn in.

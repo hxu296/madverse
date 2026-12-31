@@ -7,7 +7,7 @@ import {terraceChairs} from './terrace-chair.js';
 import {grounded,together} from './indoor-level.js';
 import {nearTable} from './pool-room.js';
 import {IndoorMap} from './indoor-map.js';
-import {entrance,stepOut,nearestDoor,approach,validateInterior,indoorMeeting} from './indoor-sites.js';
+import {entrance,elevator,stepOut,nearestDoor,approach,validateInterior,indoorMeeting} from './indoor-sites.js';
 
 const create={
   union:async options=>(await import('./rathskeller.js')).createRathskeller(options),
@@ -49,16 +49,27 @@ export class Indoors{
     if(this.game.fishing?.busy)return;
     const room=this.game.interior;
     if(!room)return this.game.player?.chair?null:entrance(this.state);
+    const stop=!this.game.player?.chair&&elevator(room,this.state);
+    // A ride enters the same building again, at the other end.
+    if(stop)return {site:{id:room.id,name:stop.arrive.name,arrival:stop.arrive,ride:true},door:stop};
+    // A second press on the elevator must not lead outside.
+    return performance.now()<this.settled?null:this.exit(room)
+  }
+  exit(room){
     let i=nearestDoor(room.exits,this.state,3.7);
     if(i<0)i=room.entry;
     return {site:room,i,door:room.entries[i],leave:true}
   }
   outside(){
-    const d=this.door();
-    return d?.leave?stepOut(d.site,d.i):this.state
+    const room=this.game.interior;
+    return room?stepOut(room,this.exit(room).i):this.state
   }
-  async enter({arrival,...site},i=-1,peer,others,ready){
+  async enter({arrival,ride,...site},i=-1,peer,others,ready){
     const {game,audio,hud,state,atlas}=this;
+    // Tells the visitor what went wrong, when it is not the door.
+    this.notice=null;
+    // A ride that takes a few frames would look like a flicker, not a floor.
+    const doors=ride&&new Promise(open=>setTimeout(open,600));
     const old=game.interior;
     let visit=old?.id===site.id?old:null;
     if(!visit){
@@ -85,7 +96,15 @@ export class Indoors{
     // Keep the previous room until the first complete frame succeeds.
     // The door can be used again even when an upload or shader fails.
     try{
-      const spot=peer?indoorMeeting(visit,peer,others):approach(visit,i,arrival);
+      let spot=peer?indoorMeeting(visit,peer,others):approach(visit,i,arrival);
+      // Upstairs pictures load with the first visitor who needs them.
+      try{if(spot)await visit.prepare?.(spot.y??visit.floor)}
+      catch(error){
+        this.notice=error.notice;
+        if(ride||peer)throw error;
+        // A link to the second floor still opens the first, at the elevator.
+        spot=visit.elevators[0]
+      }
       if(!spot||!player.enter(visit,spot)){
         if(visit!==old)visit.dispose();
         return false
@@ -117,6 +136,8 @@ export class Indoors{
       throw error
     }
     if(visit!==old)old?.dispose();
+    await doors;
+    this.settled=ride?performance.now()+1000:0;
     return true
   }
   clearVisitors(){
@@ -152,15 +173,15 @@ export class Indoors{
     const next=this.door();
     this.pool.hidden=!this.nearTable();
     const joint=Boolean(next&&!room&&!this.counter.hidden);
-    const key=next?[next.site.id,next.i,!!room,joint].join('/'):'';
+    const key=next?[next.site.id,next.i,!!room,joint,next.door.to].join('/'):'';
     if(this.key!==key){
       this.key=key;b.hidden=!next;
       this.actions.classList.toggle('joint',joint);
       if(next){
-        const name=next.door.label;
-        b.innerHTML=icon(room?'LogOut':'DoorOpen',18)+'<span>'+(room?'Step outside':joint?'Enter':'Enter '+name)+'</span><kbd>Enter</kbd>';
-        b.title=(room?'Exit via '+name:'Enter '+name)+' (Enter)';
-        b.setAttribute('aria-label',room?'Step outside via '+name:'Enter '+name)
+        const {label:name}=next.door,{ride}=next.site;
+        b.innerHTML=icon(ride?next.door.to>1?'ArrowUp':'ArrowDown':room?'LogOut':'DoorOpen',18)+'<span>'+(ride?name:room?'Step outside':joint?'Enter':'Enter '+name)+'</span><kbd>Enter</kbd>';
+        b.title=(ride?name:room?'Exit via '+name:'Enter '+name)+' (Enter)';
+        b.setAttribute('aria-label',ride?name:room?'Step outside via '+name:'Enter '+name)
       }
     }
     const area=room??game.outdoorChairs;

@@ -25,6 +25,12 @@ public/world/. A hosted build supplies these under world/ relative to the
 game page. Keep this offer, the attribution and the license URL with any
 redistributed database copies. The README explains how to read the data.
 
+The source includes src/road-rules.js, the streets open to the motorcycle
+and their speed limits. It is derived from OpenStreetMap and available under
+ODbL 1.0. Some limits were corrected by hand from public City of Madison and
+UW–Madison pages, each named in scripts/road-rules.mjs. They are for play only
+and must not be used for real navigation.
+
 CAMPUS DIRECTORY
 
 UW–Madison Office of the Registrar, Fall 2026 General Assignment Classroom
@@ -71,7 +77,8 @@ procedural materials, hand-modeled architecture and sculpture, lighting,
 scenery, animation and interface. The title illustration and custom texture
 sheets include AI-generated artwork. Original environmental audio and sound
 effects were generated with Sound and edited for the game. The campus is an
-artistic recreation. It includes inferred and stylized details.
+artistic recreation. It includes inferred and stylized details. The
+motorcycle is an original design without a brand, and code makes its sound.
 
 The following texture layers were selected from Poly Haven under CC0 1.0.
 https://polyhaven.com/license

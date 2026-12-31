@@ -34,7 +34,7 @@
 @media(pointer:coarse),(max-width:780px){
   #door,#door-actions.joint{bottom:calc(var(--btm) + 113px);font-size:14px}
   #door kbd,#door-actions.joint kbd{display:none}
-  #hud.inside #door{max-width:36vw;gap:6px;padding-inline:11px}
+  #hud.inside #door{max-width:max(36vw,172px);gap:6px;padding-inline:11px}
 }
 @media(max-width:465px){
   #hud.inside #door{left:auto;right:var(--edge);transform:none;max-width:55vw;width:184px}

@@ -3,7 +3,7 @@ import {height as H,central,west,east} from './college-plan.js';
 
 // Strip lighting follows the ceiling grid, independently of the rooms'
 // carpet boundaries. At the café the strips break into shorter troffers.
-function alarm(m,x,z,a){
+export function alarm(m,x,z,a){
   m.side(x,z,a,()=>{
     m.box(0,2.163,.122,.132,.187,.06,0x983930,mat.gloss);
     m.box(0,2.171,.167,.081,.108,.048,C.sheet,mat.poly);
@@ -11,7 +11,8 @@ function alarm(m,x,z,a){
       m.box(0,y,.194,.068,.006,.009,C.satin,mat.nickel)
   })
 }
-function detector(m,x,z){
+export function detector(m,x,z){
+  const H=m.ceiling;
   m.cyl(x,H-.013,z,.095,.025,0xb9b7b0,mat.poly,10);
   m.cyl(x,H-.029,z,.061,.016,C.frame,mat.rubber,10);
   m.cyl(x,H-.049,z,.058,.028,C.sheet,mat.poly,10);
@@ -36,11 +37,14 @@ function lights(m,l,n,r,s,cafe,shift=0){
 
 // Rectangular floor union. Register each transition once and keep ceiling
 // texture coordinates continuous at the joins. No depth bias is needed.
-function slab(m,l,n,r,s,c,f){
+// The second floor has a lower ceiling, so shared fittings ask the model.
+export function slab(m,l,n,r,s,c,f){
+  const H=m.ceiling;
   m.flat((l+r)*.5,0,(n+s)*.5,r-l,s-n,c,f);
   m.quad([l,H,n],[r,H,n],[r,H,s],[l,H,s],C.sheet,mat.drop,[l,n,r-l,s-n])
 }
-function duct(m,x,z){
+export function duct(m,x,z){
+  const H=m.ceiling;
   m.box(x,H-.016,z,.594,.031,.594,0xa4a09b,mat.poly,16);
   for(let i=0;i<4;i++)
     m.box(x,H-.038-.012*i,z,.486-.115*i,.021,.486-.115*i,0x9b9992+i*0x070707,mat.paint,16)
@@ -174,7 +178,8 @@ function vestibule(m,z,outside){
   })
 }
 
-function exitSign(m,x,z,a){
+export function exitSign(m,x,z,a){
+  const H=m.ceiling;
   m.side(x,z,a,()=>{
     m.box(0,H-.196,0,.439,.239,.09,0x9a9080,mat.poly);
     m.ink('exit',0,H-.196,.047,.41,.218,mat.lit);
@@ -204,7 +209,7 @@ function entrance(m,x,z,X,Z,name,width){
   })
 }
 
-function utility(m,x,z,a,name,w=1.109,fire=false){
+export function utility(m,x,z,a,name,w=1.109,fire=false){
   m.side(x,z,a,()=>{
     const h=2.22;
     m.box(0,h*.5,.112,w+.139,h+.065,.073,fire?0x27272a:C.band,mat.gloss);
@@ -251,9 +256,10 @@ function utility(m,x,z,a,name,w=1.109,fire=false){
   })
 }
 
-function post(m,x,z,coat,r=.462){
+export function post(m,x,z,coat,r=.462,finish=mat.column){
+  const H=m.ceiling;
   m.post(x,z,r+.018);
-  m.cyl(x,H*.5,z,r,H,coat,mat.column,22,false);
+  m.cyl(x,H*.5,z,r,H,coat,finish,22,false);
   m.cyl(x,.074,z,r+.013,.148,C.band,mat.rubber,18,false);
   m.box(x,.162+H*.46,z+r,.028,H-.2,.033,coat,mat.gloss);
   m.box(x,.334,z+r+.012,.109,.158,.054,C.sheet,mat.poly);

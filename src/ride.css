@@ -1,0 +1,34 @@
+#limit{
+  display:grid;justify-items:center;min-width:30px;padding:3px 5px 2px;border-radius:5px;
+  background:#fffdf6;color:#1b1a17;box-shadow:inset 0 0 0 1.5px #fffdf6,inset 0 0 0 2.5px #1b1a17;
+  font-variant-numeric:tabular-nums;line-height:1
+}
+#limit[hidden]{display:none}
+#limit small{font-size:7px;font-weight:800;letter-spacing:.03em;text-transform:uppercase;padding-top:2px}
+#limit strong{font-size:17px;font-weight:800;line-height:1.05}
+@media(max-width:665px){
+  /* The limit sign needs the room beside the photo button. */
+  #hud.moto #speed{bottom:calc(var(--btm) + 51px);right:calc(var(--edge) + 54px);height:44px}
+  #limit{margin:0 2px 0 6px}
+}
+@media(max-width:465px){
+  #hud.moto #speed{bottom:calc(var(--btm) + 59px)}
+}
+/* The rider reads the controls in a message. Messages stay high, below the route bar and clear of
+   the handlebars, and between the minimap and the buttons. */
+#hud.moto #hint{display:none}
+body{--note-top:110px;--note-side:16px}
+@media(max-width:990px),(pointer:coarse){body{--note-side:calc(var(--edge) + var(--atlas-diameter) + 12px)}}
+@media(max-width:665px){body{--note-top:124px}}
+@media(max-width:665px) and (orientation:portrait){body{--note-top:206px;--note-side:16px}}
+/* The route bar stands lower here, below a place name of two lines. */
+@media(min-width:666px) and (max-width:900px) and (min-height:541px){body{--note-top:132px}}
+@media(max-height:540px) and (orientation:landscape){body{--note-top:108px}}
+@media(max-height:540px) and (max-width:665px) and (orientation:landscape){body{--note-top:96px}}
+body:has(#hud.moto:not([hidden],.flying)) #toast{
+  top:calc(var(--top) + var(--note-top));bottom:auto;
+  max-width:calc(100% - 2*var(--note-side));text-wrap:balance
+}
+@media(max-width:665px) and (orientation:portrait){
+  body:has(#toast.visible) #hud.moto #chat-preview{--lift:122px}
+}

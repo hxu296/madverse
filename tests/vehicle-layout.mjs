@@ -34,11 +34,14 @@ try{
       map.className='atlas-mini';document.querySelector('#map-thumb').prepend(map)
     });
     for(const mode of ['title','hud']){
-      const report=await target.evaluate(({mode,w,h,modes})=>{
+      const report=await target.evaluate(async({mode,w,h,modes})=>{
         const hud=document.querySelector('#hud'),title=document.querySelector('#title');
         const play=mode==='hud';
         hud.hidden=!play;title.hidden=play;
         hud.classList.add('bike');
+        // The motorcycle has the widest speed readout. It shows the posted limit as well.
+        const {RidePanel}=await import('/src/ride-panel.js');
+        if(!document.querySelector('#limit'))new RidePanel({hud,player:{state:{mode:'moto'}}});
         document.body.classList.toggle('playing',play);
         document.querySelector('#speed').hidden=false;
         const bounds=s=>document.querySelector(s)?.getBoundingClientRect();
@@ -62,7 +65,13 @@ try{
           widths.push(Math.round(q.width))
         }
         if(play){
-          for(const k of ['#speed','#stick','.shortcuts'])if(overlap(controls,bounds(k)))problems.push('overlap '+k);
+          // The readout of a bicycle, then the wider one of the motorcycle, which stays for the rest.
+          for(const moto of [false,true]){
+            hud.classList.toggle('moto',moto);document.querySelector('#limit').hidden=!moto;
+            for(const k of ['#speed','#stick','.shortcuts'])if(overlap(controls,bounds(k)))problems.push('overlap '+k)
+          }
+          // Six buttons take no more room than five did, so whatever stands beside them stays where it was.
+          if(w>850&&h>570&&controls.width>Math.min(513.5,Math.max(462.5,.39*w+.5)))problems.push('wider than five buttons');
           // The drone has rules of its own for these buttons.
           for(const flying of [true,false]){
             hud.classList.toggle('flying',flying);
@@ -90,6 +99,12 @@ try{
               if(overlap({left,right,top,bottom:bottom-2,width},bounds('#nav')))problems.push('route bar over '+name)
             }
           }
+          // Messages to a rider stand high, just below the route bar.
+          const toast=document.querySelector('#toast');
+          toast.textContent='Follow can’t ride the motorcycle yet · The arrow shows the way';
+          toast.style.transition='none';toast.classList.add('visible');
+          for(const k of ['#nav','#map-thumb','.modes'])if(overlap(bounds('#toast'),bounds('#hud '+k)))problems.push('message over '+k);
+          toast.classList.remove('visible');
           nav.hidden=true;area.textContent='Memorial Union Terrace';
         }else{
           for(const k of ['#play','#play-online','#where','#title h1']){
@@ -102,7 +117,7 @@ try{
           if(Math.abs(bounds('#play').left-controls.left)>2||Math.abs(last.right-controls.right)>2)problems.push('misaligned');
         }
         return {width:Math.round(controls.width),widths,problems}
-      },{mode,w,h,modes:MODES});
+      },{mode,w,h,modes:[...MODES,'moto']});
       if(report.problems.length)bad.push([w,h,mode,report.width,report.widths.join(),report.problems.join(', ')]);
       if(take&&[1366,390,320,568,844].includes(w)){
         const name=(process.env.TAG||'vehicle-')+mode+'-'+w;

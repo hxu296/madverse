@@ -1,5 +1,5 @@
 import {Workshop,len} from './rathskeller-frame.js';
-import {floor,pose,PublicFloor} from './college-plan.js';
+import {floor,height,pose,PublicFloor} from './college-plan.js';
 import {printUV,printTone} from './college-prints.js';
 
 // Finish numbers double as the offline light transfer flags. The dry
@@ -10,7 +10,8 @@ export const mat={
   laminate:16,gloss:17,brick:18,stack:19,serge:20,
   pane:21,inner:22,bulb:23,panel:24,screen:25,lit:26,marker:27,
   cafe:28,cloth:29,shade:30,porcelain:31,page:32,shadeCloth:33,cover:34,
-  cap:35,trunk:36,desk:37,vent:38,frond:39,kraft:40,column:41
+  cap:35,trunk:36,desk:37,vent:38,frond:39,kraft:40,column:41,
+  plank:42,mesh:43,kite:44,blind:45,letter:46,reeded:47
 };
 export const C={
   wall:0xb6a38b,band:0x353b3f,grout:0x9b968e,frame:0x33363b,
@@ -20,7 +21,7 @@ export const C={
 };
 export const half=Math.PI*.5,pi=Math.PI,turn=2*pi,sides=[-1,1];
 export const fixture=1.8288; // three 2 ft acoustic ceiling tiles
-export const radii=[10,9,8,9,21,22,10,10,7,5,6,5,11,9,11,3,11,9,10,4,9,0,0,0,0,0,0,0,23,9,9,10,6,9,9,8,5,16,6,4,9,10];
+export const radii=[10,9,8,9,21,22,10,10,7,5,6,5,11,9,11,3,11,9,10,4,9,0,0,0,0,0,0,0,23,9,9,10,6,9,9,8,5,16,6,4,9,10,21,7,9,4,6,6];
 function shape(x,z,w,d,r,steps){
   const a=w*.5,b=d*.5,ring=[];
   for(let k=0;k<4;k++)for(let j=0;j<=steps;j++){
@@ -32,9 +33,9 @@ function shape(x,z,w,d,r,steps){
 }
 
 export class Library extends Workshop{
-  constructor(bake=false){
+  constructor(bake=false,{stage=new PublicFloor(),datum=floor,ceiling=height}={}){
     super(bake);
-    this.stage=new PublicFloor();
+    this.stage=stage;this.datum=datum;this.ceiling=ceiling;
     this.guestPairs=[];
     this.cups=[];
     this.screens=[];
@@ -68,7 +69,7 @@ export class Library extends Workshop{
   }
   seat(h,tableY,room){
     const [x,y,z]=this.origin;
-    this.seats.push({...pose(x,z,this.a*180/pi),y:floor+y+h,tableY:floor+y+tableY,room})
+    this.seats.push({...pose(x,z,this.a*180/pi),y:this.datum+y+h,tableY:this.datum+y+tableY,room})
   }
   ink(name,x,y,z,w,h,coat=mat.ink,c=printTone[name]){
     const uv=printUV(name);

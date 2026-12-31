@@ -7,10 +7,11 @@ import {mat} from './college-frame.js';
 // locations for a second, sharper reflection on counters and glazing.
 const width=1024,height=704,px=32/3;
 function stripMap(model){
+  const top=model.ceiling-.052;
   const data=new Uint8Array(width*height);
   for(const {finish,xyz} of model.pages){
     for(let i=0,k=0;i<finish.length;i+=4,k+=3){
-      if(finish[i+3]!==mat.panel||xyz[k+1]<3.17)continue;
+      if(finish[i+3]!==mat.panel||xyz[k+1]<top)continue;
       const a=(xyz[k]+49)*px,b=(xyz[k+3]+49)*px;
       const c=(xyz[k+2]+1)*px,d=(xyz[k+8]+1)*px;
       for(let z=Math.floor(c);z<d;z++)for(let x=Math.floor(a);x<b;x++){
@@ -60,6 +61,11 @@ varying vec2 st;
 varying vec4 tint;
 varying vec2 chart;
 const float TAU=6.28318530718;
+#ifdef HCW_UPPER
+const float DROP=.402; // how much lower the ceiling is upstairs
+#else
+const float DROP=0.;
+#endif
 float sat(float x){return clamp(x,0.,1.);}
 float luma(vec3 v){return dot(v,vec3(.23,.71,.06));}
 vec3 square(vec3 v){return v*v;}
@@ -82,6 +88,26 @@ vec3 swatch(vec2 u,vec2 k){
 // Box projection. Wall and ceiling highlights stay fixed in room space,
 // even when the camera moves from one end of a reading room to the other.
 vec3 reflected(vec3 p,vec3 r,float level,float gloss){
+  #ifdef HCW_UPPER
+  vec3 origin=vec3(-33.5,1.6,12.4);
+  vec2 lo=vec2(-42.42,.39),hi=vec2(-19.65,51.66),cell=vec2(0.);
+  if(p.x> -24.25&&p.z>16.43){
+    lo=vec2(-24.25,16.43);hi=vec2(-14.04,20.56);
+    origin=vec3(-20.4,1.6,18.6);cell=vec2(2.,1.);
+  }else if(p.x < -42.42){
+    if(p.z<12.2){
+      lo=vec2(-46.2,4.51);hi=vec2(-42.42,12.2);
+      origin=vec3(-44.6,1.6,6.4);cell=vec2(1.);
+    }else{
+      lo=vec2(-46.2,23.35);hi=vec2(-42.42,40.52);
+      origin=vec3(-44.6,1.6,31.9);cell.y=1.;
+    }
+  }else if(p.z>19.){
+    hi.x=-24.25;
+    if(p.z>34.){origin=vec3(-32.4,1.6,42.6);cell.x=2.;}
+    else{origin=vec3(-33.5,1.6,26.1);cell.x=1.;}
+  }
+  #else
   vec3 origin=vec3(.183,1.594,20.30);
   vec2 lo=vec2(-14.04,9.64),hi=vec2(15.04,22.94),cell=vec2(0.);
   if(p.x>19.54){
@@ -106,10 +132,11 @@ vec3 reflected(vec3 p,vec3 r,float level,float gloss){
   }else if(p.z>23.){
     lo=vec2(-4.75,17.54);hi=vec2(4.75,32.46);
   }
+  #endif
   vec2 span=mix(p.xz-lo,hi-p.xz,step(vec2(0.),r.xz));
   vec2 xz=max(span,vec2(.045))/max(abs(r.xz),vec2(.00001));
   float walls=min(xz.x,xz.y);
-  float t=(r.y<0.?p.y:3.181-p.y)/max(abs(r.y),.00001);
+  float t=(r.y<0.?p.y:3.181-DROP-p.y)/max(abs(r.y),.00001);
   vec3 d=normalize(p+r*max(.055,min(walls,t))-origin);
   vec2 face=vec2(.5)+vec2(atan(d.x,d.z),2.*asin(clamp(d.y,-1.,1.)))/TAU;
   vec2 safe=vec2(.012,.024);
@@ -172,11 +199,21 @@ Surface coatAt(int k,vec3 rgb,vec3 p,vec3 n){
     // Eight by sixteen inch masonry. The lighter joints stack around
     // the windows and continue at the same elevation into the lobby.
     if(abs(n.y)<.73)uv=vec2(dot(p.xz,vec2(n.z,-n.x)),p.y);
+    #ifdef HCW_UPPER
+    // Upstairs the courses are four inches high and shift by a third.
+    vec2 size=vec2(.3048,.1016);
+    vec2 t=uv/size;
+    t.x+=mod(floor(t.y),3.)/3.;
+    #else
     vec2 size=vec2(.4064,.2032);
     vec2 t=uv/size;
+    t.x+=.5*mod(floor(t.y),2.);
+    #endif
     float aa=aaSpan(uv);
     vec3 sand=swatch(uv*1.841,vec2(1,0));
-    t.x+=.5*mod(floor(t.y),2.);
+    #ifdef HCW_UPPER
+    sand=.46*sand+.62*swatch(uv*2.73+.37,vec2(3,0));
+    #endif
     float id=shaderNoise(floor(t));
     float d=nearEdge(toEdge(t)*size);
     float seam=edge(d,.0041,.00191+aa)*lineCoverage(aa,.0041);
@@ -364,6 +401,66 @@ Surface coatAt(int k,vec3 rgb,vec3 p,vec3 n){
   }else if(k==32){
     rgb*=1.+.377*swatch(uv*4.86,vec2(1,1));
   }
+  #ifdef HCW_UPPER
+  else if(k==42){
+    // Carpet planks of a quarter by one metre, laid east to west. Worn
+    // streaks run along them and pale teal fades in on some. One dark
+    // teal band crosses the room.
+    const vec2 size=vec2(1.,.25);
+    vec2 t=p.xz/size;
+    t.x+=.5*mod(floor(t.y),2.);
+    vec2 id=floor(t),f=fract(t);
+    float a=shaderNoise(id),b=shaderNoise(id+17.3),aa=aaSpan(p.xz);
+    float broad=swatch(vec2(p.x*.12+a*7.,p.z*.137+b*3.),vec2(1,1)).r;
+    float fine=swatch(vec2(p.x*.43-b*5.,p.z*.83+a),vec2(1,1)).r;
+    vec3 pile=swatch(p.xz*2.86,vec2(2,0));
+    broad+=.3*fine+.24*pile.r;
+    float soft=min(.11,.02+5.*aa);
+    float worn=smoothstep(-soft,soft,broad+.09*a);
+    rgb=mix(mix(vec3(.652,.64,.63),vec3(.672,.673,.685),b+.5),vec3(.525,.508,.515),worn);
+    float along=a<0.?f.x:1.-f.x;
+    float teal=smoothstep(-soft,soft,mix(-.16,.03,along)-broad)*step(.03,b);
+    rgb=mix(rgb,vec3(.55,.675,.71),.82*teal);
+    rgb=mix(rgb,mix(vec3(.30,.44,.49),vec3(.22,.35,.40),worn),step(abs(p.z-45.),.99)*step(-.36,b));
+    rgb*=1.01+.6*fine+.95*pile;
+    rgb*=1.-.1*edge(nearEdge(toEdge(t)*size),.0016,aa)*lineCoverage(aa,.0016);
+    bump=pile.g*.00112;rough=.972;shine=.005;
+  }else if(k==43){
+    // Chair back: one moulding, round holes above a plain lower band.
+    // The backs at the tall carrels are higher and solid to the middle.
+    // The holes close up at a distance, where they would only shimmer.
+    float tall=step(1.5,st.x);
+    vec2 s=st-vec2(2.*tall,0.),size=mix(vec2(.47,.4),vec2(.45,.545),tall);
+    vec2 u=(s-.5)*size,q=u/vec2(.0196,.017);
+    float aa=max(fwidth(q.x),fwidth(q.y)),far=smoothstep(.34,.72,aa),low=mix(.2,.47,tall);
+    #ifdef HCW_PIERCED
+    vec2 rim=abs(u)-.5*size+.045;
+    float frame=length(max(rim,0.))-.045;
+    if(frame>0.)discard;
+    q.x+=.5*mod(floor(q.y),2.);
+    if(s.y>low&&frame<-.016&&length((fract(q)-.5)*vec2(1.,.87))<.315*(1.-far))discard;
+    #endif
+    rgb*=1.+.22*far*step(low,s.y);
+    rough=.58;shine=.02;
+  }else if(k==44){
+    // Plain triangles in five muted colours, drawn for the game. The
+    // fabric in the library has a pattern of its own.
+    const float side=.098;
+    vec2 q=uv/vec2(side,side*.866);
+    q.x+=.5*q.y;
+    vec2 id=floor(q),f=fract(q);
+    float over=step(1.,f.x+f.y);
+    f=mix(f,1.-f.yx,over);
+    float n=shaderNoise(id+over*7.1)+.5;
+    vec3 c=n<.17?vec3(.69,.36,.24):n<.33?vec3(.86,.62,.52):n<.49?vec3(.53,.69,.75):
+      n<.62?vec3(.23,.42,.45):n<.75?vec3(.53,.52,.33):vec3(.86,.82,.74);
+    vec2 span=fwidth(q);
+    float aa=max(span.x,span.y);
+    c=mix(c,vec3(.93,.9,.84),edge(min(min(f.x,f.y),1.-f.x-f.y),.025,.012+.55*aa)*lineCoverage(aa,.05));
+    c=mix(c,vec3(.655,.597,.53),smoothstep(.35,.95,aa));
+    rgb=c*(1.+.6*swatch(uv*2.57,vec2(2,0)));rough=.95;shine=.01;
+  }
+  #endif
   return Surface(max(rgb,vec3(.015)),bump,rough,shine,metal);
 }
 `;
@@ -416,7 +513,7 @@ vec3 printedLight(int k){
     return square(c)*(k==26?1.14:.934);
   }
   if(k==23)return square(c)*1.81;
-  if(point.y>3.17){
+  if(point.y>3.17-DROP){
     vec2 span=st*vec2(462.,241.);
     vec2 smoothness=fwidth(span);
     float diffuser=.5*sin(span.x)*(1.-smoothstep(.13,1.8,smoothness.x))+
@@ -464,7 +561,7 @@ void main(){
       float glow=textureLod(strips,(point.xz+vec2(49.,1.))/vec2(96.,66.),1.681).r;
       irradiance+=glow*vec3(.342,.333,.324);
     #endif
-  }else if(k==0&&point.y>3.171){
+  }else if(k==0&&point.y>3.171-DROP){
     irradiance=mix(irradiance,vec3(.79,.768,.719),.467);
   }
 
@@ -498,8 +595,41 @@ void main(){
 `;
 
 const glass=`
+#ifdef HCW_UPPER
+uniform sampler2D illumination;
+uniform sampler2D sunlight;
+uniform sampler2D letters;
+// Lettering, blinds and frosted glass let a part of the view through.
+// Each has its own baked light, like the walls behind them.
+vec4 sheer(int k,vec3 n,vec3 v){
+  vec3 day=square(texture2D(sunlight,chart).rgb);
+  vec3 light=square(texture2D(illumination,chart).rgb)*6.5*mix(vec3(.955,1.008,1.099),vec3(.974,1.019,1.044),sat(day.b*2.42));
+  light+=mix(day.r*vec3(5.48,5.17,4.42),day.g*vec3(5.04,3.61,2.04),late);
+  vec3 c=square(tint.rgb)*max(light,vec3(.014))*(.925-.075*late);
+  if(k==46)return vec4(displayRGB(c*1.4),texture2D(letters,st,-.6).r);
+  if(k==47){
+    // Reeded glass: upright ribs over a pale, blurred room.
+    float rib=.5+.5*cos(st.x*TAU/.0127),near=1.-smoothstep(.2,.7,fwidth(st.x/.0127));
+    vec3 room=reflected(point,normalize(reflect(-v,n)+vec3(0.,.001,0.)),4.,.8);
+    return vec4(displayRGB(c*.62+.12*room)*(1.-.13*near*rib),.8+.1*near*rib);
+  }
+  // Slats cover more of the glass the more steeply one looks at them.
+  const float pitch=.0215;
+  float cover=clamp(.13+.98*abs(v.y)/max(.05,abs(dot(v,n))),0.,1.);
+  float x=point.y/pitch,aa=fwidth(x);
+  float slat=1.-smoothstep(.5*cover-aa,.5*cover+aa,abs(fract(x)-.5));
+  return vec4(displayRGB(c*(1.08-.24*cover)),mix(slat,cover,smoothstep(.25,.6,aa)));
+}
+#endif
 void main(){
   vec3 n=normalize(axis),v=normalize(eye()-point);
+  #ifdef HCW_UPPER
+  int k=int(tint.a*255.+.5);
+  if(k>=45){
+    gl_FragColor=sheer(k,n,v);
+    return;
+  }
+  #endif
   bool outer=int(tint.a*255.+.5)==21;
   float fresnel=pow(1.-sat(abs(dot(n,v))),4.);
   vec3 dirt=swatch(st*vec2(.771,.429),vec2(1,0));
@@ -516,7 +646,7 @@ export function collegeMaterials(model,maps,compact,afternoon){
   const [w,h]=model.size;
   const strips=compact?null:stripMap(model);
   const uniforms={
-    roomOrigin:{value:new T.Vector3(origin.x,floor,origin.z)},
+    roomOrigin:{value:new T.Vector3(origin.x,model.datum,origin.z)},
     basis:{value:new T.Vector2(Math.cos(angle),Math.sin(angle))},
     chartScale:{value:new T.Vector2(1/w,1/h)},
     late:{value:afternoon?1:0},seconds:{value:0},
@@ -524,13 +654,17 @@ export function collegeMaterials(model,maps,compact,afternoon){
     specimens:{value:maps.matter},prints:{value:maps.prints},bindings:{value:maps.volumes},
     strips:{value:strips}
   };
-  const defines=compact?{HCW_SMALL:1}:{};
-  const make=(name,body,transparent=false)=>new T.ShaderMaterial({
-    name,uniforms,defines,vertexShader:vertex,fragmentShader:common+body,
+  const defines=compact?{HCW_SMALL:1}:{},second=model.datum!==floor;
+  if(second){defines.HCW_UPPER=1;uniforms.letters={value:maps.letters}}
+  const make=(name,body,transparent=false,extra)=>new T.ShaderMaterial({
+    name,uniforms,defines:{...defines,...extra},vertexShader:vertex,fragmentShader:common+body,
     side:T.DoubleSide,transparent,depthWrite:!transparent,toneMapped:false,forceSinglePass:true
   });
   return {
     solid:make('College Library · interior finishes',surfaces+light),
+    // Only the chair backs discard pixels. Everything else keeps the
+    // early depth test.
+    pierced:second&&make('College Library · chair backs',surfaces+light,false,{HCW_PIERCED:1}),
     glass:make('College Library · glazing',glass,true),uniforms,strips
   }
 }

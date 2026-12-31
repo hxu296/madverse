@@ -289,7 +289,7 @@ function coachwork(m,near){
   m.oval(.255,3.137,4.353,.101,.066,.101,ivory,8,4,paint);
   bar(m,[-.234,3.119,4.68],[-.244,3.369,4.576],.011)
 }
-function saloon(m,driver){
+function saloon(m,steeringWheel){
   // Two seating levels straddle the rear wheel housings. Empty space
   // opposite the rear doors keeps the center aisle visible from outside.
   m.box(0,.311,.34,2.46,.055,10.67,0x484743,inside);
@@ -312,20 +312,14 @@ function saloon(m,driver){
       bar(m,[s*.507,y+.503,z],[s*1.107,y+.503,z],.029,0x76736b,inside)
     }
   }
-  for(const [x,y,z,coat,hair] of [[-.896,1.944,-3.91,0x594239,0x2a2120],[.787,1.978,-3.08,0x615b44,0x43352c],
-    [-.898,1.562,.557,0x733833,0x4d3926],[.609,1.587,1.424,0x515858,0x242424],[.92,1.891,3.067,0x455264,0x6d4e37]]){
-    m.oval(x,y-.304,z,.218,.227,.131,coat,7,4,inside);
-    m.oval(x,y,z,.091,.118,.099,0xbc8264,7,4,inside);
-    m.oval(x,y+.024,z-.022,.097,.104,.094,hair,7,4,inside)
-  }
   m.box(.576,1.285,4.302,.556,.938,.147,0x1e2629,inside);
-  m.box(.576,.782,4.576,.562,.179,.606,0x282e30,inside);
-  driver(m,.575,1.856,4.561,0,true)
+  m.box(.576,.822,4.576,.562,.26,.606,0x282e30,inside);
+  steeringWheel(m,.575,1.72,4.561,true)
 }
 
-export function bus(m,axes,near,driver){
+export function bus(m,axes,near,steeringWheel){
   coachwork(m,near);
   for(const s of sides)flank(m,axes,s,near);
   ends(m,near);
-  if(near)saloon(m,driver)
+  if(near)saloon(m,steeringWheel)
 }

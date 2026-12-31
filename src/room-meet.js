@@ -36,7 +36,7 @@ export function inviteURL(code,state,base=location.href){
   const url=new URL(base);
   url.username='';url.password='';url.search='';url.hash='';
   url.searchParams.set('start',closestPlace(state).id);
-  url.searchParams.set('mode',MODES.includes(state.mode)?state.mode:'walk');
+  url.searchParams.set('mode',state.mode==='moto'||MODES.includes(state.mode)?state.mode:'walk');
   url.searchParams.set('light',state.afternoon?'afternoon':'morning');
   url.searchParams.set('piers',state.summerPiers?'summer':'fall');
   url.hash='room='+code;

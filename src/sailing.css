@@ -1,10 +1,10 @@
-/* Leave five full labels on the title and on roomy desktop HUDs. */
+/* Leave six full labels on the title and on roomy desktop HUDs. */
 @media(min-width:751px) and (min-height:571px){
-  #title .menu{width:clamp(444px,33vw,504px)}
+  #title .menu{width:clamp(484px,36vw,548px)}
   #title .menu .modes{gap:3px}
   #title .menu .modes button{padding:0 5px}
   #hud .modes{width:clamp(462px,39vw,513px)}
-  #hud .modes button{gap:5px;padding:0 5px;font-size:14px}
+  #hud .modes button{flex:1 1 auto;gap:5px;padding:0 3px;font-size:14px}
 }
 @media(min-width:751px) and (max-width:1100px){
   #hud .shortcuts button{height:46px;width:46px;padding:0}
@@ -18,13 +18,13 @@
   #hud .modes span{display:none}
 }
 @media(max-width:750px),(max-height:570px),(pointer:coarse){
-  #hud .modes{width:238px}
+  #hud .modes{width:262px}
 }
 @media(max-width:665px){
-  #hud .modes{width:min(217px,48vw)}
+  #hud .modes{width:min(246px,48vw)}
 }
 @media(max-width:465px){
-  #hud .modes{width:clamp(192px,56vw,236px)}
+  #hud .modes{width:clamp(200px,58vw,252px)}
   #hud .modes button svg{width:19px;height:19px}
 }
 

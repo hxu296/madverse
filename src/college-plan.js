@@ -63,8 +63,8 @@ function playable(x,z){
 // Index barriers in four-metre squares as they are built. The floor plan
 // makes about 100,000 such queries on entry, usually in empty aisles.
 export class PublicFloor{
-  constructor(){
-    this.fixed=[];this.grid=new Map()
+  constructor(open=playable){
+    this.open=open;this.fixed=[];this.grid=new Map()
   }
   obstacle(x,z,w,d,a=0,r=0){
     const c=Math.cos(a),s=Math.sin(a),u=w*.5,v=d*.5;
@@ -82,7 +82,7 @@ export class PublicFloor{
   blocked(x,z,r=.34){
     if(!Number.isFinite(x+z+r)||r<0)return true;
     const p=x-origin.x,q=z-origin.z,u=p*C+q*S,v=q*C-p*S;
-    if(!playable(u,v))return true;
+    if(!this.open(u,v))return true;
     const boxes=r>.55?this.fixed:this.grid.get(Math.floor(u/4)+Math.floor(v/4)*64);
     if(boxes)for(const b of boxes){
       const i=u-b.x,j=v-b.z;

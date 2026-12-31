@@ -1,7 +1,9 @@
 import {clamp} from './geo.js';
 import {signalPhase,signalTime} from './road-controls.js';
 import {trafficLanes} from './life-traffic-lanes.js';
+import {CHANGE_SPEED,LaneChanges,STEERING_ROOM,moveTo,steerIn} from './life-traffic-change.js';
 
+const HOLD_DOORS=1.4;
 // Initial positions are world coordinates (east for EW, south for NS).
 // Keep long open intervals between small groups of cars. No turns or
 // lane changes near the bike strips, and no traffic on pedestrian ways.
@@ -15,7 +17,7 @@ function positions(l){
 }
 function reset(v,station,time){
   const {lane,half,bus}=v;
-  v.s=station;v.speed=v.cruise;v.dwell=0;v.entered=-1e6;
+  v.s=station;v.speed=v.cruise;v.dwell=0;v.entered=-1e6;v.around=null;v.hold=0;
   if(signalPhase(time,lane.axis)!=='green'){
     for(const {s} of lane.stops){
       const line=s-half-.79;
@@ -67,14 +69,16 @@ function clearance({a,b,pa,pb,ca,cb}){
   }
 }
 
+// The circles that stand in for a car leave its corners out.
+const CORNERS=.3;
 // Relative swept path of a pedestrian, rider or the first-person player.
 // Drivers also stop for a stationary person in an unmarked crossing.
 // The player never receives a force, collision or route constraint.
-function yieldGap(v,p){
+export function yieldGap(v,p,horizon=42,spare=0){
   const x=p.x-v.x,z=p.z-v.z;
   const along=x*v.dx+z*v.dz;
-  if(along<-.15||along>v.half+42)return Infinity;
-  const across=z*v.dx-x*v.dz,margin=v.width+p.radius;
+  if(along<-.15||along>v.half+horizon)return Infinity;
+  const across=z*v.dx-x*v.dz,margin=v.width+p.radius+spare;
   const gap=along-v.half;
   if(Math.abs(across)<=margin)return gap-p.radius-.91;
   const drift=p.vz*v.dx-p.vx*v.dz;
@@ -105,7 +109,8 @@ function drive(v,dt,time,people){
     break
   }
   if(v.dwell>0){
-    v.dwell=Math.max(0,v.dwell-dt);
+    // Doors stay open while someone gets on or off.
+    v.dwell=Math.max(v.hold?Math.min(v.dwell,HOLD_DOORS):0,v.dwell-dt);
     gap=0;reason='boarding'
   }else if(bus&&v.berth>=0&&v.berth<lane.berths.length){
     const d=lane.berths[v.berth].s-s;
@@ -120,52 +125,96 @@ function drive(v,dt,time,people){
     if(d<gap){gap=d;reason='queue'}
   }
   for(const p of people){
-    const d=yieldGap(v,p);
+    // A driver changing lanes has seen the car it goes around, and the ones
+    // in the new lane already keep their distance from it.
+    if(p.car&&(p.car===v||v.around?.cars.includes(p.car)||p.car.lane===lane))continue;
+    const d=p.car?yieldGap(v,p,42,CORNERS)-STEERING_ROOM:yieldGap(v,p);
     if(d<gap){gap=d;reason='yield'}
   }
   // A comfortable braking envelope, bounded again by the available
   // distance for a person who steps out immediately ahead of the car.
   const horizon=decel*dt;
-  const limit=Math.min(v.cruise,Math.sqrt(horizon*horizon+2*decel*Math.max(0,gap))-horizon);
+  const cruise=v.around?CHANGE_SPEED:v.cruise;
+  const limit=v.held||v.hold>time?Math.max(0,speed-horizon):Math.min(cruise,Math.sqrt(horizon*horizon+2*decel*Math.max(0,gap))-horizon);
   const next=Math.min(limit,speed+accel*dt);
   const brake=next<speed-.08*dt||next<.1?1:0;
   v.braking+=(brake-v.braking)*Math.min(1,dt*15);
   v.reason=limit<v.cruise?reason:'';
   const distance=Math.max(0,Math.min(gap,(speed+next)*.5*dt));
   const step=distance*Math.abs(lane.ns?v.dz:v.dx);
-  v.s+=step;v.distance+=distance;v.speed=next;
+  v.speed=next;
+  if(!v.around){v.s+=step;v.distance+=distance}
+  else if(v.touching=!steerIn(v,distance))v.speed=0;
   if(nearest&&v.s+half>nearest.s)v.entered=time;
   if(v.s>=lane.length){
     v.s=lane.length;
-    if(lane.units.every(other=>other===v||other.s>26))reset(v,0,time)
+    if(v.home.units.every(other=>other===v||other.s>26)){moveTo(v,v.home);reset(v,0,time)}
   }
-  lane.at(v.s,v)
+  if(!v.around)v.lane.at(v.s,v)
 }
 
 export class TrafficFlow{
   constructor(w,time=12){
-    this.lanes=trafficLanes(w);this.units=[];
+    this.lanes=trafficLanes(w);this.units=[];this.waiting=[];
     this.crossings=crossroads(this.lanes);
     for(const lane of this.lanes){
       for(const start of positions(lane)){
         const bus=lane.track==='bus',seed=(this.units.length*7+3)%24;
         const cruise=(bus?7.4:lane.ns?7.1:8.12)+seed%5*.36;
-        const v={lane,start,bus,seed,cruise,half:bus?6.12:2.23,width:bus?1.27:.954,distance:0};
+        const v={lane,home:lane,start,bus,seed,cruise,half:bus?6.12:2.23,width:bus?1.27:.954,distance:0};
         lane.units.push(v);this.units.push(v)
       }
     }
+    this.changes=new LaneChanges(this,w);
     this.reset(time)
   }
   reset(time){
+    this.changes.reset();
+    for(const v of this.units)moveTo(v,v.home);
     for(const v of this.units)reset(v,v.lane.project(v.start,v.start),time)
   }
+  // Cars start at fixed places. If a motorcycle already stands there, send them a little further.
+  makeRoom(x,z,time){
+    for(const v of this.units){
+      const {lane,half}=v,far=()=>Math.hypot(v.x-x,v.z-z)>half+9;
+      if(far())continue;
+      const from=v.s;
+      for(let d=8;d<lane.length;d+=8){
+        const s=[from-d,from+d].find(s=>{
+          if(s<0||s>lane.length)return false;
+          reset(v,s,time);
+          return far()&&lane.units.every(o=>o===v||Math.abs(o.s-v.s)>o.half+half+2)
+        });
+        if(s!==undefined)break
+      }
+    }
+  }
+  // Take a car off the road. Another one enters at the start of its lane as
+  // soon as there is room, so the street never empties.
+  release(v){
+    this.units.splice(this.units.indexOf(v),1);
+    v.lane.units.splice(v.lane.units.indexOf(v),1);
+    const {home,start,cruise,half,width}=v;
+    this.waiting.push({lane:home,home,start,bus:false,seed:(v.seed+5)%24,cruise,half,width,distance:0})
+  }
+  refill(time){
+    this.waiting=this.waiting.filter(v=>{
+      const {lane}=v;
+      if(lane.units.some(other=>other.s<=26))return true;
+      reset(v,0,time);lane.units.push(v);this.units.push(v);
+      return false
+    })
+  }
   step(time,dt,people=[]){
+    this.refill(time);
     const count=Math.ceil(dt/.05);
     for(let i=0;i<count;i++){
       for(const v of this.units)v.blocked=Infinity;
       for(const c of this.crossings)clearance(c);
       const clock=time-dt*(1-(i+1)/count);
-      for(const v of this.units)drive(v,dt/count,clock,people)
+      this.changes.update(clock,dt/count,people);
+      const users=people.concat(this.changes.between());
+      for(const v of this.units)drive(v,dt/count,clock,users)
     }
   }
 }

@@ -11,6 +11,7 @@ export function freeChairs(room){
   if(!list){
     const used=new Set();
     for(const [i,j] of room.tables||[]){used.add(i);used.add(j)}
+    for(const [i] of room.readers||[])used.add(i);
     list=room.seats.filter((p,i)=>{
       const y=ground(room,p);
       return !used.has(i)&&Number.isFinite(p.x+p.z+p.y+p.yaw+p.tableY)
@@ -64,7 +65,8 @@ export function sitDown(player,chair,r=player.inside){
   return true
 }
 export function standUp(player){
-  if(!player.chair)return false;
+  // Nobody leaves a moving bus by standing up.
+  if(!player.chair||player.chair.moving)return false;
   const {returnTo}=player.chair;
   player.chair=null;
   Object.assign(player.state,returnTo);

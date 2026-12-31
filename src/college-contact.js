@@ -6,7 +6,7 @@ import {origin,angle,floor} from './college-plan.js';
 // used to draw the fingers. No extra shadow map or geometry pass is needed.
 const c=Math.cos(angle),s=Math.sin(angle);
 const address=(x,z)=>Math.round(x*100)+65536*Math.round(z*100);
-export function contacts(material,visitors,seats,staff,cups=[]){
+export function contacts(material,visitors,seats,staff,cups=[],datum=floor){
   const u=material.uniforms;
   u.handCount={value:0};
   const palms=new Float32Array(32),axes=new Float32Array(32);
@@ -61,7 +61,7 @@ export function contacts(material,visitors,seats,staff,cups=[]){
         if(gap<-.015||gap>.218)continue;
         const dx=b.x-a.x,dz=b.z-a.z,len=Math.max(.005,Math.hypot(dx,dz));
         const x=a.x-origin.x,z=a.z-origin.z,t=n*4;
-        palms[t]=x*c+z*s;palms[t+1]=deck-floor;palms[t+2]=-x*s+z*c;
+        palms[t]=x*c+z*s;palms[t+1]=deck-datum;palms[t+2]=-x*s+z*c;
         palms[t+3]=weight*Math.min(1,(.218-gap)*6.23);
         axes[t]=(dx*c+dz*s)/len;axes[t+1]=(-dx*s+dz*c)/len;
         axes[t+2]=Math.max(0,gap-.039);axes[t+3]=0;

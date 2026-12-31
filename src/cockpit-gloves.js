@@ -66,17 +66,18 @@ function digit(m,s,control,id,n,place){
   },place)
 }
 
-function glove(m,s,moving,place){
+// The extended index curls over the brake. Its distal pad follows
+// the lever when squeezed while its knuckle stays part of the hand.
+const overHood=[
+  [-30,32,8,11.9,.75],[-33,34,-6,11.9],[-38,34,-20,11.4],
+  [-46,32,-36,10.9],[-53,30.4,-49,10.8,.94],[-60,30,-59,11.2],
+  [-68,29,-70,10.6],[-74,26,-79,10.3],[-80,20,-86,10.3],
+  [-84,11,-90,10],[-84,3,-90,9.6],[-83,-3,-88,8.5,.93],
+  [-82,-7,-86,5.9,.9],[-81,-9.5,-84,1,.84]
+];
+function glove(m,s,moving,place,index=overHood){
   const first=m.tile.length;
-  // The extended index curls over the brake. Its distal pad follows
-  // the lever when squeezed while its knuckle stays part of the hand.
-  if(moving)digit(m,s,[
-    [-30,32,8,11.9,.75],[-33,34,-6,11.9],[-38,34,-20,11.4],
-    [-46,32,-36,10.9],[-53,30.4,-49,10.8,.94],[-60,30,-59,11.2],
-    [-68,29,-70,10.6],[-74,26,-79,10.3],[-80,20,-86,10.3],
-    [-84,11,-90,10],[-84,3,-90,9.6],[-83,-3,-88,8.5,.93],
-    [-82,-7,-86,5.9,.9],[-81,-9.5,-84,1,.84]
-  ],finger,12);
+  if(moving)digit(m,s,index,finger,12,place);
   if(moving)moving.push([first,m.tile.length,s]);
   // The cascade from middle finger to little finger shortens both the
   // knuckle line and the amount of grip covered under the bar.
@@ -186,15 +187,44 @@ export function riderHand(m,s,moving){
 }
 
 
+// Ease the inner pads onto a 34 mm grip, thinner than the bicycle's.
+// The back of the glove and the wrist keep their original volume.
+function slim(y,z){
+  const r=Math.hypot(y,z);
+  return Math.max(16.95/Math.max(.1,r),.92-.165*clamp((39-r)/15))
+}
 // Straight, 34 mm paddle grip. The jacket starts in a neutral bind pose
 // along +Z. Its two joints are driven by the paddler's elbow and wrist.
 export function paddlerHand(m,side){
   glove(m,side,null,(s,[x,y,z])=>{
-    // Ease the inner pads onto the smaller diameter of the paddle.
-    // The back of the glove and the wrist keep their original volume.
-    const r=Math.hypot(y,z);
-    const fit=Math.max(16.95/Math.max(.1,r),.92-.165*clamp((39-r)/15));
+    const fit=slim(y,z);
     return [s*(.29+x*.001),y*fit*.001,z*fit*.001]
   });
   jacket(m,side,(s,[x,y,z])=>[s*(.29+x*.001),y*.001,(z-84)*.001])
+}
+
+// A hand on a motorcycle's clip-on bar. bar(s,[u,v,w]) places a point of
+// the grip. The sleeve runs to the elbow and bends there toward the
+// shoulder. The index finger rests on the lever in front of the bar.
+const overLever=[
+  [-30,32,8,11.9,.75],[-31,35,-6,11.9],[-32,35.5,-20,11.4],
+  [-33,31.5,-34,10.9],[-33,24,-47,10.7],[-33,14.8,-58,10.6],
+  [-33,6.6,-68.5,10.2],[-33,.3,-78.3,10],[-33,-7.1,-82.4,9.6],
+  [-33,-14.2,-81.8,8.5,.93],[-33,-18.8,-79.2,5.9,.9],[-33,-21.3,-77,1,.84]
+];
+export function throttleHand(m,s,moving,bar,elbow,shoulder){
+  glove(m,s,moving,(s,[u,v,w])=>{
+    const fit=slim(v,w);
+    return bar(s,[u,v*fit,w*fit])
+  },overLever);
+  const wrist=bar(s,[0,-14,88]),fore=vec(wrist,elbow),length=Math.hypot(...fore);
+  const lower=unit(fore),upper=unit(vec(elbow,shoulder)),b=.1;
+  jacket(m,s,(s,[x,y,z])=>{
+    // Straight to 10 cm before the elbow, round the bend, straight again.
+    const far=(z-88)*.001-length,t=clamp((far+b)/(2*b));
+    const along=unit(plus(lower.map(v=>v*(1-t)),upper,t));
+    const out=unit(cross([0,s,0],along)),up=cross(along,out).map(c=>c*s);
+    const p=plus(plus(elbow,lower,Math.min(0,far+b)-b*(1-t)**2),upper,Math.max(0,far-b)+b*t*t);
+    return plus(plus(p,out,x*.001),up,y*.001)
+  })
 }

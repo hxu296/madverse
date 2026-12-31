@@ -14,10 +14,11 @@ const figure=kind=>`<svg width="37" height="39" viewBox="0 0 33 36" aria-hidden=
   <path stroke-width="5.6" d="M16 15l${kind==='twist'?'-2':'0'} 7"/>
   <path d="${drawing[kind]}"/></svg>`;
 
-function blocked({player,state,drone,fishing,snack}){
+function blocked({player,state,drone,fishing,snack,interior},kind){
   if(drone?.flying)return 'Land your drone to dance.';
   if(fishing?.busy)return 'Put the fishing rod away to dance.';
   if(state.mode!=='walk')return 'Switch to Walk to dance.';
+  if(kind!=='wave'&&interior?.quietAt?.(state.x,state.z,state.foot))return 'Quiet space. Step out to dance.';
   if(player.chair)return 'Stand up to dance.';
   if(player.airborne||player.perched)return 'Stand on solid ground to dance.';
   if(snack?.active)return 'Put your food or drink away to dance.';
@@ -91,7 +92,7 @@ export class Gestures{
   play(kind){
     const {game,room,view,toast}=this.friends;
     if(view()!=='game'||!moves.some(m=>m.kind===kind))return;
-    const wave=kind==='wave',reason=blocked(game),now=performance.now();
+    const wave=kind==='wave',reason=blocked(game,kind),now=performance.now();
     if(!wave&&reason){this.clearReply();toast(reason);return}
     if(wave&&now-this.wavedAt<1280)return;
     this.clearReply();
@@ -115,7 +116,7 @@ export class Gestures{
     if(!this.pose)return;
     const {game}=this.friends;
     const {kind,started}=this.pose;
-    if(blocked(game)||game.player.goal||game.player.speed>.05||
+    if(blocked(game,kind)||game.player.goal||game.player.speed>.05||
         performance.now()-started>=(kind==='wave'?1900:DANCE_MS))this.stop()
   }
   stop(){

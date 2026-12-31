@@ -11,7 +11,7 @@ export const dollars=n=>'$'+(n*.01).toFixed(2);
 const known=new Set(PLACES.map(p=>p.id));
 
 export function nearbyCounter(state,inside=null){
-  if(state.mode==='kayak'||state.mode==='sail')return null;
+  if(state.mode==='kayak'||state.mode==='sail'||state.mode==='car')return null;
   let nearest=null,best=Infinity;
   const available=inside?inside.counters||[]:VENUES;
   for(const p of available){

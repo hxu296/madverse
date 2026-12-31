@@ -45,10 +45,17 @@ export class IndoorMap{
       c.beginPath();c.arc(x,y,r,0,Math.PI*2);c.fill();c.stroke()
     };
     if(!up)for(const p of room.exits)dot(...point(p,width*.033),'#21635c');
-    for(const p of room.counters){
+    if(!up)for(const p of room.counters){
       const [u,v,r]=point(p,width*.038);
       dot(u,v,r,'#f4ae2a','#673516');
       dot(u,v,r*.28,'#663a19','#663a19')
+    }
+    for(const p of room.elevators||[])if(Math.abs(p.y-s.foot)<1){
+      const [u,v]=point(p),e=width*.034;
+      c.fillStyle='#392f23';c.fillRect(u-e,v-e,e*2,e*2);
+      c.fillStyle='#fffaeb';c.beginPath();
+      for(const [a,b] of [[-.55,-.12],[0,-.72],[.55,-.12]])c.lineTo(u+a*e,v+b*e);c.fill();c.beginPath();
+      for(const [a,b] of [[-.55,.12],[0,.72],[.55,.12]])c.lineTo(u+a*e,v+b*e);c.fill()
     }
     if(room.upper){
       // Follow the return stair up from 1F or down from 2F. Draw the
