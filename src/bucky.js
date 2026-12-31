@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {PI, TAU, clamp, dist, mix, random, wrap} from './geo.js';
-import {buildBuckyGeometry, createBuckyMaterials, createBuckyShadow} from './bucky-model.js';
+import {BUCKY_JOINT_COUNT, loadBuckyAssets, createBuckyMaterials, createBuckyShadow} from './bucky-model.js';
 import {createPose, evaluatePose, applyRig, blendPose} from './bucky-pose.js';
 
 // Bascom Hill turf center & sleep threshold (0 perf overhead everywhere else on campus).
@@ -377,20 +377,28 @@ export class Bucky {
     this.light = light;
     this.brain = new BuckyBrain(world);
 
-    this.geometry = buildBuckyGeometry();
-    const {surface, depth, pose, emote} = createBuckyMaterials(light);
+    this.geometry = new T.BufferGeometry();
+    const {surface, depth, pose, emote, placeholderMap} = createBuckyMaterials(light);
     this.surface = surface;
     this.depth = depth;
-    this.poseMatrices = pose;
+    this.poseMatrices = Array.from({length: BUCKY_JOINT_COUNT}, () => new T.Matrix4());
+    this.skinMatrices = pose;
     this.emote = emote;
+    this._placeholderMap = placeholderMap;
+    this._sharedAssets = false;
+    this._disposed = false;
+    this.ready = false;
+    this._needsShadowRefresh = false;
 
     this.mesh = new T.Mesh(this.geometry, surface);
     this.mesh.name = 'Bascom Hill · Bucky Badger';
     this.mesh.frustumCulled = false;
+    this.mesh.visible = false;
     this.mesh.layers.enable(1); // Cast real sun shadows onto Bascom Hill!
     this.mesh.userData.depth = depth;
 
     this.shadow = createBuckyShadow(light);
+    this.shadow.mesh.visible = false;
     this.group = new T.Group();
     this.group.name = 'Bucky Badger';
     this.group.add(this.mesh, this.shadow.mesh);
@@ -402,6 +410,22 @@ export class Bucky {
     this._lastShadowZ = this.brain.z;
     this.sleeping = false;
     this.syncVisuals(true);
+
+    if (typeof fetch === 'function') {
+      loadBuckyAssets().then(({geometry, map}) => {
+        if (this._disposed) return;
+        this.geometry.dispose();
+        this.geometry = geometry;
+        this.mesh.geometry = geometry;
+        this.surface.uniforms.buckyMap.value = map;
+        this._sharedAssets = true;
+        this.ready = true;
+        this.mesh.visible = !this.sleeping;
+        this.shadow.mesh.visible = !this.sleeping;
+        this._needsShadowRefresh = true;
+        this.syncVisuals(true);
+      }).catch(() => {});
+    }
   }
 
   get state() { return this.brain.state; }
@@ -431,7 +455,7 @@ export class Bucky {
 
   headPosition(out = new T.Vector3()) {
     const b = this.brain;
-    const h = mix(2.26 + Math.max(0, b.pose.rootPos[1]), 1.18, b.pose.groundAlign);
+    const h = mix(2.12 + Math.max(0, b.pose.rootPos[1]), 1.12, b.pose.groundAlign);
     return out.set(b.x, b.y + h, b.z);
   }
 
@@ -459,7 +483,7 @@ export class Bucky {
 
   syncVisuals(conformShadow = true) {
     const b = this.brain;
-    applyRig(b.pose, this.poseMatrices);
+    applyRig(b.pose, this.poseMatrices, this.skinMatrices);
     this.emote.set(b.blink, b.pose.happy, b.pose.pawCurl, b.pose.pawSpread);
 
     this.mesh.position.set(b.x, b.y, b.z);
@@ -523,9 +547,16 @@ export class Bucky {
     if (this.sleeping) {
       this.sleeping = false;
       this.group.visible = true;
+      this.mesh.visible = this.ready;
+      this.shadow.mesh.visible = this.ready;
     }
     this.brain.update(dt, playerInfo);
     this.syncVisuals(true);
+
+    if (this._needsShadowRefresh) {
+      this._needsShadowRefresh = false;
+      return !software && viewDist < 80;
+    }
 
     // Periodically refresh real sun shadow map when viewer is close to Bucky on hardware GPUs
     if (!software && viewDist < 55) {
@@ -542,7 +573,7 @@ export class Bucky {
   }
 
   stats() {
-    const buckyTris = this.geometry.index ? this.geometry.index.count / 3 : this.geometry.attributes.position.count / 3;
+    const buckyTris = this.geometry.index ? this.geometry.index.count / 3 : (this.geometry.attributes.position?.count ?? 0) / 3;
     const shadowTris = this.shadow.mesh.geometry.index.count / 3;
     return {
       triangles: Math.round(buckyTris),
@@ -553,8 +584,10 @@ export class Bucky {
   }
 
   dispose() {
+    this._disposed = true;
     this.group.removeFromParent();
-    this.geometry.dispose();
+    if (!this._sharedAssets) this.geometry.dispose();
+    this._placeholderMap.dispose();
     this.surface.dispose();
     this.depth.dispose();
     this.shadow.mesh.geometry.dispose();

@@ -120,6 +120,7 @@ const rules=[
   [/^public\/art\/activities\/flock\.webp$/, 'flock'],
   [/^src\/flamingo[.-]/, 'flock'],
   [/^src\/bucky([.-]|$)/, 'bucky layout'],
+  [/^public\/art\/bucky\.(?:gz|webp)$/, 'portable bucky layout'],
   [/^public\/(art\/characters\/|world\/visitors\.gz$)/, 'visitors rooms'],
   [/^public\/art\/windows\//, 'campus native'],
   [/^public\//, client],

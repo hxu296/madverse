@@ -127,6 +127,11 @@ test('Bucky Badger mascot files select the bucky and layout checks',()=>{
     includes(plan.browser,'madverse');
     assert.ok(!plan.world&&!plan.film&&!plan.portable)
   }
+  for(const path of ['public/art/bucky.gz','public/art/bucky.webp']){
+    const plan=select([path]);
+    includes(plan.node,'bucky');
+    assert.equal(plan.portable,true);
+  }
   assert.deepEqual(select(['tests/bucky.mjs']),{...none,node:'bucky'})
 });
 

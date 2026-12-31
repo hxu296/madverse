@@ -1,6 +1,6 @@
 import * as T from 'three';
 import {PI, TAU, clamp, mix, wrap} from './geo.js';
-import {BUCKY_JOINTS, BUCKY_JOINT_COUNT, BUCKY_RIG, JOINT_INDEX} from './bucky-model.js';
+import {BUCKY_JOINTS, BUCKY_JOINT_COUNT, BUCKY_RIG, BUCKY_INV_BIND, JOINT_INDEX} from './bucky-model.js';
 
 export function createPose() {
   const joints = {};
@@ -149,12 +149,11 @@ export function evaluatePose(out, state, phase, opts = {}) {
     const repTime = Math.max(0, phase - downEnd);
     const repWave = plank > 0.85 ? 0.5 - 0.5 * Math.cos(repTime * 5.6) : 0; // 0 = arms straight (top), 1 = chest down (bottom)
     // Root drops down onto hands & toes!
-    // When root Rx = +1.42 rad (~81° forward pitch): torso +Y points forward (+Z) and slightly up (+Y),
-    // legs (-Y) point backward (-Z) so sneaker toes rest on grass at y=0 while palms plant forward on grass at y=0!
-    const rootPitch = mix(0, 1.24 + 0.20 * repWave, plank);
-    const rootY = mix(0, -0.43 - 0.05 * repWave, plank);
+    // Calibrated for the 1.86 m sculpted skeleton (root y=0.68, shoulder y=1.185, arm 0.43 m).
+    const rootPitch = mix(0, 1.26 + 0.20 * repWave, plank);
+    const rootY = mix(0, -0.365 - 0.05 * repWave, plank);
     out.rootPos[1] = rootY;
-    out.rootPos[2] = mix(0, -0.15, plank);
+    out.rootPos[2] = mix(0, -0.12, plank);
 
     setJ(out, 'root', rootPitch, 0, 0);
     setJ(out, 'torso', mix(0, -0.04 - 0.02 * repWave, plank), 0, 0);
@@ -162,29 +161,27 @@ export function evaluatePose(out, state, phase, opts = {}) {
     setJ(out, 'head', mix(-0.04, -1.04 + 0.08 * repWave, plank), ly * 0.45, 0);
     setJ(out, 'tail', mix(0.1, 0.32 + 0.12 * repWave, plank), 0.35 * Math.sin(phase * 7.5), 0);
 
-    // Calibrated push-up arms: palms rest flat on Bascom grass (fingers +Z, palm -Y) throughout each rep!
-    const armPitch = mix(-0.10, mix(-1.24, -0.78, repWave), plank);
-    const armFlare = mix(0.16, mix(0.18, 0.85, repWave), plank);
-    const forePitch = mix(-0.25, mix(-0.12, -1.22, repWave), plank);
-    const foreRoll = mix(0, mix(-0.10, -0.68, repWave), plank);
-    const pawX = mix(0, mix(1.39, 1.26, repWave), plank);
-    const pawY = mix(0, mix(-2.67, -3.09, repWave), plank);
-    const pawZ = mix(0, mix(0.46, -0.78, repWave), plank);
+    // Push-up arms: hands plant forward onto Bascom grass throughout each rep!
+    const armPitch = mix(-0.10, mix(-1.26, -0.82, repWave), plank);
+    const armFlare = mix(0.24, mix(0.26, 0.88, repWave), plank);
+    const forePitch = mix(-0.22, mix(-0.10, -1.16, repWave), plank);
+    const foreRoll = mix(0, mix(-0.10, -0.62, repWave), plank);
+    const pawX = mix(0, mix(-0.85, -0.75, repWave), plank);
     setJ(out, 'lUpperArm', armPitch, 0, armFlare);
     setJ(out, 'lForearm', forePitch, 0, foreRoll);
-    setJ(out, 'lPaw', pawX, pawY, pawZ);
+    setJ(out, 'lPaw', pawX, 0, 0);
     setJ(out, 'rUpperArm', armPitch, 0, -armFlare);
     setJ(out, 'rForearm', forePitch, 0, -foreRoll);
-    setJ(out, 'rPaw', pawX, -pawY, -pawZ);
+    setJ(out, 'rPaw', pawX, 0, 0);
     out.pawSpread = 0.65 * plank;
 
     // Legs straight back in athletic plank, toes tucked cleanly onto the grass!
     setJ(out, 'lThigh', mix(-0.04, -0.04 - 0.04 * repWave, plank), 0, 0.08 * plank);
     setJ(out, 'lShin', mix(0.05, 0.10 + 0.04 * repWave, plank), 0, 0);
-    setJ(out, 'lFoot', mix(0, -1.32, plank), 0, 0);
+    setJ(out, 'lFoot', mix(0, -1.15, plank), 0, 0);
     setJ(out, 'rThigh', mix(-0.04, -0.04 - 0.04 * repWave, plank), 0, -0.08 * plank);
     setJ(out, 'rShin', mix(0.05, 0.10 + 0.04 * repWave, plank), 0, 0);
-    setJ(out, 'rFoot', mix(0, -1.32, plank), 0, 0);
+    setJ(out, 'rFoot', mix(0, -1.15, plank), 0, 0);
     out.happy = 0.85;
     return out;
   }
@@ -252,16 +249,15 @@ export function evaluatePose(out, state, phase, opts = {}) {
     setJ(out, 'rShin', 0.24, 0, 0);
     setJ(out, 'rFoot', -0.10, -0.08, 0.16);
 
-    // Arms frame the iconic "W" sign right in front of upper chest (+Z ~ 0.34m, Y ~ 1.24m):
-    // Left & right thumb tips kiss cleanly at x=0 (center peak) while both sets of fingers angle
-    // upward & outward like a crisp V-V ("W") — framed cleanly above the sweater's W crest!
-    const lift = 0.05 * bounce;
-    setJ(out, 'lUpperArm', -0.96 - lift, 0.0, 0.08);
-    setJ(out, 'lForearm', -1.48, -1.16, 0.0);
-    setJ(out, 'lPaw', 0.38, 2.34, -1.84);
-    setJ(out, 'rUpperArm', -0.96 - lift, 0.0, -0.08);
-    setJ(out, 'rForearm', -1.48, 1.16, 0.0);
-    setJ(out, 'rPaw', 0.38, -2.34, 1.84);
+    // Arms frame the iconic Wisconsin "W" hand pose right in front of upper chest!
+    // Both paws meet in front of the sweater crest with thumbs touching and fingers fanned outward!
+    const lift = 0.04 * bounce;
+    setJ(out, 'lUpperArm', -1.02 - lift, 0.0, 0.20);
+    setJ(out, 'lForearm', -1.42, -1.08, -0.10);
+    setJ(out, 'lPaw', 0.42, 0.15, -0.28);
+    setJ(out, 'rUpperArm', -1.02 - lift, 0.0, -0.20);
+    setJ(out, 'rForearm', -1.42, 1.08, 0.10);
+    setJ(out, 'rPaw', 0.42, -0.15, 0.28);
     out.pawSpread = 0.95;
     out.happy = 1.0;
     return out;
@@ -460,11 +456,13 @@ const _pos = new T.Vector3();
 const _scale = new T.Vector3(1, 1, 1);
 
 /**
- * Compute all 16 bone matrices in Bucky's local space from a blended pose.
+ * Compute all 16 bone world matrices (and optional GPU skinning matrices = world * invBind)
+ * in Bucky's local space from a blended pose.
  * @param {object} pose - blended pose struct
- * @param {T.Matrix4[]} matrices - array of 16 Matrix4s (same array bound to uniform pose[16])
+ * @param {T.Matrix4[]} matrices - array of 16 Matrix4s (pose world transforms)
+ * @param {T.Matrix4[]|null} skinMatrices - optional array of 16 Matrix4s bound to uniform pose[16]
  */
-export function applyRig(pose, matrices) {
+export function applyRig(pose, matrices, skinMatrices = null) {
   for (let i = 0; i < BUCKY_JOINT_COUNT; i++) {
     const {name, parent, pos} = BUCKY_RIG[i];
     const rot = pose.joints[name];
@@ -480,6 +478,9 @@ export function applyRig(pose, matrices) {
       matrices[i].multiplyMatrices(matrices[parent], _mat);
     } else {
       matrices[i].copy(_mat);
+    }
+    if (skinMatrices) {
+      skinMatrices[i].multiplyMatrices(matrices[i], BUCKY_INV_BIND[i]);
     }
   }
 }
