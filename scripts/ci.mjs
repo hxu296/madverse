@@ -22,7 +22,7 @@ const suites={
   // A motorcycle at up to 200 mph needs people, cars, curbs and the street far ahead.
   fast:{node:'ride-fast'},
   rides:{node:'recumbent-fit paddler',browser:'recumbent kayak'},
-  layout:{node:'launch-touch',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
+  layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery',browser:'release-recovery madverse'},
   campus:{node:'arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone',
@@ -117,7 +117,7 @@ const rules=[
   [/^src\/(ground-view|stamp|wildlife)/, 'foliage'],
   [/^src\/(architect|armory-|arrival-|building-|landmark|hall-steps|dead-end|terrace|quay|library-|portico-|horizon|porter-|union-|street-|monuments|shop-windows)/, 'campus'],
   [/^src\/(bandstand|temin-bridge|mall-furniture|enamel|frances|scenery-build|ashman|white-site|state-street|partitions)/, 'campus'],
-  [/^src\/(highlights|photo-session|pocket|[^/]+\.css$)/, 'layout'],
+  [/^src\/(bug-report|highlights|photo-session|pocket|[^/]+\.css$)/, 'layout'],
   [/^(survey\.html|src\/survey\.js)$/, 'travel rides campus']
 ];
 

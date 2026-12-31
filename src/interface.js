@@ -5,7 +5,7 @@ import {
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image
 } from 'lucide';
 import {TALK_LABEL} from './voice-keys.js';
 import {RecumbentIcon} from './ride-icons.js';
@@ -14,6 +14,7 @@ import {BIKES,bikeOf,figures} from './motorcycle-garage.js';
 import {characterPanel,mountProfile} from './character-panel.js';
 import {PLACES} from './places.js';
 import {climateOptions} from './climate-panel.js';
+import {bugReportPanel} from './bug-report.js';
 
 const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad2,Info,
   Volume2,VolumeX,Maximize,Minimize,Settings,Sun,Check,ArrowUp,X,Map,Keyboard,
@@ -21,7 +22,7 @@ const icons={Footprints,PersonRunning,Bike,ChevronDown,ArrowRight,MapPin,Gamepad
   Landmark,Trees,Sailboat,Castle,BookOpen,FlaskConical,Bell,Telescope,Flower2,Mic,MicOff,Headphones,HeadphoneOff,
   Waves,TreePine,Coffee,Trophy,BusFront,MousePointer2,RotateCcw,Compass,Navigation,
   Smartphone,SlidersHorizontal,CircleHelp,Leaf,Aperture,Kayak,GitPullRequest,ArrowUpRight,
-  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,RecumbentIcon};
+  DoorOpen,ShoppingBag,Utensils,Wallet,Plus,Minus,UserRound,UsersRound,Copy,Link2,Bird,LogOut,MessageCircle,Hand,Drone,ArrowDown,ChevronsUp,Shirt,PersonStanding,CarFront,Motorbike,Megaphone,Bug,Download,Image,RecumbentIcon};
 export const $=sel=>document.querySelector(sel),all=sel=>Array.from(document.querySelectorAll(sel));
 export function icon(name,size=20,width=1.875){
   return createElement(icons[name],{width:size,height:size,'stroke-width':width,'aria-hidden':'true'}).outerHTML
@@ -255,8 +256,10 @@ export function page(key,{origin,settings,audio,touch,area,character,race,flock,
       ${pauseRow('Character','character','Shirt')}
       ${pauseRow('Controls','help','Gamepad2')}
       ${pauseRow('Settings','options','Settings')}
+      ${pauseRow('Report a bug','bug','Bug')}
       ${pauseRow('About','about','Info')}
       ${pauseRow('Back to title','home','House')}`];
+    case 'bug':return ['Report a bug',bugReportPanel(icon)];
     case 'about':return ['Madverse',`<div class="about">
       <p>Madverse takes its name from Madison and metaverse. It’s a shared campus you can visit with friends, wherever you live now. <a target="_blank" rel="noopener noreferrer" href="https://odysa.github.io/madverse/watch/">Watch 30 seconds of gameplay</a>.</p>
       <p>Remember a shortcut to class or a favorite seat by the lake? <a target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madverse/issues/new?template=campus-detail.yaml">Share a campus detail</a> or <a target="_blank" rel="noopener noreferrer" href="https://github.com/odysa/madverse">contribute on GitHub</a>.</p>

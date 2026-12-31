@@ -3,6 +3,7 @@ import './style.css';
 import './hud.css';
 import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
+import './bug-report.css';
 import './activities.css';
 import {activityList,featureGames} from './activities.js';
 import './fishing.css';
@@ -54,6 +55,7 @@ import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
 import {PhotoSession} from './photo-session.js';
+import {captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
 const photoSession=new PhotoSession();
 const canvas=$('#game'),title=$('#title'),panel=$('#panel'),hud=$('#hud'),loading=$('#loading');
 const action=name=>document.querySelector(`#tools [data-do="${name}"]`);
@@ -182,6 +184,7 @@ function persist(changed){
   }catch{/* exploration works even with site storage disabled */}
 }
 let view='title',panelName='',previous='',area=origin.name;
+let bugReport=null,disposeBugReport=null;
 let game,player,atlas,guide,friends,helm,pilot,counters,indoors,booting,problem,zoom=1,showed=false,zoomDirty=false;
 let pool,race,flock,runOnFoot=false;
 let rides;
@@ -395,6 +398,7 @@ function screen(to,{unavailable=false}={}){
   view=to;title.hidden=to!=='title';hud.hidden=to!=='game';
   $('#photo').hidden=to!=='photo';$('#tools').hidden=to==='photo';
   action('friends').hidden=to!=='game';
+  action('bug').hidden=to!=='game';
   action('options').hidden=to!=='title';action('pause').hidden=to!=='game';
   document.body.classList.toggle('playing',to!=='title');
   if(to==='title')game?.bus?.leave();
@@ -1224,20 +1228,39 @@ function popup(name,error){
     return
   }
   previous=panelName==='pause'&&name!=='pause'&&name!=='error'?'pause':'';
+  if(panelName==='bug'&&name!=='bug'){disposeBugReport?.();disposeBugReport=null;bugReport=null}
   if(view==='game'){view='pause';stop()}
   panelName=name;
   showPage(name,{origin,settings,audio,touch,area,error,character:game?.character??settings.character??defaultCharacter(),race,flock,moto:state.mode==='moto'},!!previous);
   if(name==='options')followMadison();
   if(name==='friends')friends?.mount();
   if(name==='gestures')friends.gestures.mount();
-  if(name==='options')rayOptions()
+  if(name==='options')rayOptions();
+  if(name==='bug'&&bugReport){
+    disposeBugReport?.();
+    disposeBugReport=mountBugReport(panel,bugReport)
+  }
 }
 function dismiss(silent=false,back=false){
   if(!panelName)return;
+  if(panelName==='bug'){disposeBugReport?.();disposeBugReport=null;bugReport=null}
   if(previous&&back){popup(previous);return}
   if(panelName==='friends')friends?.clearInvite();
   panelName=previous='';panel.close();
   if(view==='pause'&&!silent)screen('game')
+}
+async function openBugReport(){
+  if((view!=='game'&&view!=='pause')||!game||openBugReport.busy)return;
+  openBugReport.busy=true;
+  try{
+    const diagnostics=collectDiagnostics({
+      game,state,settings,area,climate,flying:flying(),seenFromBehind:seenFromBehind()
+    });
+    const snapshot=await captureCanvasSnapshot(game,canvas);
+    if(view!=='game'&&view!=='pause')return;
+    bugReport={diagnostics,snapshot};
+    popup('bug')
+  }finally{openBugReport.busy=false}
 }
 function photo(){
   if(!active())return;
@@ -1372,6 +1395,7 @@ function dispatch(what){
     case 'pack':if(view==='game')counters.servings.pack();break;
     case 'sit':if(view==='game')indoors.sit();break;
     case 'friends':if(friends&&(view==='game'||view==='pause'))popup('friends');break;
+    case 'bug':openBugReport();break;
     case 'chat':if(friends?.chat&&(view==='game'||view==='pause'))popup('chat');break;
     case 'gestures':
       if(view==='game'&&!flying())friends.gestures.toggle();

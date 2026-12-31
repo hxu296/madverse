@@ -91,6 +91,16 @@ test('the far shore and skyline run their own check',()=>{
   includes(select(['src/horizon.js']).node,'horizon landmarks')
 });
 
+test('bug report source and styles run the bug-report and layout checks',()=>{
+  for(const path of ['src/bug-report.js','src/bug-report.css']){
+    const plan=select([path]);
+    includes(plan.node,'bug-report');
+    includes(plan.browser,'madverse vehicle-layout sailing-layout indoor-layout flamingo-layout');
+    assert.ok(!plan.world&&!plan.film&&!plan.portable)
+  }
+  assert.deepEqual(select(['tests/bug-report.mjs']),{...none,node:'bug-report'})
+});
+
 test('the flock, map and HUD run the relevant hunt checks',()=>{
   for(const path of ['src/flamingo-model.js','src/flamingo.css','src/atlas.js','tests/flamingo-live.mjs']){
     const plan=select([path]);
