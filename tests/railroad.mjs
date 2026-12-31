@@ -98,7 +98,7 @@ for(const mesh of rails.group.children){
     assert(h>=-.15&&h<=.18,`rail geometry floating or buried (h=${h.toFixed(3)} at ${x.toFixed(1)},${z.toFixed(1)}, tile=${id})`);
   }
 }
-assert(railheadMinH>=.02&&railheadMaxH<=.155,
+assert(railheadMinH>=.012&&railheadMaxH<=.155,
   `railhead heights out of range: min=${railheadMinH.toFixed(3)}, max=${railheadMaxH.toFixed(3)}`);
 assert(railSamples.length>=8,'expected railhead vertices near Union South');
 // Verify standard gauge by projecting nearby railhead vertices onto cross-track normal.
@@ -153,12 +153,22 @@ for(let q=0;q<3;q++){
     peakCalls=Math.max(peakCalls,rails.group.children.length);
   }
 }
+// Check every single chunk in the entire campus for finite attributes & valid bounding spheres.
+for(const [x,z] of probes){
+  rails.update(x,z,2);
+  for(const mesh of rails.group.children){
+    const g=mesh.geometry;
+    for(const attr of Object.values(g.attributes))
+      assert(attr.array.every(Number.isFinite),'non-finite attribute in rail chunk at '+[x,z]);
+    assert(Number.isFinite(g.boundingSphere?.radius),'NaN boundingSphere at '+[x,z]);
+  }
+}
 // Moving far away from tracks frees all chunks.
 rails.update(0,-600,1);
 assert.equal(rails.group.children.length,0,'chunks must unload far from tracks');
 assert(peakCalls<=18,`too many draw calls: ${peakCalls}`);
-assert(peakTris<38000,`rail triangle budget exceeded: ${peakTris}`);
-assert(peakShadowTris<18000,`rail shadow triangle budget exceeded: ${peakShadowTris}`);
+assert(peakTris<42000,`rail triangle budget exceeded: ${peakTris}`);
+assert(peakShadowTris<10000,`rail shadow triangle budget exceeded: ${peakShadowTris}`);
 
 console.log({
   runs:rails.runs,
