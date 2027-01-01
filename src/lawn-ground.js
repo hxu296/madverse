@@ -1,5 +1,6 @@
 import {hagenah} from './hagenah-site.js';
 import {welcomeFountain} from './alumni-park-site.js';
+import {EBLING_CIRCLE} from './picnic-point-site.js';
 import * as T from 'three';
 import {clamp,closest,contains,TAU} from './geo.js';
 import {waterline} from './waterfront.js';
@@ -135,6 +136,8 @@ export function lawnEdges(w,X,Z,size){
         room=Math.min(room,Math.hypot(x-hagenah.x,z-hagenah.z)-hagenah.apron);
       if(Math.abs(x-welcomeFountain.x)<4&&Math.abs(z-welcomeFountain.z)<4)
         room=Math.min(room,Math.hypot(x-welcomeFountain.x,z-welcomeFountain.z)-welcomeFountain.apron);
+      if(Math.abs(x-EBLING_CIRCLE.x)<7&&Math.abs(z-EBLING_CIRCLE.z)<7)
+        room=Math.min(room,Math.hypot(x-EBLING_CIRCLE.x,z-EBLING_CIRCLE.z)-EBLING_CIRCLE.padRadius);
       for(const [a,b,u,v,inv,pad] of edges){
         const f=clamp(((x-a)*u+(z-b)*v)*inv);
         room=Math.min(room,Math.sqrt((x-a-f*u)**2+(z-b-f*v)**2)-pad);
