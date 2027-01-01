@@ -274,7 +274,7 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
 }
 // Match curb masks from the terrain worker. RGB selects one of eight
 // surveyed substrates and alpha encodes building / tree contact shadows.
-struct TerrainSample { color:vec3f, rough:f32, pores:f32 }
+struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
@@ -354,7 +354,10 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
     let frost=vec3f(.902,.921,.951)*(.96+.04*tint.g);
     tint=mix(tint*(1.-.12*cover),frost,snowDepth(i.world,exposure));
   }
-  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores);
+  let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
+  let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
+  let turf=max(bed,woodland*clearing);
+  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores,turf);
 }
 
 ${windowWGSL}
@@ -1081,6 +1084,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
     color=soil.color;rough=soil.rough;
+    if(frame.counts.w==0.){opacity=1.-.767*soil.turf;}
     // The concrete scan stores height over a 2.5 mm range. Evaluate
     // both derivatives before deciding whether this pixel is pavement.
     let dp=dpdx(point);let dq=dpdy(point);
@@ -1147,7 +1151,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       color*=leaf.rgb/max(.114,leaf.a);
     }
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
-    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);}
+    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);if(frame.counts.w==0.){opacity=.208;}}
     if(distant||(k==3&&id>=48&&id<=69)){color=seasonCrown(color);}
     if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||(k==3&&id>=40&&id<=43)){color=seasonTurf(color);}
     if(k==21){color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);}
