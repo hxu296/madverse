@@ -22,6 +22,7 @@ import {Woodland,woodlandAssets} from './woodland.js';
 import {Landscape} from './landscape.js';
 import {Roadside} from './roadside.js';
 import {ParkBridge} from './park-bridge.js';
+import {LibraryFountain} from './fountain.js';
 import {Wayfinding} from './wayfinding.js';
 import {loadVisitors} from './visitor-library.js';
 import {CampusLife} from './life.js';
@@ -206,6 +207,7 @@ export class Runtime{
     this.wildlife??=new Wildlife(scene,world,light);
     if(!this.kayak)await this.vehicles();
     this.leaves=new Drift(scene,world,light);
+    this.fountain=new LibraryFountain(scene,light);
     this.landscape=new Landscape(scene,world,light);
     this.woodland=new Woodland(scene,world,light,florets);
     await breathe();
@@ -412,6 +414,7 @@ export class Runtime{
     const settling=target>meter.value?1.304:2.897;
     meter.value+=((force&&!save)?1:1-Math.exp(-dt*settling))*(target-meter.value);
     this.leaves.update(x,z,this.settings.reduce||light.u.foliageYear.value.w>0);
+    this.fountain?.update(x,z);
     this.precipitation.update(this.outlook?.falling,q);
     this.regattaMarks?.update(this.time);
     this.flock?.render();

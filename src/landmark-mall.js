@@ -16,8 +16,10 @@ function fountain(m,lod){
   const p=(i,y,r)=>[Math.sin(TAU*i/n)*r,y,Math.cos(TAU*i/n)*r];
   m.cyl(0,-.682,0,4.827,1.381,0xa39986,n,4.832,0,false);
   m.cyl(0,-.159,0,4.938,.199,0xc6b9a3,n,4.938,0,false);
-  // Keep just the exposed waterline. The underside is below ground.
-  for(let i=0;i<n;i++)m.tri([0,.026,0],p(i,.026,4.413),p(i+1,.026,4.413),0x6098a4);
+  // Keep a submerged dark wet-stone basin floor at LOD 0 beneath the animated
+  // water shader, and a quiet distant waterline at LOD 1 when culled (>145 m).
+  const floorY=lod===0?-.18:.008,floorCol=lod===0?0x344a50:0x6098a4;
+  for(let i=0;i<n;i++)m.tri([0,floorY,0],p(i,floorY,4.413),p(i+1,floorY,4.413),floorCol);
   for(let i=0;i<n;i++){
     const j=i+.997;
     const co=i%2?0xd7cbb9:0xe3d8c2;
@@ -28,29 +30,12 @@ function fountain(m,lod){
   }
   m.cyl(0,.237,0,.982,.504,0x737b70,16,.781);
   m.cyl(0,.521,0,.891,.136,0x988c76,16);
-  const jets=lod===0?16:8;
-  // Static parabolic jets, each broken into a catchlight and a shaded edge.
-  for(let j=0;j<jets;j++){
-    m.at(X,Y,Z,TAU*j/jets);
-    const hi=j%2===0,end=hi?2.742:3.584;
-    const v=t=>[0,.606*(1-t)+(hi?1.828:1.114)*4*t*(1-t),.618+(end-.618)*t];
-    // A pair of narrow crossed ribbons keeps the parabolic glint and
-    // its cool underside legible at subpixel width without little cylinders.
-    const count=lod===0?9:6;
-    for(let i=0;i<count;i++){
-      const [,a,b]=v(i/count),[,c,d]=v((i+1)/count);
-      const r=i>count*.62?.029:.021;
-      m.quad([-r,a,b],[r,a,b],[r,c,d],[-r,c,d],hi?0xd0eff3:0xadd5dc);
-      m.quad([0,a-r,b],[0,a+r,b],[0,c+r,d],[0,c-r,d],0xbad5df)
-    }
-    if(lod===0){
-      const point=i=>[.185*Math.sin(i*TAU/7),.032,end+.264*Math.cos(i*TAU/7)];
-      for(let i=0;i<7;i++)m.tri([0,.061,end],point(i),point(i+1),0xd2efed);
+  if(lod===0){
+    for(let j=0;j<16;j++){
+      m.at(X,Y,Z,TAU*j/16);
       m.cyl(0,.635,.605,.073,.189,0x827562,5,.073,ENAMEL,false)
     }
   }
-  m.at(X,Y,Z);
-  m.cyl(0,1.613,0,.11,2.252,0xc7e4e8,7,.032)
 }
 
 export function library(m,b,w,lod){
