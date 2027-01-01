@@ -379,6 +379,7 @@ void main(){
   }else if(id==-7.){
     base*=.92+.08*speckle.g;
     lightAdd=vec3(.443,.338,.188);
+    nightGlow=base*vec3(1.12,1.02,.88);
   }
   // In addition to the texture-array materials, the carved sections use
   // the directional daylight model. Give fluting and weathered cast metal
