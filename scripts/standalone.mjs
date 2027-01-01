@@ -9,7 +9,8 @@ const mime={
   '.gz':'application/gzip','.mp3':'audio/mpeg','.ogg':'audio/ogg','.wav':'audio/wav',
   '.png':'image/png','.webp':'image/webp','.jpg':'image/jpeg','.jpeg':'image/jpeg',
   '.svg':'image/svg+xml','.woff2':'font/woff2','.woff':'font/woff','.avif':'image/avif',
-  '.json':'application/json','.txt':'text/plain;charset=utf-8','.bin':'application/octet-stream'
+  '.json':'application/json','.txt':'text/plain;charset=utf-8','.bin':'application/octet-stream',
+  '.glb':'model/gltf-binary'
 };
 
 export function publish(output,bytes){

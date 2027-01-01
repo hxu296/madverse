@@ -854,7 +854,7 @@ export class People{
       return
     }
     actor.visitor??=new Visitor(source,actor);
-    mesh.geometry=detail||source.hero?source.geometry:source.distant||source.geometry;
+    mesh.geometry=detail?source.geometry:source.distant||source.geometry;
     mesh.material=actor.visitor.shader;
     if(actor.visitor.pack||actor.coffee||actor.ride||actor.recumbent){
       const extras=this.model(actor,detail,true);
@@ -872,11 +872,14 @@ export class People{
     if(!this.light?.visitors)return 0;
     let upgraded=0;
     for(const [agent,actor] of this.active){
-      if(actor.source)continue;
+      if(actor.crowdSource)continue;
       const source=visitorFor(this.light,agent);
       if(!source)continue;
-      actor.source=source;
-      this.dress(actor,actor.detail);
+      actor.crowdSource=source;
+      if(!actor.source){
+        actor.source=source;
+        this.dress(actor,actor.detail);
+      }
       upgraded++;
     }
     return upgraded;
@@ -1038,7 +1041,7 @@ export class People{
         this.active.set(agent,actor)
       }
       if(agent.heroEligible&&actor.crowdSource){
-        const heroAsset=selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero);
+        const heroAsset=detail>0?selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero):null;
         const targetSource=heroAsset||actor.crowdSource;
         if(actor.source!==targetSource)this.swapSource(actor,targetSource,detail);
         else if(actor.detail!==detail)this.dress(actor,detail)

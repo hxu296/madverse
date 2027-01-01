@@ -133,6 +133,33 @@ const HERO_FILES=[
   ['hero-m','art/hero-avatars/hero-m.glb']
 ];
 
+// Per-character visual palettes for the two hero silhouettes so friends with
+// different profiles remain immediately distinguishable side by side while
+// preserving baked Cycles cloth folds, fabric weave, UW crest and skin/eye detail.
+// `upper`: target sRGB garment color (or [0,0,0] to keep the native UW baked albedo).
+// `lower`: denim/trouser tint multiplier. `hair`: strand tint multiplier. `skin`: complexion multiplier.
+export const HERO_PALETTES={
+  f14:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
+  f09:{upper:[0.16,0.34,0.58],lower:[0.76,0.78,0.84],hair:[1.15,0.92,0.72],skin:[1.02,1.00,0.99]},
+  f04:{upper:[0.60,0.25,0.14],lower:[0.92,0.95,1.02],hair:[1.35,0.90,0.60],skin:[1.03,1.00,0.97]},
+  f05:{upper:[0.70,0.12,0.16],lower:[0.72,0.74,0.78],hair:[0.62,0.52,0.46],skin:[0.94,0.86,0.78]},
+  f07:{upper:[0.16,0.40,0.27],lower:[0.82,0.84,0.88],hair:[0.84,0.66,0.52],skin:[0.86,0.75,0.66]},
+  m04:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
+  m11:{upper:[0.18,0.38,0.24],lower:[1.06,1.06,1.04],hair:[1.24,0.98,0.72],skin:[1.02,0.99,0.96]},
+  m07:{upper:[0.58,0.13,0.17],lower:[0.72,0.74,0.78],hair:[0.68,0.56,0.48],skin:[0.92,0.84,0.76]},
+  m16:{upper:[0.64,0.11,0.15],lower:[0.96,0.98,1.04],hair:[1.32,1.06,0.78],skin:[1.03,0.99,0.96]},
+  m06:{upper:[0.54,0.19,0.15],lower:[0.68,0.70,0.74],hair:[0.78,0.62,0.50],skin:[0.82,0.70,0.60]},
+  m09:{upper:[0.20,0.39,0.62],lower:[1.12,1.12,1.10],hair:[1.48,1.22,0.88],skin:[1.04,1.01,0.98]},
+  m17:{upper:[0.24,0.26,0.30],lower:[0.66,0.68,0.72],hair:[0.52,0.44,0.40],skin:[0.68,0.55,0.46]},
+  m20:{upper:[0.15,0.42,0.48],lower:[0.94,0.96,1.00],hair:[0.92,0.74,0.58],skin:[0.94,0.87,0.80]}
+};
+
+export function heroPalette(characterId){
+  const p=characterId&&HERO_PALETTES[characterId];
+  if(p)return p;
+  return heroKeyForCharacter(characterId)==='hero-m'?HERO_PALETTES.m04:HERO_PALETTES.f14
+}
+
 /**
  * Load the two cinema-tier hero avatar GLBs (female + male UW-Madison students).
  * Compact mobile mode skips the hero tier to preserve low-RAM texture budgets.
@@ -140,7 +167,7 @@ const HERO_FILES=[
 export async function loadHeroAvatars(compact=false){
   const heroes=new Map();
   if(compact)return heroes;
-  const revision='?v=hero1';
+  const revision='?v=hero2';
   await Promise.all(HERO_FILES.map(async ([id,path])=>{
     try{
       const model=await asset(path+revision,async r=>decodeHeroGLB(await r.arrayBuffer()));

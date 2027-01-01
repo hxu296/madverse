@@ -462,10 +462,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-Hero Avatar Prototype Assets (MPFB2 / MakeHuman Community)
+Terrace Hero Avatar Models (Meshy)
 ------------------------------------------------------------------------
-Hero human base anatomy, eyes, hair cards, eyebrows, eyelashes, garments,
-and footwear are derived from MPFB2 (MakeHuman Plugin For Blender) and
-MakeHuman community assets released under CC0 1.0 Universal (Public Domain
-Dedication), customized with original UW-Madison campus artwork and PBR
-surface maps.
+The two Terrace hero models were generated with Meshy from synthetic
+reference images. Madverse retargeted the rigs, adjusted proportions,
+and baked and repacked the textures in Blender.
+https://www.meshy.ai/

@@ -2976,7 +2976,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let skyBounce=vec3f(.0021,.0034,.0061)*night*(1.-.76*up);
   var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;
   if(k==8){
-    lit=visitorCinemaShade(i,color,lin,n,geoNormal,view,sunDir,sh,rough,visitorAo,visitorShift,
+    lit=visitorCinemaShade(i,color,lin,n,geoNormal,view,sunDir,sh,rough,visitorAo,visitorShift,point,
       fill*indirect(point,n),key,localLights(point,n),skyBounce,day);
   }
   if(k==31&&i.tile> -.5){
