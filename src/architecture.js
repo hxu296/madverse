@@ -1,5 +1,7 @@
 import {flattenToWall} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
+import {warfId} from './warf-site.js';
+import {warfTower} from './district-warf.js';
 import {engineeringCenters,engineeringBridge} from './ecb-building.js';
 import {highlandLink} from './highland-link.js';
 import {highlandSkywalk} from './highland-skywalk.js';
@@ -242,6 +244,7 @@ function buildFacade(m,b,w,lod){
   if(id===175346220&&rings[0].length===40)return fieldHouse(m,b,w,lod);
   if(id===nielsenId&&rings[0].length===32)return nielsen(m,b,w,lod);
   if(id===ecbId&&rings[0].length===40)return engineeringCenters(m,b,lod);
+  if(id===warfId&&rings[0].length===36)return warfTower(m,b,w,lod);
   if(id===skywalkId&&rings[0].length===8)return engineeringBridge(m,b,lod);
   if(id===highlandLink&&rings[0].length===8)return highlandSkywalk(m,lod);
   if(id===luckysId&&rings[0].length===80){
