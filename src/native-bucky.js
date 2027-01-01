@@ -108,7 +108,7 @@ fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
   return BuckySample(base, n, rough, gloss, ao, vec2f(softWrap, fuzz));
 }
 
-fn buckyVelvetDisplay(base: vec3f, n: vec3f, view: vec3f, sunDir: vec3f, sh: f32, sheen: vec2f) -> vec3f {
+fn buckyVelvet(base: vec3f, n: vec3f, view: vec3f, sunDir: vec3f, sh: f32, sheen: vec2f) -> vec3f {
   let night = frame.climate.w;
   let late = (1.0 - smoothstep(0.275637, 0.601815, sunDir.y)) * (1.0 - frame.weather.w) * (1.0 - frame.climate.x);
   var out = vec3f(0.0);

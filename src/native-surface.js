@@ -2064,7 +2064,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     var shB=1.;
     if(frame.sun.w>0.){shB=visibility(point,bucky.normal);}
     let colB=daylightLit(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss)
-      +buckyVelvetDisplay(bucky.color,bucky.normal,view,sunDir,shB*frame.sun.w,bucky.sheen)*climateToneColor();
+      +buckyVelvet(bucky.color,bucky.normal,view,sunDir,shB*frame.sun.w,bucky.sheen)*climateToneColor();
     let fogB=facadeFog(colB,point,dist);
     return vec4f(fogB*fogB,1.);
   }else if(k==10){
@@ -2109,7 +2109,8 @@ fn surface(i:Vary,front:bool)->vec4f {
     }
   }else if(k==9){
     // Exact port of src/life-traffic-surface.js for cars, sedans and buses.
-    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;return vec4f(0.);}
+    let bus=obj.coach.y>0.;
+    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
     let rawN=normalize(i.normal);
     let ray=reflect(-view,n);
     var shC=1.;
@@ -2117,7 +2118,6 @@ fn surface(i:Vary,front:bool)->vec4f {
     let shVis=shC*frame.sun.w;
     let F=pow(1.-saturate(abs(dot(n,view))),3.);
     let glint=max(0.,dot(ray,sunDir));
-    let bus=obj.coach.y>0.;
     var b=color;
     var clearcoat=0.;
     var power=72.;
