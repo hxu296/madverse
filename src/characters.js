@@ -9,7 +9,7 @@ export const CHARACTERS=[
   {id:'f04',name:'Russet fleece',style:3},
   {id:'f05',name:'Red puffer and scarf',style:13},
   {id:'f07',name:'Green blazer',style:3},
-  {id:'f14',name:'Red beanie',style:13},
+  {id:'f14',name:'Wisconsin sweatshirt',style:13},
   {id:'m04',name:'Navy jacket',style:21},
   {id:'m06',name:'Red henley',style:7},
   {id:'m09',name:'Blue sweatshirt',style:21},

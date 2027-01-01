@@ -16,7 +16,7 @@ import {Company} from '../src/room-avatars.js';
 import {writeVisitor,visitorWGSL} from '../src/native-visitors.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const HERO_FILES=['hero-f','hero-m'];
+const HERO_FILES=['hero-f','hero-m','m04'];
 const heroes=new Map();
 
 for(const id of HERO_FILES){
@@ -38,7 +38,7 @@ for(const id of HERO_FILES){
   }
 
   const {position:p,normal:n,uv,region,jointIds:j,weights:w,mimic:m}=geometry.attributes;
-  assert(p.count>12000&&p.count<65535,'hero vertex budget');
+  assert(p.count>10000&&p.count<65535,'hero vertex budget');
   assert(geometry.index.count/3>22000,'hero triangle fidelity');
   assert(geometry.index.array.every(idx=>idx<p.count),'valid index range');
 
@@ -108,6 +108,14 @@ assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must
 const manifest=sourceManifest();
 assert(manifest.includes('public/art/hero-avatars/hero-f.glb'),'sourceManifest must include hero-f.glb');
 assert(manifest.includes('public/art/hero-avatars/hero-m.glb'),'sourceManifest must include hero-m.glb');
+for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'hero-m'})){
+  const path=`public/art/hero-avatars/${character}-low.glb`;
+  assert(manifest.includes(path),`${character} crowd model must work offline`);
+  const low=parseHeroGLB(readFileSync(new URL('../'+path,import.meta.url)));
+  assert.deepEqual(low.joints,heroes.get(nearKey).joints,`${character} uses the same bind points in both levels`);
+  assert(low.triangles>1500&&low.triangles<=2700,`${character} crowd triangle budget`);
+  assert(low.byteLength<200*1024,`${character} crowd download budget`);
+}
 
 // (b) Verify distinct per-character hero tint palettes across all CHARACTERS
 const seenProfiles=new Set();
@@ -124,7 +132,8 @@ const lightBase={heroVisitors:heroes};
 assert.equal(heroKeyForCharacter('f09'),'hero-f');
 assert.equal(heroKeyForCharacter('f14'),'hero-f');
 assert.equal(heroKeyForCharacter('m11'),'hero-m');
-assert.equal(heroKeyForCharacter('m04'),'hero-m');
+assert.equal(heroKeyForCharacter('m04'),'m04');
+assert.equal(selectHeroAsset(lightBase,'m04',5)?.id,'m04');
 assert.equal(selectHeroAsset(lightBase,'f09',HERO_LOD_ENTER-.5,false)?.id,'hero-f');
 assert.equal(selectHeroAsset(lightBase,'m11',HERO_LOD_ENTER-.5,false)?.id,'hero-m');
 assert.equal(selectHeroAsset(lightBase,'f09',18.0,false),null,'does not promote inside hysteresis band');

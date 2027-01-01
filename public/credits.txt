@@ -462,9 +462,9 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 
 ------------------------------------------------------------------------
-Terrace Hero Avatar Models (Meshy)
+Hero Avatar Models (Meshy)
 ------------------------------------------------------------------------
-The two Terrace hero models were generated with Meshy from synthetic
+The Terrace hero models and the navy-jacket profile were generated with Meshy from synthetic
 reference images. Madverse retargeted the rigs, adjusted proportions,
 and baked and repacked the textures in Blender.
 https://www.meshy.ai/

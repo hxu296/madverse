@@ -2,8 +2,8 @@ import * as T from 'three';
 import {asset,imageFromBlob} from './game-assets.js';
 
 // Two-tier avatar LOD thresholds (metres) with hysteresis to avoid boundary popping:
-// Hero meshes render for the local player, nearby friends, and close Terrace showcase
-// students inside ~18 m; lightweight Rocketbox crowd meshes take over beyond.
+// High-detail meshes render within ~18 m. A smaller mesh of the same
+// character takes over when one is available.
 export const HERO_LOD_RANGE=18;
 export const HERO_LOD_ENTER=17.4;
 export const HERO_LOD_EXIT=18.6;
@@ -128,10 +128,37 @@ export async function decodeHeroGLB(buffer){
   }
 }
 
-const HERO_FILES=[
-  ['hero-f','art/hero-avatars/hero-f.glb'],
-  ['hero-m','art/hero-avatars/hero-m.glb']
-];
+const PROFILE_MODELS={f14:'hero-f',m04:'m04',m16:'hero-m'};
+const revision='?v=hero3';
+const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
+
+export async function loadCrowdAvatars(){
+  const models=await Promise.all(Object.keys(PROFILE_MODELS).map(async id=>{
+    try{
+      const model=await readAvatar(id+'-low');
+      return {...model,id,low:true}
+    }catch(e){
+      console.warn('Could not load crowd avatar',id,e?.message||e);
+      return null
+    }
+  }));
+  return models.filter(Boolean)
+}
+
+class HeroLibrary extends Map{
+  constructor(compact){
+    super();
+    this.compact=compact;
+    this.requested=new Set()
+  }
+  request(key){
+    if(this.compact||this.requested.has(key))return;
+    this.requested.add(key);
+    readAvatar(key).then(model=>this.set(key,model)).catch(e=>{
+      console.warn('Could not load detailed avatar',key,e?.message||e);
+    })
+  }
+}
 
 // Per-character visual palettes for the two hero silhouettes so friends with
 // different profiles remain immediately distinguishable side by side while
@@ -147,7 +174,7 @@ export const HERO_PALETTES={
   m04:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m11:{upper:[0.18,0.38,0.24],lower:[1.06,1.06,1.04],hair:[1.24,0.98,0.72],skin:[1.02,0.99,0.96]},
   m07:{upper:[0.58,0.13,0.17],lower:[0.72,0.74,0.78],hair:[0.68,0.56,0.48],skin:[0.92,0.84,0.76]},
-  m16:{upper:[0.64,0.11,0.15],lower:[0.96,0.98,1.04],hair:[1.32,1.06,0.78],skin:[1.03,0.99,0.96]},
+  m16:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m06:{upper:[0.54,0.19,0.15],lower:[0.68,0.70,0.74],hair:[0.78,0.62,0.50],skin:[0.82,0.70,0.60]},
   m09:{upper:[0.20,0.39,0.62],lower:[1.12,1.12,1.10],hair:[1.48,1.22,0.88],skin:[1.04,1.01,0.98]},
   m17:{upper:[0.24,0.26,0.30],lower:[0.66,0.68,0.72],hair:[0.52,0.44,0.40],skin:[0.68,0.55,0.46]},
@@ -160,38 +187,21 @@ export function heroPalette(characterId){
   return heroKeyForCharacter(characterId)==='hero-m'?HERO_PALETTES.m04:HERO_PALETTES.f14
 }
 
-/**
- * Load the two cinema-tier hero avatar GLBs (female + male UW-Madison students).
- * Compact mobile mode skips the hero tier to preserve low-RAM texture budgets.
- */
 export async function loadHeroAvatars(compact=false){
-  const heroes=new Map();
-  if(compact)return heroes;
-  const revision='?v=hero2';
-  await Promise.all(HERO_FILES.map(async ([id,path])=>{
-    try{
-      const model=await asset(path+revision,async r=>decodeHeroGLB(await r.arrayBuffer()));
-      heroes.set(id,model)
-    }catch(e){
-      console.warn('Hero avatar fallback to crowd tier:',id,e?.message||e)
-    }
-  }));
-  return heroes
+  return new HeroLibrary(compact)
 }
 
 export function heroKeyForCharacter(characterId){
-  if(!characterId)return 'hero-f';
+  if(Object.hasOwn(PROFILE_MODELS,characterId))return PROFILE_MODELS[characterId];
   return String(characterId).startsWith('m')?'hero-m':'hero-f'
 }
 
-/**
- * Two-tier LOD selector with hysteresis around HERO_LOD_RANGE (18 m).
- * Returns the hero asset when inside threshold and loaded, otherwise null (use crowd Rocketbox).
- */
 export function selectHeroAsset(light,characterId,distance,currentlyHero=false){
   const heroes=light?.heroVisitors;
-  if(!heroes||!heroes.size)return null;
   const threshold=currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
-  if(!(distance<threshold))return null;
-  return heroes.get(heroKeyForCharacter(characterId))||null
+  if(!heroes||!(distance<threshold))return null;
+  const key=heroKeyForCharacter(characterId);
+  const model=heroes.get(key);
+  if(!model)heroes.request?.(key);
+  return model||null
 }

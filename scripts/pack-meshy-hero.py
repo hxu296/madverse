@@ -36,12 +36,13 @@ import json
 import math
 import os
 import struct
+import sys
 import subprocess
 import tempfile
 
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = Path(os.environ.get("HERO_SRC_DIR", "/tmp/meshy-hero-v3"))
-OUT_DIR = ROOT / "public" / "art" / "hero-avatars"
+OUT_DIR = Path(os.environ.get("HERO_OUT_DIR", ROOT / "public" / "art" / "hero-avatars"))
 DEBUG_DIR = Path("/tmp/hero-avatar-cache/meshy_debug")
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 DEBUG_DIR.mkdir(parents=True, exist_ok=True)
@@ -775,7 +776,7 @@ def pack_hero(spec: dict):
     glb_path = OUT_DIR / f"{hero_id}.glb"
     write_glb(glb_path, meta, positions, normals, uvs, regions, joint_ids, weights, mimic, indices, albedo_bytes, surface_bytes)
     print(
-        f"  Wrote {glb_path.relative_to(ROOT)}: {glb_path.stat().st_size:,} bytes "
+        f"  Wrote {glb_path}: {glb_path.stat().st_size:,} bytes "
         f"({nv} verts, {nt} tris, height={max(positions[1::3]):.3f}m, "
         f"albedo={len(albedo_bytes):,}, surface={len(surface_bytes):,})",
         flush=True,
@@ -804,6 +805,17 @@ SPECS = [
 ]
 
 if __name__ == "__main__":
-    for s in SPECS:
-        pack_hero(s)
+    requested = sys.argv[sys.argv.index("--") + 1:] if "--" in sys.argv else []
+    jacket = {
+        "id": "m04",
+        "src": "hero_m_rigged.glb",
+        "target_height": 1.80,
+        "upper_arm_in_deg": 16.0,
+        "forearm_in_deg": 10.0,
+        "elbow_fwd_deg": 5.0,
+        "arm_scale": (0.88, 0.86, 0.88),
+    }
+    specs = {spec["id"]: spec for spec in [*SPECS, jacket]}
+    for hero_id in requested or [spec["id"] for spec in SPECS]:
+        pack_hero(specs[hero_id])
     print("\nAll photoreal Hero Avatars packed successfully!")

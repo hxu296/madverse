@@ -1,6 +1,7 @@
 import * as T from 'three';
 import {inflate} from './geo.js';
 import {asset,imageFromBlob} from './game-assets.js';
+import {loadCrowdAvatars} from './hero-avatars.js';
 
 // Aligned streams are kept in one immutable array buffer. Per-visitor
 // pose palettes live on the actor. This prevents a tessellated head or
@@ -82,9 +83,10 @@ async function maps(response){
 export async function loadVisitors(compact=false){
   // Change both hosted cache keys together when garment masks or UVs change.
   const revision='?v=fall2';
-  const [models,files]=await Promise.all([
+  const [models,files,avatars]=await Promise.all([
     asset('world/visitors.gz'+revision,async r=>decodeVisitors(await inflate(r))),
-    asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps)
+    asset((compact?'art/compact/':'art/')+'visitors.bin'+revision,maps),
+    loadCrowdAvatars()
   ]);
   for(const [id,actor] of models){
     const color=files.get(id),surface=files.get(id+'-surface');
@@ -92,5 +94,6 @@ export async function loadVisitors(compact=false){
     actor.map=paint(color,compact);
     actor.detail=paint(surface,compact)
   }
+  for(const avatar of avatars)models.set(avatar.id,avatar);
   return models
 }

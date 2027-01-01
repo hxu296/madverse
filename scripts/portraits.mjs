@@ -1,11 +1,14 @@
 // Photograph every character for the picker, using the running game.
 // Needs a dev server and Chrome.
-// CHROME=<path> URL=http://localhost:5173/ node scripts/portraits.mjs
+// CHROME=<path> URL=http://localhost:5173/ node scripts/portraits.mjs [character IDs]
 import {mkdirSync,statSync,writeFileSync} from 'node:fs';
 import {chromium} from 'playwright';
-import {CHARACTERS} from '../src/characters.js';
+import {CHARACTERS,isCharacter} from '../src/characters.js';
 
 const DIR='public/art/characters',WIDTH=300,HEIGHT=380,YAW=Number(process.env.YAW)||215;
+const requested=process.argv.slice(2);
+if(requested.some(id=>!isCharacter(id)))throw Error('Unknown character ID');
+const characters=requested.length?CHARACTERS.filter(({id})=>requested.includes(id)):CHARACTERS;
 mkdirSync(DIR,{recursive:true});
 const browser=await chromium.launch({executablePath:process.env.CHROME,args:['--use-angle=metal','--ignore-gpu-blocklist']});
 const page=await browser.newPage({viewport:{width:WIDTH*3,height:HEIGHT*2}});
@@ -17,7 +20,7 @@ await page.keyboard.press('u');
 await page.waitForTimeout(1500);
 await page.addStyleTag({content:'body>:not(canvas):not(:has(canvas)){visibility:hidden!important}'});
 let total=0;
-for(const {id} of CHARACTERS){
+for(const {id} of characters){
   await page.evaluate(id=>{
     const {game,state,player}=tour,{drone,pilot}=game;
     game.settings.character=id;
@@ -48,4 +51,4 @@ for(const {id} of CHARACTERS){
   total+=statSync(file).size
 }
 await browser.close();
-console.log(`${CHARACTERS.length} portraits, ${total} bytes`);
+console.log(`${characters.length} portraits, ${total} bytes`);

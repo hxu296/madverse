@@ -772,7 +772,7 @@ export class People{
     this.clearance=new Promenade(w);
     this.terrace={agents:[
       Object.assign(company(34.7,7.32,1.43,4,.951,true,.68),{heroEligible:true}),
-      Object.assign(company(36.1,7.47,-1.61,9,1.019,false,.68),{heroEligible:true}),
+      Object.assign(company(36.1,7.47,-1.61,9,1.019,false,.68),{heroEligible:true,character:'m16'}),
       ...guests(w,company)
     ]};
     this.shadows=new Footprints(scene,light);this.lastX=Infinity;this.lastZ=Infinity;
@@ -832,7 +832,7 @@ export class People{
     mesh.name=agent.ride?'Cyclist':agent.seated?'Seated student':'Walker';this.group.add(mesh);
     const walk=agent.ride||agent.idle?null:gait(agent);
     const actor={...agent,mesh,matrices,walk,manner:manner(agent),u,euler:new T.Euler(),close:detail>0,detail,
-      source,crowdSource:source,hero:!!source?.hero,shader};
+      source,crowdSource:source,hero:!!source?.hero&&!source.low,shader};
     if(source)this.dress(actor,detail);
     return actor
   }
@@ -841,7 +841,7 @@ export class People{
     actor.visitor?.shader.dispose();
     actor.visitor=null;
     actor.source=nextSource;
-    actor.hero=!!nextSource.hero;
+    actor.hero=!!nextSource.hero&&!nextSource.low;
     this.dress(actor,detail)
   }
   dress(actor,detail){
@@ -1040,8 +1040,10 @@ export class People{
         actor=this.outfit(agent,detail);
         this.active.set(agent,actor)
       }
-      if(agent.heroEligible&&actor.crowdSource){
-        const heroAsset=detail>0?selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero):null;
+      if(actor.crowdSource&&(agent.heroEligible||actor.crowdSource.low)){
+        // Keep ordinary walkers under the existing two-person fine-detail budget.
+        const showHero=agent.heroEligible?detail>0:high;
+        const heroAsset=showHero?selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero):null;
         const targetSource=heroAsset||actor.crowdSource;
         if(actor.source!==targetSource)this.swapSource(actor,targetSource,detail);
         else if(actor.detail!==detail)this.dress(actor,detail)
