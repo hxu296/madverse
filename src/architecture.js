@@ -91,6 +91,7 @@ import {fuguExterior} from './fugu-exterior.js';
 import {luckysId} from './street-luckys-site.js';
 import {luckys} from './street-luckys.js';
 import {presHouseApartments,presHouseChapel} from './landmark-pres-house.js';
+import {isGreekMansion,greekRowHouse,dressGreekRow} from './greek-row.js';
 
 const streetLandmarks=new Map([
   [eastStop,eastCanopy],[lutherId,luther],
@@ -273,10 +274,18 @@ function buildFacade(m,b,w,lod){
     specialBuilding(m,b,w,lod);
     m.at();return
   }
+  if(isGreekMansion(id)){
+    const from=m.tile.length;
+    greekRowHouse(m,b,w,lod);
+    markWindows(m,id,start);
+    (m.street||=[]).push([from,m.tile.length]);
+    m.at();return
+  }
   const spec=district||rises[id]||academicDoors[id]&&id!==101606150||hasLandmark(id)||historicIds(id)?null:streetSpec(b,w);
   if(spec){
     const from=m.tile.length;
     dressed(m,b,w,lod,spec);
+    dressGreekRow(m,b,w,lod,spec);
     markWindows(m,id,start);
     (m.street||=[]).push([from,m.tile.length]);
     m.at();return
