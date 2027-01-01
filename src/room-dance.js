@@ -1,6 +1,6 @@
 // Original eight-count gestures. Time starts on receipt in this browser.
 // The same standing rig is used by the local view and nearby players.
-import {Matrix4,Vector3} from 'three';
+import {Matrix4,Quaternion,Vector3} from 'three';
 import {danceMs as DANCE_MS} from './presence.js';
 import {clamp,mix} from './geo.js';
 import {reachTarget,shoulderPoint} from './people.js';
@@ -37,7 +37,24 @@ const sides=[['l',-1],['r',1]];
 const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
 const center=new Vector3(),elbow=new Vector3();
-const turn=new Matrix4(),wrist=new Matrix4();
+const dirV=new Vector3(),axisX=new Vector3(),axisZ=new Vector3(),refZ=new Vector3(0,0,-1);
+const turn=new Matrix4(),wrist=new Matrix4(),basis=new Matrix4();
+const qCur=new Quaternion(),qGoal=new Quaternion();
+
+// Raise an arm through the coronal/scapular plane while keeping its local +Z
+// aligned backward with the torso bind frame. This avoids the ~160 deg axial
+// flip of pitch-only swing() that collapses linear-blend shoulder sleeves.
+function liftLimb(bone,p,dx,dy,dz,amount,frame){
+  qCur.setFromRotationMatrix(bone);
+  dirV.set(dx,dy,dz).normalize();
+  axisX.crossVectors(dirV,refZ);
+  if(axisX.lengthSq()<1e-5)axisX.set(1,0,0);else axisX.normalize();
+  axisZ.crossVectors(axisX,dirV).normalize();
+  basis.makeBasis(axisX,dirV,axisZ).premultiply(frame);
+  qGoal.setFromRotationMatrix(basis);
+  qCur.slerp(qGoal,amount);
+  bone.makeRotationFromQuaternion(qCur).setPosition(p)
+}
 
 // Zero-allocation Cubic Hermite evaluator for closed 8-beat keyframe tracks.
 // Each keyframe is [beat, value] or [beat, value, slope] sorted ascending by beat.
@@ -238,30 +255,36 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       out=.26-.07*drive-.08*clap;
       bend=1.52+.68*drive+.34*clap;
       across=-.26+.18*side*dir*sin(t*PI/2)-.14*clap;
-      palm=.24+.22*drive+.28*clap
+      palm=.24+.22*drive+.28*clap;
+      swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);
+      swing(fore,elbow.set(0,.31,0).applyMatrix4(arm),bend,side*across,amount,turn)
     }else if(twist){
       const drive=side*twistDrive;
       up=.16+.31*drive;
       out=.31+.07*drive;
       bend=1.88+.48*drive;
       across=-.36+.22*drive;
-      palm=.44+.26*drive
+      palm=.44+.26*drive;
+      swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);
+      swing(fore,elbow.set(0,.31,0).applyMatrix4(arm),bend,side*across,amount,turn)
     }else{
-      // Asymmetric overhead groove: open celebratory V-angle with alternating roof-pumps
-      // and trailing wrist wave arcs instead of a rigid parallel rectangle.
+      // Asymmetric overhead groove in the natural scapular abduction plane:
+      // keeps upper-arm rotation within ~95 deg of the A-pose shoulder socket
+      // while reaching cleanly overhead with alternating roof-pump & wrist arcs.
       const lift=side<0?liftL:liftR;
       const wave=side<0?waveL:waveR;
       const gate=ease((b-.08)/.85)*ease((7.96-b)/1.05);
       const active=gate*lift;
-      up=.36+2.36*active;
-      out=.54-.12*active+.08*wave*gate;
-      bend=1.68+1.38*active-.22*wave*gate;
-      across=-.12+.18*wave*gate+.08*side*grooveSway;
-      palm=.42+.78*active+.26*wave*gate
+      const armX=side*(.68+.06*active+.06*wave*gate);
+      const armY=-.52+1.26*active+.06*wave*gate;
+      const armZ=.24+.12*active;
+      liftLimb(arm,shoulder,armX,armY,armZ,amount,turn);
+      const foreX=side*(.10+.18*wave*gate-.14*active+.07*side*grooveSway);
+      const foreY=.32+.84*active-.06*wave*gate;
+      const foreZ=.52-.28*active+.05*wave*gate;
+      liftLimb(fore,elbow.set(0,.31,0).applyMatrix4(arm),foreX,foreY,foreZ,amount,turn);
+      palm=.22+.36*active+.18*wave*gate
     }
-    // Keep fingertips clear of pockets as the elbows leave the hips.
-    swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);
-    swing(fore,elbow.set(0,.31,0).applyMatrix4(arm),bend,side*across,amount,turn);
     hand.copy(fore).multiply(wrist.makeRotationY(side*palm*amount))
   }
   return mix(.237,groove?.069:twist?.459:.366,amount)
