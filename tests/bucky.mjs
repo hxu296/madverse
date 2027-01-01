@@ -9,6 +9,9 @@ import {Campus, dist} from '../src/geo.js';
 import {
   decodeBuckyBinary,
   buildWiscSignGeometry,
+  createBuckyMaterials,
+  createBuckyShadow,
+  createWiscSign,
   buckyFragment,
   buckyVertex,
   buckyDepthVertex,
@@ -16,6 +19,8 @@ import {
   BUCKY_JOINT_COUNT,
   JOINT_INDEX
 } from '../src/bucky-model.js';
+import {classify} from '../src/native-surface.js';
+import {writeBuckyShadow, buckyWGSL} from '../src/native-bucky.js';
 import {createPose, evaluatePose, applyRig} from '../src/bucky-pose.js';
 import {
   BASCOM_HOME,
@@ -231,4 +236,70 @@ test('proximity greeting, direct interactions, gesture mirroring, and ineligibil
   assert.equal(brain.nearInteract, false);
   assert.equal(brain.speech, '');
   assert.ok(BUCKY_SLEEP_RADIUS >= 150 && BUCKY_NOTICE_RADIUS === 9 && BUCKY_INTERACT_RADIUS === 4.5);
+});
+
+test('native WebGPU pipeline classifies Bucky mascot, Motion W sign, and articulated shadow cleanly', () => {
+  const lightStub = {u: {}};
+  const {surface, emote, placeholderMap} = createBuckyMaterials(lightStub);
+  const wiscSign = createWiscSign(lightStub);
+  const shadow = createBuckyShadow(lightStub);
+  const dummyGeo = new T.BufferGeometry();
+
+  // Mascot skinned mesh -> specialized surfaceKind 66, blink passed via extra[0]
+  emote.set(0.75, 0.5, 0, 0);
+  const bodyClass = classify(surface, dummyGeo, {name: 'Bascom Hill · Bucky Badger'});
+  assert.equal(bodyClass.kind, 66);
+  assert.equal(bodyClass.transparent, false);
+  assert.equal(bodyClass.extra[0], 0.75);
+  assert.equal(bodyClass.extra[1], 0);
+
+  // Motion "W" sign -> shares specialized surfaceKind 66 (extra[1]=1) with vertex tint colors
+  assert.ok(wiscSign.mesh.geometry.attributes.tint, 'W sign must expose tint vertex colors for native-mesh packing');
+  const signClass = classify(wiscSign.mesh.material, wiscSign.mesh.geometry, wiscSign.mesh);
+  assert.equal(signClass.kind, 66);
+  assert.equal(signClass.transparent, false);
+  assert.equal(signClass.extra[1], 1);
+
+  // Articulated shadow -> specialized surfaceKind 67, transparent, packs 4 mat4x4f into shared poses buffer
+  const shadowClass = classify(shadow.mesh.material, shadow.mesh.geometry, shadow.mesh);
+  assert.equal(shadowClass.kind, 67);
+  assert.equal(shadowClass.transparent, true);
+  assert.ok(shadow.mesh.geometry.boundingSphere && shadow.mesh.geometry.boundingSphere.radius >= 3.5);
+
+  shadow.uniforms.buckySegs.value[0].set(1, 2, 3, 4);
+  shadow.uniforms.buckySegs.value[9].set(9, 8, 7, 6);
+  shadow.uniforms.buckySignSeg.value.set(11, 12, 13, 14);
+  shadow.uniforms.buckySignAlpha.value = 0.85;
+  shadow.uniforms.buckyContacts.value[0].set(-236, 196, 0.16, 1.0);
+  const fakeRenderer = {bones: 5, skin: new Float32Array(64 * 16)};
+  const drawData = new Float32Array(64);
+  assert.equal(writeBuckyShadow(fakeRenderer, drawData, 0, shadow.mesh.material), true);
+  assert.equal(drawData[32], 5);
+  assert.equal(fakeRenderer.bones, 9);
+  const base = 5 * 16;
+  assert.deepEqual([...fakeRenderer.skin.slice(base, base + 4)], [1, 2, 3, 4]);
+  assert.deepEqual([...fakeRenderer.skin.slice(base + 36, base + 40)], [9, 8, 7, 6]);
+  assert.deepEqual([...fakeRenderer.skin.slice(base + 40, base + 44)], [11, 12, 13, 14]);
+  assert.ok(Math.abs(fakeRenderer.skin[base + 44] - 0.85) < 1e-6);
+  assert.deepEqual([...fakeRenderer.skin.slice(base + 48, base + 52)], [-236, 196, Math.fround(0.16), 1]);
+
+  // Verify WGSL shader modules cover mascot PBR, velvet sheen, blink, W sign, and articulated shadow
+  assert.match(buckyWGSL, /fn buckySurface\(/);
+  assert.match(buckyWGSL, /fn buckyVelvet\(/);
+  assert.match(buckyWGSL, /fn buckyShadow\(/);
+  assert.match(buckyWGSL, /textureSample\(detailSheet,\s*clamped,\s*i\.uv\)/);
+
+  // Verify generic LBS skinning normalizes float16 weights in f32 and preserves affine w=1
+  // (prevents 1e-4 weight sum drift from magnifying by 250 m world coordinates on Bascom Hill).
+  const nativeShaderSrc = readFileSync(new URL('../src/native-shader.js', import.meta.url), 'utf8');
+  assert.match(nativeShaderSrc, /w0\/max\(1e-6,w0\.x\+w0\.y\+w0\.z\+w0\.w\)/);
+  assert.match(nativeShaderSrc, /rig\[3\]\.w=1\./);
+
+  placeholderMap.dispose();
+  surface.dispose();
+  wiscSign.mesh.geometry.dispose();
+  wiscSign.mesh.material.dispose();
+  shadow.mesh.geometry.dispose();
+  shadow.mesh.material.dispose();
+  dummyGeo.dispose();
 });

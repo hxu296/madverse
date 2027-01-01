@@ -129,7 +129,8 @@ export function decodeBuckyBinary(buffer) {
   geo.setAttribute('skinIndex', new T.BufferAttribute(skinIndex, 4));
   geo.setAttribute('skinWeight', new T.BufferAttribute(skinWeight, 4));
   geo.setIndex(new T.BufferAttribute(index, 1));
-  geo.computeBoundingSphere();
+  // Generous bounding sphere covering full animated reach (jump, pushups, arms overhead) for safe frustum culling
+  geo.boundingSphere = new T.Sphere(new T.Vector3(0, 0.95, 0), 2.4);
   return geo;
 }
 
@@ -406,8 +407,9 @@ export function createBuckyShadow(light) {
     }
   );
   const mesh = new T.Mesh(g, mat);
+  g.boundingSphere = new T.Sphere(new T.Vector3(), 4.2);
   mesh.name = 'Bucky articulated shadow';
-  mesh.frustumCulled = false;
+  mesh.frustumCulled = true;
   mesh.renderOrder = 10;
   return {mesh, uniforms: shadowUniforms, segs};
 }
@@ -527,7 +529,7 @@ export function buildWiscSignGeometry() {
   const geo = new T.BufferGeometry();
   geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   geo.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
-  geo.setAttribute('aColor', new T.Float32BufferAttribute(col, 3));
+  geo.setAttribute('tint', new T.Float32BufferAttribute(col, 3));
   geo.computeBoundingSphere();
   return geo;
 }
@@ -537,13 +539,13 @@ export function createWiscSign(light) {
   const mat = material(
     {...light.u},
     `
-    attribute vec3 aColor;
+    attribute vec3 tint;
     varying vec3 vP, vN, vColor;
     void main() {
       vec4 w = modelMatrix * vec4(position, 1.0);
       vP = w.xyz;
       vN = normalize(mat3(modelMatrix) * normal);
-      vColor = aColor;
+      vColor = tint;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
     common + physicallyBased + `
@@ -559,6 +561,7 @@ export function createWiscSign(light) {
     }`,
     {side: T.FrontSide}
   );
+  mat.userData.buckySign = true;
   const mesh = new T.Mesh(geo, mat);
   mesh.name = 'Bucky Motion W sign';
   mesh.visible = false;

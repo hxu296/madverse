@@ -121,17 +121,15 @@ test('the flock, map and HUD run the relevant hunt checks',()=>{
 });
 
 test('Bucky Badger mascot files select the bucky and layout checks',()=>{
-  for(const path of ['src/bucky.js','src/bucky-model.js','src/bucky-pose.js','src/bucky-ui.js','src/bucky.css']){
+  for(const path of ['src/bucky.js','src/bucky-model.js','src/bucky-pose.js','src/bucky-ui.js','src/bucky.css',
+    'public/art/bucky.gz','public/art/bucky.webp']){
     const plan=select([path]);
     includes(plan.node,'bucky');
     includes(plan.browser,'madverse');
     assert.ok(!plan.world&&!plan.film&&!plan.portable)
   }
-  for(const path of ['public/art/bucky.gz','public/art/bucky.webp']){
-    const plan=select([path]);
-    includes(plan.node,'bucky');
-    assert.equal(plan.portable,true);
-  }
+  const nativePlan=select(['src/native-bucky.js']);
+  includes(nativePlan.node,'bucky native-shadow');
   assert.deepEqual(select(['tests/bucky.mjs']),{...none,node:'bucky'})
 });
 

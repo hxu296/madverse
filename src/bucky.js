@@ -66,12 +66,13 @@ function groundHeight(world, x, z) {
   return world?.floor ? world.floor(x, z) : 0;
 }
 
+const _slope = {gx: 0, gz: 0};
 function groundSlope(world, x, z) {
-  if (!world?.floor) return {gx: 0, gz: 0};
+  if (!world?.floor) { _slope.gx = 0; _slope.gz = 0; return _slope; }
   const eps = 0.45;
-  const gx = (world.floor(x + eps, z) - world.floor(x - eps, z)) / (2 * eps);
-  const gz = (world.floor(x, z + eps) - world.floor(x, z - eps)) / (2 * eps);
-  return {gx, gz};
+  _slope.gx = (world.floor(x + eps, z) - world.floor(x - eps, z)) / (2 * eps);
+  _slope.gz = (world.floor(x, z + eps) - world.floor(x, z - eps)) / (2 * eps);
+  return _slope;
 }
 
 /**
@@ -383,6 +384,46 @@ const _vA = new T.Vector3();
 const _vB = new T.Vector3();
 const _vLPaw = new T.Vector3();
 const _vRPaw = new T.Vector3();
+// Reusable scratch bounds & projected XZ pair for zero-allocation per-frame shadow updates.
+const _sb = {minX: 0, maxX: 0, minZ: 0, maxZ: 0, ax: 0, az: 0, bx: 0, bz: 0};
+
+function projectShadowPt(world, pt, baseGroundY, ux, uz, isB) {
+  const h0 = Math.max(0, pt.y - baseGroundY);
+  const x0 = pt.x + h0 * ux;
+  const z0 = pt.z + h0 * uz;
+  const gAt = groundHeight(world, x0, z0);
+  const h = clamp(pt.y - gAt, 0, Math.max(0.12, h0 * 1.45));
+  const sx = pt.x + h * ux;
+  const sz = pt.z + h * uz;
+  if (sx < _sb.minX) _sb.minX = sx;
+  if (sx > _sb.maxX) _sb.maxX = sx;
+  if (sz < _sb.minZ) _sb.minZ = sz;
+  if (sz > _sb.maxZ) _sb.maxZ = sz;
+  if (isB) { _sb.bx = sx; _sb.bz = sz; }
+  else { _sb.ax = sx; _sb.az = sz; }
+}
+
+function writeShadowSeg(world, pm, worldMat, segOut, baseGroundY, ux, uz, jA, ax, ay, az, jB, bx, by, bz) {
+  _vA.set(ax, ay, az).applyMatrix4(pm[jA]).applyMatrix4(worldMat);
+  _vB.set(bx, by, bz).applyMatrix4(pm[jB]).applyMatrix4(worldMat);
+  projectShadowPt(world, _vA, baseGroundY, ux, uz, false);
+  projectShadowPt(world, _vB, baseGroundY, ux, uz, true);
+  segOut.set(_sb.ax, _sb.az, _sb.bx, _sb.bz);
+}
+
+function writeShadowContact(world, pm, worldMat, contactOut, jIdx, lx, ly, lz, radius) {
+  _vA.set(lx, ly, lz).applyMatrix4(pm[jIdx]).applyMatrix4(worldMat);
+  const gY = groundHeight(world, _vA.x, _vA.z);
+  const lift = Math.max(0, _vA.y - gY);
+  const alpha = clamp(1 - lift / 0.14);
+  contactOut.set(_vA.x, _vA.z, radius, alpha);
+  if (alpha > 0.02) {
+    if (_vA.x < _sb.minX) _sb.minX = _vA.x;
+    if (_vA.x > _sb.maxX) _sb.maxX = _vA.x;
+    if (_vA.z < _sb.minZ) _sb.minZ = _vA.z;
+    if (_vA.z > _sb.maxZ) _sb.maxZ = _vA.z;
+  }
+}
 
 export class Bucky {
   constructor(scene, world, light) {
@@ -404,7 +445,7 @@ export class Bucky {
 
     this.mesh = new T.Mesh(this.geometry, surface);
     this.mesh.name = 'Bascom Hill · Bucky Badger';
-    this.mesh.frustumCulled = false;
+    this.mesh.frustumCulled = true;
     this.mesh.visible = false;
 
     this.wiscSign = createWiscSign(light);
@@ -537,50 +578,23 @@ export class Bucky {
       const worldMat = this.mesh.matrix;
       const pm = this.poseMatrices;
       const baseGroundY = b.y;
+      const segVals = uniforms.buckySegs.value;
+      const contactVals = uniforms.buckyContacts.value;
 
-      let minX = b.x - 0.35, maxX = b.x + 0.35;
-      let minZ = b.z - 0.35, maxZ = b.z + 0.35;
-      const expand = (wx, wz) => {
-        if (wx < minX) minX = wx;
-        if (wx > maxX) maxX = wx;
-        if (wz < minZ) minZ = wz;
-        if (wz > maxZ) maxZ = wz;
-      };
-
-      const worldPt = (out, jointIdx, lx, ly, lz) =>
-        out.set(lx, ly, lz).applyMatrix4(pm[jointIdx]).applyMatrix4(worldMat);
-
-      const projectXZ = (pt) => {
-        const h0 = Math.max(0, pt.y - baseGroundY);
-        const x0 = pt.x + h0 * ux;
-        const z0 = pt.z + h0 * uz;
-        const gAt = groundHeight(this.world, x0, z0);
-        const h = clamp(pt.y - gAt, 0, Math.max(0.12, h0 * 1.45));
-        const sx = pt.x + h * ux;
-        const sz = pt.z + h * uz;
-        expand(sx, sz);
-        return [sx, sz];
-      };
-
-      const setSeg = (slot, jA, ax, ay, az, jB, bx, by, bz) => {
-        worldPt(_vA, jA, ax, ay, az);
-        worldPt(_vB, jB, bx, by, bz);
-        const [pAx, pAz] = projectXZ(_vA);
-        const [pBx, pBz] = projectXZ(_vB);
-        uniforms.buckySegs.value[slot].set(pAx, pAz, pBx, pBz);
-      };
+      _sb.minX = b.x - 0.35; _sb.maxX = b.x + 0.35;
+      _sb.minZ = b.z - 0.35; _sb.maxZ = b.z + 0.35;
 
       const J = JOINT_INDEX;
-      setSeg(0, J.torso, 0, 0.0, 0, J.torso, 0, 0.46, 0);
-      setSeg(1, J.head, 0, 0.18, 0.03, J.head, 0, 0.38, 0.02);
-      setSeg(2, J.lUpperArm, 0, -0.02, 0, J.lForearm, 0, 0, 0);
-      setSeg(3, J.lForearm, 0, 0, 0, J.lPaw, 0, -0.08, 0);
-      setSeg(4, J.rUpperArm, 0, -0.02, 0, J.rForearm, 0, 0, 0);
-      setSeg(5, J.rForearm, 0, 0, 0, J.rPaw, 0, -0.08, 0);
-      setSeg(6, J.lThigh, 0, -0.02, 0, J.lShin, 0, 0, 0);
-      setSeg(7, J.lShin, 0, 0, 0, J.lFoot, 0, -0.08, 0.02);
-      setSeg(8, J.rThigh, 0, -0.02, 0, J.rShin, 0, 0, 0);
-      setSeg(9, J.rShin, 0, 0, 0, J.rFoot, 0, -0.08, 0.02);
+      writeShadowSeg(this.world, pm, worldMat, segVals[0], baseGroundY, ux, uz, J.torso, 0, 0.0, 0, J.torso, 0, 0.46, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[1], baseGroundY, ux, uz, J.head, 0, 0.18, 0.03, J.head, 0, 0.38, 0.02);
+      writeShadowSeg(this.world, pm, worldMat, segVals[2], baseGroundY, ux, uz, J.lUpperArm, 0, -0.02, 0, J.lForearm, 0, 0, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[3], baseGroundY, ux, uz, J.lForearm, 0, 0, 0, J.lPaw, 0, -0.08, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[4], baseGroundY, ux, uz, J.rUpperArm, 0, -0.02, 0, J.rForearm, 0, 0, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[5], baseGroundY, ux, uz, J.rForearm, 0, 0, 0, J.rPaw, 0, -0.08, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[6], baseGroundY, ux, uz, J.lThigh, 0, -0.02, 0, J.lShin, 0, 0, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[7], baseGroundY, ux, uz, J.lShin, 0, 0, 0, J.lFoot, 0, -0.08, 0.02);
+      writeShadowSeg(this.world, pm, worldMat, segVals[8], baseGroundY, ux, uz, J.rThigh, 0, -0.02, 0, J.rShin, 0, 0, 0);
+      writeShadowSeg(this.world, pm, worldMat, segVals[9], baseGroundY, ux, uz, J.rShin, 0, 0, 0, J.rFoot, 0, -0.08, 0.02);
 
       // Project the 3D Motion "W" sign into the ground shadow while active
       uniforms.buckySignAlpha.value = showSign ? signScale : 0.0;
@@ -588,39 +602,33 @@ export class Bucky {
         const sp = signMesh.position;
         _vA.set(sp.x - 0.24 * signScale, sp.y, sp.z).applyMatrix4(worldMat);
         _vB.set(sp.x + 0.24 * signScale, sp.y, sp.z).applyMatrix4(worldMat);
-        const [sAx, sAz] = projectXZ(_vA);
-        const [sBx, sBz] = projectXZ(_vB);
-        uniforms.buckySignSeg.value.set(sAx, sAz, sBx, sBz);
+        projectShadowPt(this.world, _vA, baseGroundY, ux, uz, false);
+        projectShadowPt(this.world, _vB, baseGroundY, ux, uz, true);
+        uniforms.buckySignSeg.value.set(_sb.ax, _sb.az, _sb.bx, _sb.bz);
       }
 
       // Per-foot and per-paw ground contact AO (raised foot cleanly loses its contact AO)
-      const setContact = (slot, jIdx, lx, ly, lz, radius) => {
-        worldPt(_vA, jIdx, lx, ly, lz);
-        const gY = groundHeight(this.world, _vA.x, _vA.z);
-        const lift = Math.max(0, _vA.y - gY);
-        const alpha = clamp(1 - lift / 0.14);
-        uniforms.buckyContacts.value[slot].set(_vA.x, _vA.z, radius, alpha);
-        if (alpha > 0.02) expand(_vA.x, _vA.z);
-      };
-      setContact(0, J.lFoot, 0, -0.115, 0.035, 0.16);
-      setContact(1, J.rFoot, 0, -0.115, 0.035, 0.16);
-      setContact(2, J.lPaw, 0, -0.07, 0, 0.11);
-      setContact(3, J.rPaw, 0, -0.07, 0, 0.11);
+      writeShadowContact(this.world, pm, worldMat, contactVals[0], J.lFoot, 0, -0.115, 0.035, 0.16);
+      writeShadowContact(this.world, pm, worldMat, contactVals[1], J.rFoot, 0, -0.115, 0.035, 0.16);
+      writeShadowContact(this.world, pm, worldMat, contactVals[2], J.lPaw, 0, -0.07, 0, 0.11);
+      writeShadowContact(this.world, pm, worldMat, contactVals[3], J.rPaw, 0, -0.07, 0, 0.11);
 
       const margin = 0.70;
-      const x0 = minX - margin, x1 = maxX + margin;
-      const z0 = minZ - margin, z1 = maxZ + margin;
+      const x0 = _sb.minX - margin, x1 = _sb.maxX + margin;
+      const z0 = _sb.minZ - margin, z1 = _sb.maxZ + margin;
       const posAttr = mesh.geometry.attributes.position;
       let idx = 0;
       for (let r = 0; r <= segs; r++) {
         const wz = z0 + (r / segs) * (z1 - z0);
         for (let c = 0; c <= segs; c++) {
           const wx = x0 + (c / segs) * (x1 - x0);
-          const wy = groundHeight(this.world, wx, wz) + 0.012;
+          const wy = groundHeight(this.world, wx, wz) + 0.019;
           posAttr.setXYZ(idx++, wx, wy, wz);
         }
       }
       posAttr.needsUpdate = true;
+      mesh.geometry.boundingSphere.center.set((x0 + x1) * 0.5, b.y, (z0 + z1) * 0.5);
+      mesh.geometry.boundingSphere.radius = Math.max(2.2, Math.hypot(x1 - x0, z1 - z0) * 0.55 + 1.0);
     }
   }
 
