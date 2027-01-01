@@ -83,6 +83,8 @@ export function parseHeroGLB(buffer){
   geometry.boundingSphere=new T.Sphere(new T.Vector3(0,.94,0),1.45);
   geometry.name='Hero avatar '+meta.id;
 
+  // Optional CPU-only ray indices reuse the visible crowd's attributes.
+  const rayIndices=meta.rayIndices===undefined?null:accessor(meta.rayIndices).array;
   const imageSlice=i=>{
     const img=gltf.images?.[i];
     if(!img||img.bufferView==null)return null;
@@ -97,7 +99,7 @@ export function parseHeroGLB(buffer){
   return {
     id:meta.id,
     hero:true,
-    geometry,
+    geometry,rayIndices,
     joints:meta.joints,
     opacity:!!meta.opacity,
     vertices:meta.vertices??geometry.attributes.position.count,
@@ -118,6 +120,7 @@ export async function decodeHeroGLB(buffer){
     id:parsed.id,
     hero:true,
     geometry:parsed.geometry,
+    rayIndices:parsed.rayIndices,
     joints:parsed.joints,
     opacity:parsed.opacity,
     vertices:parsed.vertices,
@@ -129,7 +132,7 @@ export async function decodeHeroGLB(buffer){
 }
 
 const PROFILE_MODELS={f14:'hero-f',m04:'m04',m16:'hero-m'};
-const revision='?v=hero3';
+const revision='?v=hero4';
 const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
 
 export async function loadCrowdAvatars(){

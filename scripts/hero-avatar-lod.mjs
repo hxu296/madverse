@@ -7,100 +7,68 @@ import {join} from 'node:path';
 import {MeshoptSimplifier} from 'three/addons/libs/meshopt_simplifier.module.js';
 import {parseHeroGLB} from '../src/hero-avatars.js';
 
-const [source,near,far]=process.argv.slice(2);
-if(!source||!near||!far)throw Error('Usage: node scripts/hero-avatar-lod.mjs source.glb near.glb far.glb');
-const raw=readFileSync(source);
-const jsonEnd=20+raw.readUInt32LE(12);
-const file=JSON.parse(raw.toString('utf8',20,jsonEnd));
-const bin=raw.subarray(jsonEnd+8);
-const {geometry}=parseHeroGLB(raw);
-const {position,normal,uv,jointIds,weights}=geometry.attributes;
-const indices=geometry.index.array;
-
-// Weight each actual bone. Influence slots are sorted independently at
-// each vertex, so comparing four raw slots would penalize equivalent rigs.
-const stride=20;
-const attributes=new Float32Array(position.count*stride);
-for(let i=0;i<position.count;i++){
-  const start=i*stride;
-  attributes[start]=uv.getX(i);
-  attributes[start+1]=uv.getY(i);
-  for(let j=0;j<4;j++)attributes[start+2+jointIds.getComponent(i,j)]+=weights.getComponent(i,j);
-  for(let j=0;j<3;j++)attributes[start+17+j]=normal.getComponent(i,j);
-}
-const costs=[.10,.10,...Array(15).fill(.04),.012,.012,.012];
 const align=n=>(n+3)&~3;
 await MeshoptSimplifier.ready;
 
-const temp=mkdtempSync(join(tmpdir(),'madverse-avatar-lod-'));
-try{
-  for(const [i,image] of file.images.entries()){
-    const inPath=join(temp,`${i}.webp`);
-    const view=file.bufferViews[image.bufferView];
-    writeFileSync(inPath,bin.subarray(view.byteOffset,view.byteOffset+view.byteLength));
-    execFileSync('dwebp',[inPath,'-quiet','-o',join(temp,`${i}.png`)]);
-  }
-  writeLevel(near,24000,.018,[1024,512]);
-  writeLevel(far,2600,.060,[256,128]);
-}finally{
-  rmSync(temp,{recursive:true,force:true});
+const [source,near,far]=process.argv.slice(2);
+if(source==='--rays'){
+  // Rebuild just the reflection indices without transcoding existing WebP images.
+  if(!near)throw Error('Usage: node scripts/hero-avatar-lod.mjs --rays <crowd.glb> ...');
+  for(const file of process.argv.slice(3))writeFileSync(file,withRayIndices(readFileSync(file)));
+}else{
+  if(!source||!near||!far)throw Error('Usage: node scripts/hero-avatar-lod.mjs source.glb near.glb far.glb');
+  build(source,near,far)
 }
 
-function writeLevel(output,triangles,error,sizes){
+function simplify(geometry,triangles,error){
+  const {position,normal,uv,jointIds,weights}=geometry.attributes;
+  const indices=geometry.index.array;
+
+  // Weight each actual bone. Influence slots are sorted independently at
+  // each vertex, so comparing four raw slots would penalize equivalent rigs.
+  const stride=20;
+  const attributes=new Float32Array(position.count*stride);
+  for(let i=0;i<position.count;i++){
+    const start=i*stride;
+    attributes[start]=uv.getX(i);
+    attributes[start+1]=uv.getY(i);
+    for(let j=0;j<4;j++)attributes[start+2+jointIds.getComponent(i,j)]+=weights.getComponent(i,j);
+    for(let j=0;j<3;j++)attributes[start+17+j]=normal.getComponent(i,j);
+  }
+  const costs=[.10,.10,...Array(15).fill(.04),.012,.012,.012];
   const [result]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
     attributes,stride,costs,null,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
-  if(!result.length)throw Error(`No triangles for ${output}`);
-  const vertices=[...new Set(result)].sort((a,b)=>a-b);
-  const remap=new Map(vertices.map((vertex,index)=>[vertex,index]));
-  const gltf=structuredClone(file);
-  const primitive=gltf.meshes[0].primitives[0];
-  const editedViews=new Map();
-  for(const index of Object.values(primitive.attributes)){
-    const accessor=gltf.accessors[index];
-    const view=gltf.bufferViews[accessor.bufferView];
-    const elementBytes=view.byteLength/accessor.count;
-    const packed=Buffer.allocUnsafe(vertices.length*elementBytes);
-    for(const [i,vertex] of vertices.entries()){
-      const start=view.byteOffset+vertex*elementBytes;
-      bin.copy(packed,i*elementBytes,start,start+elementBytes);
-    }
-    if(accessor.min&&accessor.max){
-      accessor.min=[Infinity,Infinity,Infinity];
-      accessor.max=[-Infinity,-Infinity,-Infinity];
-      for(const vertex of vertices)for(let axis=0;axis<3;axis++){
-        const p=position.getComponent(vertex,axis);
-        accessor.min[axis]=Math.min(accessor.min[axis],p);
-        accessor.max[axis]=Math.max(accessor.max[axis],p);
-      }
-    }
-    accessor.count=vertices.length;
-    editedViews.set(accessor.bufferView,packed);
+  return result
+}
+
+// The two visible tiers share a rig. A separate index stream over the
+// crowd vertices keeps both in the existing 2,000-face moving BVH slot.
+function withRayIndices(raw){
+  const jsonEnd=20+raw.readUInt32LE(12);
+  const gltf=JSON.parse(raw.toString('utf8',20,jsonEnd));
+  const meta=gltf.meshes[0].extras.madverse;
+  const {geometry}=parseHeroGLB(raw);
+  if(geometry.index.count>2700*3)throw Error('Expected a crowd GLB');
+  const indices=simplify(geometry,1960,.06);
+  if(!indices.length||indices.length>2000*3)throw Error('Avatar exceeds ray face budget');
+  const packed=Buffer.alloc(indices.length*2);
+  for(const [i,n] of indices.entries())packed.writeUInt16LE(n,i*2);
+  // This private accessor always occupies the final buffer view.
+  if(meta.rayIndices===undefined){
+    meta.rayIndices=gltf.accessors.length;
+    gltf.accessors.push({bufferView:gltf.bufferViews.length,componentType:5123,type:'SCALAR'});
+    gltf.bufferViews.push({buffer:0,byteOffset:gltf.buffers[0].byteLength});
   }
-  const indexAccessor=gltf.accessors[primitive.indices];
-  const packedIndices=Buffer.allocUnsafe(result.length*2);
-  for(const [i,index] of result.entries())packedIndices.writeUInt16LE(remap.get(index),i*2);
-  indexAccessor.count=result.length;
-  if(indexAccessor.min)indexAccessor.min=[0];
-  if(indexAccessor.max)indexAccessor.max=[vertices.length-1];
-  editedViews.set(indexAccessor.bufferView,packedIndices);
-  for(const [i,image] of gltf.images.entries()){
-    const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
-    execFileSync('cwebp',['-quiet','-q',i?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
-    editedViews.set(image.bufferView,readFileSync(out));
-  }
-  Object.assign(gltf.meshes[0].extras.madverse,{
-    vertices:vertices.length,triangles:result.length/3,indices:result.length,
-    atlasSize:[sizes[0],sizes[0]],surfaceSize:[sizes[1],sizes[1]]
-  });
-  let offset=0;
-  const chunks=[];
-  for(const [i,view] of gltf.bufferViews.entries()){
-    const data=editedViews.get(i)??bin.subarray(view.byteOffset,view.byteOffset+view.byteLength);
-    chunks.push(data,Buffer.alloc(align(data.length)-data.length));
-    view.byteOffset=offset;
-    view.byteLength=data.length;
-    offset+=align(data.length);
-  }
+  const acc=gltf.accessors[meta.rayIndices],view=gltf.bufferViews[acc.bufferView];
+  if(acc.bufferView!==gltf.bufferViews.length-1)throw Error('Unexpected ray buffer layout');
+  acc.count=indices.length;
+  view.byteLength=packed.length;
+  const off=jsonEnd+8;
+  return encode(gltf,[raw.subarray(off,off+view.byteOffset),packed,Buffer.alloc(align(packed.length)-packed.length)])
+}
+
+function encode(gltf,chunks){
+  const offset=chunks.reduce((n,c)=>n+c.length,0);
   gltf.buffers[0].byteLength=offset;
   const json=Buffer.from(JSON.stringify(gltf));
   const head=Buffer.alloc(20);
@@ -112,7 +80,87 @@ function writeLevel(output,triangles,error,sizes){
   const chunk=Buffer.alloc(8);
   chunk.writeUInt32LE(offset,0);
   chunk.writeUInt32LE(0x004e4942,4);
-  const out=Buffer.concat([head,json,Buffer.alloc(align(json.length)-json.length,32),chunk,...chunks]);
-  writeFileSync(output,out);
-  console.log(`${output}: ${result.length/3} triangles, ${Math.round(out.length/1024)} KiB`);
+  return Buffer.concat([head,json,Buffer.alloc(align(json.length)-json.length,32),chunk,...chunks]);
+}
+
+function build(source,near,far){
+  const raw=readFileSync(source);
+  const jsonEnd=20+raw.readUInt32LE(12);
+  const file=JSON.parse(raw.toString('utf8',20,jsonEnd));
+  const bin=raw.subarray(jsonEnd+8);
+  const {geometry}=parseHeroGLB(raw);
+  const {position}=geometry.attributes;
+  const temp=mkdtempSync(join(tmpdir(),'madverse-avatar-lod-'));
+  try{
+    for(const [i,image] of file.images.entries()){
+      const inPath=join(temp,`${i}.webp`);
+      const view=file.bufferViews[image.bufferView];
+      writeFileSync(inPath,bin.subarray(view.byteOffset,view.byteOffset+view.byteLength));
+      execFileSync('dwebp',[inPath,'-quiet','-o',join(temp,`${i}.png`)]);
+    }
+    writeLevel(near,24000,.018,[1024,512]);
+    writeLevel(far,2600,.060,[256,128]);
+  }finally{
+    rmSync(temp,{recursive:true,force:true});
+  }
+
+  function writeLevel(output,triangles,error,sizes){
+    const result=simplify(geometry,triangles,error);
+    if(!result.length)throw Error(`No triangles for ${output}`);
+    const vertices=[...new Set(result)].sort((a,b)=>a-b);
+    const remap=new Map(vertices.map((vertex,index)=>[vertex,index]));
+    const gltf=structuredClone(file);
+    const primitive=gltf.meshes[0].primitives[0];
+    const editedViews=new Map();
+    for(const index of Object.values(primitive.attributes)){
+      const accessor=gltf.accessors[index];
+      const view=gltf.bufferViews[accessor.bufferView];
+      const elementBytes=view.byteLength/accessor.count;
+      const packed=Buffer.allocUnsafe(vertices.length*elementBytes);
+      for(const [i,vertex] of vertices.entries()){
+        const start=view.byteOffset+vertex*elementBytes;
+        bin.copy(packed,i*elementBytes,start,start+elementBytes);
+      }
+      if(accessor.min&&accessor.max){
+        accessor.min=[Infinity,Infinity,Infinity];
+        accessor.max=[-Infinity,-Infinity,-Infinity];
+        for(const vertex of vertices)for(let axis=0;axis<3;axis++){
+          const p=position.getComponent(vertex,axis);
+          accessor.min[axis]=Math.min(accessor.min[axis],p);
+          accessor.max[axis]=Math.max(accessor.max[axis],p);
+        }
+      }
+      accessor.count=vertices.length;
+      editedViews.set(accessor.bufferView,packed);
+    }
+    const indexAccessor=gltf.accessors[primitive.indices];
+    const packedIndices=Buffer.allocUnsafe(result.length*2);
+    for(const [i,index] of result.entries())packedIndices.writeUInt16LE(remap.get(index),i*2);
+    indexAccessor.count=result.length;
+    if(indexAccessor.min)indexAccessor.min=[0];
+    if(indexAccessor.max)indexAccessor.max=[vertices.length-1];
+    editedViews.set(indexAccessor.bufferView,packedIndices);
+    for(const [i,image] of gltf.images.entries()){
+      const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
+      execFileSync('cwebp',['-quiet','-q',i?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
+      editedViews.set(image.bufferView,readFileSync(out));
+    }
+    Object.assign(gltf.meshes[0].extras.madverse,{
+      vertices:vertices.length,triangles:result.length/3,indices:result.length,
+      atlasSize:[sizes[0],sizes[0]],surfaceSize:[sizes[1],sizes[1]]
+    });
+    let offset=0;
+    const chunks=[];
+    for(const [i,view] of gltf.bufferViews.entries()){
+      const data=editedViews.get(i)??bin.subarray(view.byteOffset,view.byteOffset+view.byteLength);
+      chunks.push(data,Buffer.alloc(align(data.length)-data.length));
+      view.byteOffset=offset;
+      view.byteLength=data.length;
+      offset+=align(data.length);
+    }
+    const rawLevel=encode(gltf,chunks);
+    const out=output===far?withRayIndices(rawLevel):rawLevel;
+    writeFileSync(output,out);
+    console.log(`${output}: ${result.length/3} triangles, ${Math.round(out.length/1024)} KiB`);
+  }
 }

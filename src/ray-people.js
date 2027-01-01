@@ -20,7 +20,7 @@ export function motionRows(count){
 // Sample the diffuse map at the centre of each small triangle. The
 // reflected silhouette has the same shape, clothing and pose as the
 // distant visible model. This pass omits facial expressions and props.
-function swatches(image){
+function swatches(image,hero){
   if(!image||typeof document==='undefined')return null;
   const canvas=document.createElement('canvas');
   const w=canvas.width=144,h=canvas.height=216;
@@ -28,19 +28,28 @@ function swatches(image){
   g.imageSmoothingQuality='high';g.drawImage(image,0,0,w,h);
   const p=g.getImageData(0,0,w,h).data;
   return (u,v,part)=>{
-    const x=part?(part-1+u)*.5:u;
-    const y=part?v/3:(1+v*2)/3;
+    const x=hero?u:part?(part-1+u)*.5:u;
+    const y=hero?v:part?v/3:(1+v*2)/3;
     const k=4*(Math.max(0,Math.min(h-1,Math.floor((1-y)*h)))*w+Math.max(0,Math.min(w-1,Math.floor(x*w))));
     return [p[k]/255,p[k+1]/255,p[k+2]/255,p[k+3]/255]
   }
 }
+// Both visible GLB tiers use the crowd rig and direct albedo UVs. Keep
+// reflection indices separate from the geometry selected for rasterization.
+function reflectionSource(actor){
+  const asset=actor.visitor?.asset;
+  if(!asset?.hero)return asset?.distant?asset:null;
+  const crowd=actor.crowdSource??asset;
+  return crowd.rayIndices?crowd:null
+}
 function prepare(model){
   if(cache.has(model))return cache.get(model);
-  const g=model.distant;
-  if(!g||g.index.count>faceBudget*3)return null;
-  const idx=g.index.array,{position,uv,region,jointIds,weights,mimic}=g.attributes;
+  const g=model.hero?model.geometry:model.distant;
+  const idx=model.hero?model.rayIndices:g.index.array;
+  if(idx.length>faceBudget*3)return null;
+  const {position,uv,region,jointIds,weights,mimic}=g.attributes;
   const pos=position.array;
-  const paint=swatches(model.map?.image);
+  const paint=swatches(model.map?.image,model.hero);
   const source=new Float32Array(idx.length/3*16);
   let count=0;
   for(let i=0;i<idx.length;i+=3){
@@ -50,7 +59,7 @@ function prepare(model){
     const v=(uv.getY(a)+uv.getY(b)+uv.getY(c))/3;
     // Additional layers store linear colour in the three former face
     // channels. Their UVs describe the fabric weave, not an atlas tile.
-    const layer=part===0&&mimic?.getW(a)>.5;
+    const layer=!model.hero&&part===0&&mimic?.getW(a)>.5;
     const col=layer?[
       (mimic.getX(a)+mimic.getX(b)+mimic.getX(c))/3,
       (mimic.getY(a)+mimic.getY(b)+mimic.getY(c))/3,
@@ -65,7 +74,7 @@ function prepare(model){
     source[k+3]=packColor(...col);
     // The dye mask excludes hands and base layers. Older body streams
     // have no tag in channel three and retain the original waist cutoff.
-    if(!part&&!layer)source[k+14]=mimic?.getZ(a)>.9?
+    if(!model.hero&&!part&&!layer)source[k+14]=mimic?.getZ(a)>.9?
       Math.round((mimic.getX(a)+mimic.getX(b)+mimic.getX(c))*85):
       (pos[3*a+1]>model.joints.Pelvis[1]?255:0);
     source[k+15]=i;count++
@@ -198,7 +207,9 @@ export function refitPeople(texture,range,start,actors,limit,extra=[],renderer=n
   let end=start,items=[];
   for(const actor of actors){
     if(items.length>=limit)break;
-    const model=prepare(actor.visitor.asset);
+    const asset=reflectionSource(actor);
+    if(!asset)continue;
+    const model=prepare(asset);
     if(!model||!model.count)continue;
     items.push({actor,model});end+=model.size
   }
@@ -251,7 +262,7 @@ export class MovingField{
     if(!u.rayHeader.value.x||(!limit&&!extra.length)||!first){u.rayMoving.value.set(0,0);return}
     const map=game.life.people.active,near=[],eye=game.camera.position;
     for(const actor of map.values()){
-      if(actor.mesh.visible&&actor.visitor?.asset?.distant&&actor.u.alpha.value>.51&&
+      if(actor.mesh.visible&&reflectionSource(actor)&&actor.u.alpha.value>.51&&
         actor.mesh.position.distanceToSquared(eye)<14*14)near.push(actor)
     }
     near.sort((a,b)=>a.mesh.position.distanceToSquared(eye)-b.mesh.position.distanceToSquared(eye));

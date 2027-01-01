@@ -16,6 +16,10 @@ import {People} from '../src/people.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {Company} from '../src/room-avatars.js';
 import {writeVisitor,visitorWGSL} from '../src/native-visitors.js';
+import {textureWidth} from '../src/ray-bvh.js';
+import {MovingField,motionRows,refitPeople} from '../src/ray-people.js';
+import {motionRefitter} from '../src/motion-kernel.js';
+import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
 const HERO_FILES=['hero-f','hero-m','m04'];
@@ -118,6 +122,9 @@ for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'her
   assert.deepEqual(low.joints,heroes.get(nearKey).joints,`${character} uses the same bind points in both levels`);
   assert(low.triangles>1500&&low.triangles<=2700,`${character} crowd triangle budget`);
   assert(low.byteLength<200*1024,`${character} crowd download budget`);
+  assert(low.rayIndices instanceof Uint16Array&&low.rayIndices.length%3===0);
+  assert(low.rayIndices.length>=1500*3&&low.rayIndices.length<=2000*3);
+  assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
   crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
 }
 
@@ -168,6 +175,39 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     {mode,x:i*1.2,z:10,y:0,yaw:180,forward:0,side:0,interior:0,character},
     Infinity,2,.016,d,q);
   const updated=[...crowdModels.keys()];
+  // The moving ray field uses the same skinned, crowd-sized proxy at both
+  // distances. Exercise the candidate filter as well as the two refitters.
+  assert(await pavement().ready);
+  const kernel=motionRefitter();
+  const start=3*textureWidth,height=3+motionRows(5);
+  const atlas=()=>new T.DataTexture(new Float32Array(textureWidth*height*4).fill(7),
+    textureWidth,height,T.RGBAFormat,T.FloatType);
+  for(const d of [20,10]){
+    company.begin();
+    for(let i=0;i<5;i++)draw(updated[i%3],i,'walk',d,2);
+    company.end();
+    const active=new Map([...company.records].map(([key,r])=>[key,r.actor]));
+    const actors=[...active.values()];
+    assert(actors.every(a=>!!a.hero===(d===10)));
+    const cpu=atlas(),wasm=atlas(),range=new T.Vector2();
+    const js=refitPeople(cpu,range,start,actors,5,[],null,null);
+    assert.equal(js.people,5);
+    assert(js.rows<=motionRows(5)&&js.faces<=10000);
+    let calls=0;
+    const rust=refitPeople(wasm,range,start,actors,5,[],null,(...args)=>{
+      calls++;
+      assert.equal(kernel(...args),true);
+      return true
+    });
+    assert.equal(calls,5);
+    assert.deepEqual(rust,js);
+    assert(Buffer.from(cpu.image.data.buffer).equals(Buffer.from(wasm.image.data.buffer)));
+    const moving=new MovingField();
+    const u={rayHeader:{value:new T.Vector2(1,1)},rayMoving:{value:range},rayAtlas:{value:cpu}};
+    moving.update({light:{u},life:{people:{active}},camera:new T.PerspectiveCamera()},start,5);
+    assert.equal(moving.stats.people,5);
+    assert.equal(moving.stats.faces,js.faces);
+  }
   for(const [q,cap] of [[2,12],[0,6]]){
     company.begin();
     for(let i=0;i<18;i++)draw(updated[i%updated.length],i,'walk',10,q);
