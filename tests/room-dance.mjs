@@ -7,7 +7,7 @@ import * as T from 'three';
 import {CHARACTERS} from '../src/characters.js';
 import {People} from '../src/people.js';
 import {Company} from '../src/room-avatars.js';
-import {DANCES,DANCE_MS,danceBeat} from '../src/room-dance.js';
+import {DANCES,DANCE_CLIPS,DANCE_MS,danceBeat,sampleClip} from '../src/room-dance.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {parts,position} from './visitor-skin.mjs';
 
@@ -37,6 +37,21 @@ const shoes=actor=>sides.map(s=>actor.matrices[s+'shoe']);
 const fresh=kind=>peer.dance={kind,started:start};
 assert.deepEqual(DANCES.map(v=>v.kind),['step','twist','groove']);
 assert.equal(DANCE_MS,4800);
+for(const {kind} of DANCES){
+  const clip=DANCE_CLIPS[kind];
+  assert(clip,'keyframed clip for '+kind);
+  for(const [name,track] of Object.entries(clip)){
+    const startVal=sampleClip(track,0),endVal=sampleClip(track,8);
+    assert(Math.abs(startVal-endVal)<1e-6,`${kind}.${name} loop mismatch ${startVal} vs ${endVal}`);
+    let lo=Infinity,hi=-Infinity;
+    for(let b=0;b<=8;b+=.25){
+      const v=sampleClip(track,b);
+      assert(Number.isFinite(v),`${kind}.${name} non-finite at beat ${b}`);
+      lo=Math.min(lo,v);hi=Math.max(hi,v)
+    }
+    assert(hi-lo>.01,`${kind}.${name} flat keyframe track`)
+  }
+}
 const stats={poses:0,wristSpeed:0,hipSpeed:0,minSole:1,maxSole:-1,tipSlip:0};
 for(const {id} of CHARACTERS){
   peer.character=id;
