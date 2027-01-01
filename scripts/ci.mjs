@@ -38,12 +38,12 @@ const suites={
   paint:{browser:'crossing-mask'},
   roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
-  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation'},
+  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
   native:{node:'building-morph district-buffers level-stream native-contact-mask native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
-    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery'},
-  optics:{browser:'optics native-lens'},
-  indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore',browser:'indoor-layout'},
-  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
+    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
+  optics:{browser:'optics native-lens renderer-parity'},
+  indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore',browser:'indoor-layout renderer-parity'},
+  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
 };
@@ -224,7 +224,7 @@ export function testJobs({node,browser,portable}){
     if(node)lane('Node',node);
     const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
     for(const test of tests){
-      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
+      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery','renderer-parity'].includes(test)?road:
         ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail','native-livery'].includes(test)?lake:ui;
       group.browser+=(group.browser?' ':'')+test
     }
