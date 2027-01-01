@@ -63,6 +63,7 @@ import {waters} from './district-waters.js';
 import {waterScience} from './district-water-science.js';
 import {hasler} from './district-hasler.js';
 import {bakke} from './district-bakke.js';
+import {nick,nickId} from './district-nick.js';
 import {levy} from './district-levy.js';
 import {chemistryId,shainDoor} from './chemistry-site.js';
 import {chemistryLobby} from './district-chemistry.js';
@@ -106,7 +107,7 @@ const streetLandmarks=new Map([
   [37516017,stockPavilion],
   [38856035,babcockHall],
   [37749302,hasler],[37749299,waterScience],
-  [1391651477,morgridge],[1531310168,levy],[916831421,bakke],
+  [1391651477,morgridge],[1531310168,levy],[916831421,bakke],[nickId,nick],
   [153060483,grainger],[153060489,vilas],[-2075103,mosse],
   [153630414,witte],[39201164,chadbourne],[153640713,sellery],[153063316,universitySquare],
 ]);

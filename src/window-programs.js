@@ -14,6 +14,7 @@ const programs=new Map([
   [37751913,()=>8],[39201168,()=>8],
   [-17672451,()=>9], // Bascom
   [153660065,()=>10], // Union South
+  [1000383053,()=>7], // Nicholas Recreation Center (warm athletic/commons glow)
   // A tenant occupies only one side and one storey of a mixed-use block.
   [245018515,(x,y,z)=>x>351&&x<359&&z<246&&y<8?11:0],
   [102291497,(x,y,z)=>z>228&&x<569&&y<11?12:0],

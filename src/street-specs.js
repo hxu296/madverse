@@ -382,11 +382,6 @@ export const streetSpecs=new Map(Object.entries({
     zones:[[{h:1.7,wall:[S,0xb89d74],belt:0xcab48e},{wall:[B,0xa0674b],n:2,strip:[ENAMEL,0x2d2b2a],bays:[bay(13,6.5,1.25,1.4,{c:5}),bay(7,.95,3.2,.4,{c:1,frame:0xd9cdb3})]}],
       [{h:1.5,wall:[S,0xb89d74]},{wall:[ENAMEL,0x34322f],n:2,glass:0x9cae93,bays:[bay(2,1.75,4,.2,{c:1,r:2,tight:true})]}]],
     crown:{type:'coping',tint:0x5e5750},extra:visor(2.7,0x6d675f,0x9a5f34)},
-  // Nicholas Recreation Center: blue curtain wall between zinc bands.
-  1000383053:{
-    zones:[{h:3.9,wall:[S,0xaa9c87],n:1,bays:[bay(7,4.2,2.5,.7,{c:4}),blank(3)],belt:0x9a9c9c,beltTile:ENAMEL,beltDepth:.5,beltHeight:.9},
-      {n:2,wall:[ENAMEL,0x565b5f],strip:[ENAMEL,0x6f7b82],glass:0x9cc0d8,margin:.1,bays:[bay(1.8,1.72,5.2,.15,{c:1,r:3,tight:true}),bay(1.8,1.72,5.2,.15,{c:1,r:3,tight:true}),bay(1.8,1.72,5.2,.15,{c:1,r:3,tight:true}),blank(.55)]}],
-    crown:{type:'eave',tint:0x5c6064,d:1.7,soffit:0x7d7f80}},
   // The university's concrete parking ramp on Lake and Johnson streets.
   103242253:{zones:[{type:'deck',wall:[S,0xc1ab82]}],crown:{type:'coping',tint:0xb8a37d,tile:S}},
   // Fluno Center: brick base with a precast frieze.
