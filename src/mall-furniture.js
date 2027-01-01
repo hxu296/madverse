@@ -50,6 +50,20 @@ export function furnishMall(w,tiles,add){
       if(add('cafe-table',x,z,.022))break
     }
   }
+  // The Four Lakes (2009) by Andrea Myklebust & Stanton Gray Sears:
+  // granite trough, four carved glacial boulders, and bronze mother badger
+  // with two cubs in Frances Plaza immediately east of State Street Brats.
+  if(!w.collide(338.2,249.0,1.4)){
+    const fx=338.2,fz=249.0,fa=.022,fy=w.altitude(fx,fz);
+    tiles.insert({kind:'four-lakes',x:fx,y:fy,z:fz,a:fa},fx,fz);
+    for(const [dx,dz,r,h] of [
+      [-1.0,0,.58,.62],[0,0,.58,.62],[1.0,0,.58,.62],
+      [-2.05,.45,.66,.92],[1.95,.55,.58,.78],[-1.65,-.95,.54,.54],[1.65,-.88,.48,.48]
+    ]){
+      const wx=fx+dx*Math.cos(fa)-dz*Math.sin(fa),wz=fz+dx*Math.sin(fa)+dz*Math.cos(fa);
+      w.circle(wx,wz,r,'furniture',{height:h})
+    }
+  }
   if(w.east){
     const x=717.5,z=streetCenter(x)+5.66;
     const rack=!w.collide(x,z,1.67)&&add('bicycle_parking',x,z,.022);
@@ -294,4 +308,94 @@ export function cafeTable(m,lod){
     for(const dz of [-.14,.14])m.box(cx+s*.15,.67,dz,.022,.43,.022,iron);
     m.box(cx+s*.15,.79,0,.028,.16,.31,wood,12)
   }
+}
+
+// Sculpted cast-bronze badger helper (mother or cub) in local coordinates.
+function bronzeBadger(m,ox,oy,oz,yaw,s,headPitch,lod){
+  const bronze=0x6a4c31,deepBronze=0x4d3724,patina=0x495b4e,burnished=0xc89a56;
+  const seg=lod?6:10,ring=lod?4:6;
+  const {x:mx,y:my,z:mz,cos:mc,sin:ms}=m,baseA=Math.atan2(ms,mc);
+  const [px,py,pz]=m.point(ox,oy,oz);
+  m.at(px,py,pz,baseA+yaw);
+  // Low-slung broad muscular badger torso, rounded haunches, and shoulder hump.
+  m.oval(0,.205*s,0,.35*s,.128*s,.175*s,bronze,seg,ring,0);
+  m.oval(-.19*s,.19*s,0,.19*s,.125*s,.165*s,deepBronze,seg,ring,0);
+  m.oval(.18*s,.22*s,0,.16*s,.118*s,.152*s,bronze,seg,ring,0);
+  // Subtle warm burnished bronze catchlight along the rubbed dorsal ridge.
+  if(!lod)m.oval(.02*s,.305*s,0,.22*s,.034*s,.082*s,burnished,8,4,-3);
+  // Muscular neck, tapered wedge badger head, and distinct striped snout.
+  const hy=(.235+headPitch*.055)*s,hx=.355*s;
+  m.oval(.27*s,.225*s,0,.105*s,.09*s,.105*s,bronze,seg,ring,0);
+  m.oval(hx,hy,0,.145*s,.082*s,.098*s,deepBronze,seg,ring,0);
+  m.oval(hx+.125*s,hy-.024*s,0,.098*s,.048*s,.055*s,bronze,seg,ring,0);
+  if(!lod){
+    // Iconic rubbed golden-bronze facial stripe & nose bridge flanked by dark cheeks.
+    m.oval(hx+.045*s,hy+.056*s,0,.135*s,.024*s,.028*s,burnished,7,3,-3);
+    for(const side of [-1,1]){
+      m.oval(hx+.02*s,hy+.005*s,side*.075*s,.07*s,.036*s,.028*s,0x2f251c,6,3,0);
+      m.oval(hx-.035*s,hy+.068*s,side*.072*s,.028*s,.034*s,.02*s,deepBronze,6,3,0)
+    }
+    m.oval(hx+.205*s,hy-.026*s,0,.026*s,.022*s,.026*s,0x2a2119,6,3,0)
+  }
+  // Four sturdy splayed bronze legs with subtle verdigris patina & clawed paws.
+  for(const [lx,lz] of [[.19,.11],[.19,-.11],[-.21,.115],[-.21,-.115]]){
+    m.tube([lx*s,.145*s,lz*s],[lx*s+.028*s,.016*s,lz*s*1.06],.048*s,.038*s,patina,lod?4:6,0);
+    if(!lod)m.oval(lx*s+.048*s,.024*s,lz*s*1.08,.06*s,.024*s,.04*s,deepBronze,6,3,0)
+  }
+  // Short tufted badger tail.
+  m.tube([-.33*s,.18*s,0],[-.45*s,.11*s,0],.052*s,.03*s,patina,lod?4:6,0);
+  Object.assign(m,{x:mx,y:my,z:mz,cos:mc,sin:ms})
+}
+
+// Sculpted Wisconsin glacial granite boulder built from overlapping organic
+// faceted rock masses (warm speckled pinkish-gray granite).
+function graniteBoulder(m,x,z,rx,ry,rz,tint,yaw,lod){
+  const n=lod===2?6:lod===1?8:10,r=lod?3:4;
+  const {x:mx,y:my,z:mz,cos:mc,sin:ms}=m,baseA=Math.atan2(ms,mc);
+  const [px,py,pz]=m.point(x,0,z);
+  m.at(px,py,pz,baseA+yaw);
+  // Broad grounded primary glacial granite body embedded cleanly in plaza.
+  m.oval(0,ry*.4,0,rx,ry*.52,rz,tint,n,r,37);
+  // Asymmetric sculpted shoulder & lower rock shelf so it reads as natural stone.
+  m.oval(rx*.24,ry*.32,-rz*.16,rx*.74,ry*.42,rz*.72,shade(tint,.94),n,r,37);
+  if(!lod){
+    m.oval(-rx*.22,ry*.28,rz*.18,rx*.68,ry*.34,rz*.64,shade(tint,1.04),8,4,37);
+    m.oval(rx*.05,ry*.62,rz*.04,rx*.64,ry*.26,rz*.58,shade(tint,1.06),8,3,37)
+  }
+  Object.assign(m,{x:mx,y:my,z:mz,cos:mc,sin:ms})
+}
+
+// "The Four Lakes" (2009) by Andrea Myklebust & Stanton Gray Sears in Frances
+// Plaza beside State Street Brats (603 State St): carved Wisconsin granite
+// trough, four sculptural glacial granite boulders, and bronze mother badger + cubs.
+export function fourLakes(m,lod){
+  const granite=0xa59b93,darkGranite=0x887f78,rimGranite=0xb4aaa1,basin=0x5e6569;
+  // Stepped rectangular granite plaza plinth resting solidly into pavement.
+  m.box(0,.03,0,3.34,.18,1.02,darkGranite,37);
+  // Long carved granite slab/trough body.
+  m.box(0,.33,0,3.08,.44,.82,granite,37);
+  // Solid granite cap slab with shallow carved water-channel recess on east half,
+  // giving the mother badger and cubs solid carved granite ledges to stand on.
+  if(lod<2){
+    m.box(0,.56,.32,3.12,.08,.2,rimGranite,37);
+    m.box(0,.56,-.32,3.12,.08,.2,rimGranite,37);
+    m.box(-1.02,.56,0,1.08,.08,.56,rimGranite,37);
+    m.box(1.48,.56,0,.16,.08,.56,rimGranite,37);
+    m.quad([-.48,.558,.24],[1.4,.558,.24],[1.4,.558,-.24],[-.48,.558,-.24],basin,37,1.9,.48);
+    // Cast-bronze commemorative plaque inset on the north (State Street) face.
+    m.box(0,.34,-.422,.38,.18,.024,0xa58148,-3);
+    if(!lod)m.box(0,.34,-.435,.32,.12,.01,0x5a432d,0)
+  }
+  // Bronze mother badger standing squarely on the west granite slab looking over
+  // her two playful bronze cubs perched along the trough rims!
+  bronzeBadger(m,-.82,.60,.02,.22,1.02,.14,lod);
+  if(lod<2){
+    bronzeBadger(m,.22,.60,-.28,-.45,.52,-.22,lod);
+    bronzeBadger(m,.82,.60,.26,2.45,.46,.1,lod)
+  }
+  // Four carved glacial granite "Four Lakes" boulders (Mendota, Monona, Waubesa, Kegonsa).
+  graniteBoulder(m,-2.05,.42,.74,.96,.62,0xa29890,.42,lod);
+  graniteBoulder(m,1.95,.52,.66,.82,.56,0xada39a,-.55,lod);
+  graniteBoulder(m,-1.65,-.92,.6,.58,.52,0x988e86,1.15,lod);
+  graniteBoulder(m,1.65,-.86,.54,.52,.48,0xb0a69d,-.92,lod)
 }

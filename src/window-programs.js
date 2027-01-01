@@ -20,6 +20,15 @@ const programs=new Map([
   [102291497,(x,y,z)=>z>228&&x<569&&y<11?12:0],
   [101606148,(x,y,z)=>z<245&&y<7.1?13:0],
   [875584142,(x,y,z)=>z<252&&y<11?14:0],
+  // 600–400 block State Street storefronts: authentic parallax bookshops
+  // and cafés matched to local street grade on both WebGPU and WebGL 2.
+  [415152478,(x,y,z)=>z>221&&y<8.8?(x<257.4?4:11):0], // Paul's Book Store / State St Coffee
+  [886357870,(x,y,z)=>z<247&&y<8.3?11:0], // Mediterranean Cafe
+  [886357871,(x,y,z)=>z<247&&y<8.2?11:0], // Espresso Royale
+  [265142745,(x,y,z)=>z<250&&y<10.2&&x>485&&x<494?4:0], // State St Books
+  [868538168,(x,y,z)=>y<11.8?4:0], // Badger Books / Gilman Corner
+  [420979672,(x,y,z)=>z<252&&y<11.8?(x<579?4:14):0], // State St Bookshop / Artisan Roasters
+  [875584144,(x,y,z)=>z<254&&y<11.8?14:0], // Corner Cafe (State & Gorham)
 ]);
 export function dressWindows(m,id,start,base){
   const select=programs.get(id);

@@ -320,9 +320,14 @@ const plain=t=>t.toUpperCase().replace(/[^A-Z' ]/g,'').trim();
 export function lettering(m,text,x,y,d,width,height,tint){
   if(m.buildingLod<2)capitals(m,plain(text),x,y,d,width,height,tint)
 }
-function awning(m,l,r,y,colors,name,ink,striped=false){
-  const [a,b=a]=colors,d=1.28,drop=.78,back=0,hem=name?.52:.31;
+export const MIN_AWNING_CLEARANCE=2.65;
+function awning(m,l,r,y,colors,name,ink,striped=false,audit=null){
+  const [a,b=a]=colors,d=.9,drop=.38,back=0,hem=name?.3:.18;
   const at=(x,k)=>[x,y-drop*k,back+.04+(d-back)*k];
+  if(audit&&m.awnings){
+    const [wx,,wz]=m.point((l+r)/2,0,0);
+    m.awnings.push({...audit,x:wx,z:wz,awningTop:y,awningBottom:y-drop-hem})
+  }
   if(striped&&m.buildingLod<2&&a!==b){
     const n=Math.max(4,Math.min(18,Math.round((r-l)/.36)));
     for(let i=0;i<n;i++){
@@ -335,7 +340,7 @@ function awning(m,l,r,y,colors,name,ink,striped=false){
     m.quad(at(l,1),at(r,1),at(r,0),at(l,0),a,ENAMEL);
     m.panel((l+r)/2,y-drop-hem/2+.005,d+.04,r-l,hem,b,ENAMEL);
   }
-  if(name)lettering(m,name,(l+r)/2,y-drop-hem/2,d+.075,(r-l)*.8,.32,ink??0xf6f0e2);
+  if(name)lettering(m,name,(l+r)/2,y-drop-hem/2,d+.075,(r-l)*.8,.2,ink??0xf6f0e2);
   if(m.buildingLod)return;
   for(const [x,s] of [[l,1],[r,-1]]){
     const p=at(x,0),q=at(x,1),c=[x,y-drop,back+.04];
@@ -368,78 +373,34 @@ export function signLamps(m,l,r,y){
   const iron=0x232527,n=r-l>6.5?3:2;
   for(let i=0;i<n;i++){
     const u=l+(r-l)*(i+.5)/n;
-    m.tube([u,y,.04],[u,y+.1,.38],.016,.016,iron,4,ENAMEL);
-    m.tube([u,y+.1,.38],[u,y-.03,.48],.016,.016,iron,4,ENAMEL);
-    m.cyl(u,y-.08,.48,.11,.09,iron,7,.045,ENAMEL,false);
-    m.cyl(u,y-.13,.48,.095,.012,0xffe4ae,7,.095,MILK_GLASS)
+    m.tube([u,y,.04],[u,y+.08,.36],.015,.015,iron,4,ENAMEL);
+    m.tube([u,y+.08,.36],[u,y-.03,.46],.015,.015,iron,4,ENAMEL);
+    m.cyl(u,y-.08,.46,.1,.085,iron,7,.042,ENAMEL,false);
+    m.cyl(u,y-.125,.46,.088,.012,0xffe4ae,7,.088,MILK_GLASS)
   }
 }
-// Shallow interior window dressing inside the -0.42..0 display recess.
-// Uses MILK_GLASS ceiling strips and pendants for warm night glow parity.
-function shopDisplay(m,l,r,sill,top,kind){
+// Restrained architectural window trim inside the -0.42..0 display recess.
+// Leaves the recessed glass completely unobstructed for real reflections and
+// parallax room depth while adding subtle transom mullions and warm fixtures.
+function shopInteriorTrim(m,l,r,sill,top,kind){
   const w=r-l,h=top-sill;
-  if(w<1.25||h<1.5)return;
-  const c=(l+r)/2,oak=0x9c6b42,brass=0xc89d54,cream=0xf5ebd5,ink=0x242628,warm=0xffe0a3;
-  const span=Math.min(w-.24,3.4);
-  // Warm illuminated lightbar tucked under the window head + soft warm interior backdrop.
-  m.panel(c,top-.1,-.26,span*.82,.055,warm,MILK_GLASS);
-  m.panel(c,sill+h*.46,-.395,span*.92,h*.74,kind==='books'?0xe8cfa0:kind==='wine'?0xd9b88c:0xf2d9a8,MILK_GLASS);
+  if(w<1.25||h<1.45)return;
+  const c=(l+r)/2,oak=0x7c5335,brass=0xb88c48,ink=0x222528,warm=0xffe0a3;
+  const span=w-.12;
+  // Subtle recessed ceiling cove lightbar for warm evening storefront glow.
+  m.panel(c,top-.065,-.31,span*.84,.036,warm,MILK_GLASS);
+  // Crisp interior sill shelf tucked behind the glass plane edge.
+  belt(m,c-span/2,c+span/2,sill,sill+.045,-.22,kind==='wine'?0x543624:oak,OAK,-.4);
+  // Upper transom bar gives authentic commercial window proportions.
+  if(h>2.05)m.box(c,top-.48,-.39,span,.042,.05,ink,ENAMEL);
   if(kind==='cafe'||kind==='bakery'||kind==='noodles'){
-    const barY=sill+.36;
-    belt(m,c-span/2,c+span/2,barY-.06,barY,-.14,oak,OAK,-.38);
-    const n=Math.max(1,Math.min(3,Math.floor(span/1.1)));
-    for(let i=0;i<n;i++){
+    const n=Math.max(1,Math.min(3,Math.floor(span/1.25)));
+    const lampY=top-.56;
+    if(lampY>sill+.95)for(let i=0;i<n;i++){
       const u=c+(i-(n-1)/2)*(span/n);
-      const drop=Math.min(h-.28,1.52);
-      m.cyl(u,sill+drop+(h-drop)/2,-.25,.01,h-drop,ink,4,.01,ENAMEL);
-      m.cyl(u,sill+drop,-.25,.14,.12,kind==='noodles'?0xb83028:brass,8,.05,ENAMEL);
-      m.cyl(u,sill+drop-.068,-.25,.11,.025,warm,8,.11,MILK_GLASS);
-      if(kind==='bakery'){
-        m.box(u,barY+.09,-.24,.34,.14,.16,0xf2e8d2,ENAMEL);
-        m.panel(u,barY+.17,-.21,.22,.05,0xd87a4a,ENAMEL)
-      }else if(kind==='noodles'){
-        m.cyl(u,barY+.06,-.24,.11,.11,0xc63228,8,.06,ENAMEL);
-        m.panel(u,barY+.12,-.24,.17,.02,cream,ENAMEL)
-      }else{
-        m.cyl(u-.09,barY+.06,-.23,.055,.11,cream,6,.055,ENAMEL);
-        m.box(u+.1,barY+.07,-.24,.14,.13,.1,0x784426,OAK)
-      }
-    }
-  }else if(kind==='books'){
-    const rows=3,pal=[0xa6342e,0x2b5a7c,0xd49b3b,0x2c6648,0x6e4068,0xc46032];
-    for(let j=0;j<rows;j++){
-      const y=sill+.24+j*.42;
-      belt(m,c-span/2,c+span/2,y-.045,y,-.15,oak,OAK,-.38);
-      const count=Math.min(12,Math.max(4,Math.floor(span/.22)));
-      for(let i=0;i<count;i++){
-        const u=c+(i-(count-1)/2)*(span-.12)/count;
-        const bh=.22+((i*3+j*2)%4)*.032;
-        m.box(u,y+bh/2,-.26,.13,bh,.12,pal[(i+j*2)%pal.length],ENAMEL)
-      }
-    }
-  }else if(kind==='gear'||kind==='boutique'){
-    const pal=kind==='gear'?[0xc5050c,0xf5f1e6,0x2b2d30,0x9b181f]:[0x4d6b7c,0xd8a85c,0x9e3b38,0x3d5c4c];
-    const barY=sill+.22;
-    belt(m,c-span/2,c+span/2,barY-.05,barY,-.15,oak,OAK,-.38);
-    const n=Math.min(4,Math.max(2,Math.floor(span/.62)));
-    for(let i=0;i<n;i++){
-      const u=c+(i-(n-1)/2)*(span/n),col=pal[i%pal.length];
-      m.box(u,sill+.96,-.26,.34,.66,.12,col,ENAMEL);
-      m.cyl(u,sill+.48,-.26,.02,.46,brass,5,.02,BRONZE);
-      if(kind==='gear')m.panel(u,sill+1.04,-.19,.16,.14,col===0xf5f1e6?0xc5050c:0xf5f1e6,ENAMEL);
-      m.box(u,barY+.09,-.22,.32,.14,.16,pal[(i+2)%pal.length],ENAMEL)
-    }
-  }else if(kind==='wine'){
-    const pal=[0x2c4a2e,0x5a2328,0x7d4c24,0x1f3626];
-    for(let j=0;j<3;j++){
-      const y=sill+.26+j*.42;
-      belt(m,c-span/2,c+span/2,y-.045,y,-.15,0x5d3d28,OAK,-.38);
-      const count=Math.min(10,Math.max(4,Math.floor(span/.26)));
-      for(let i=0;i<count;i++){
-        const u=c+(i-(count-1)/2)*(span-.16)/count;
-        m.cyl(u,y+.14,-.26,.042,.26,pal[(i+j)%pal.length],6,.038,ENAMEL);
-        m.panel(u,y+.12,-.215,.065,.09,cream,ENAMEL)
-      }
+      m.cyl(u,(top+lampY)/2,-.29,.008,top-lampY,ink,4,.008,ENAMEL);
+      m.cyl(u,lampY,-.29,.105,.09,kind==='noodles'?0x9c2c24:brass,8,.038,ENAMEL);
+      m.cyl(u,lampY-.05,-.29,.075,.018,warm,8,.075,MILK_GLASS)
     }
   }
 }
@@ -455,12 +416,27 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
   const n=Math.max(1,Math.round(len/(zone.unit||6.2))),U=len/n,back=near?-.42:0;
   const units=zone.shops||[{}],band=zone.band??.78,post=Math.min(zone.post??.42,U*.2);
   const metal=zone.metal??0x2c2d2d;
+  const beltDrop=zone.belt?(zone.beltHeight||.22):0;
+  const fasciaTop=y1-beltDrop;
   for(let j=0;j<n;j++){
     const l=j*U+post/2,r=(j+1)*U-post/2,x=(l+r)/2,store=units[(j+(zone.first||0))%units.length];
     const canopyRight=Math.min(r,wall.canopyEnd??len);
-    // A sign on an omitted valance belongs on the original sign band.
-    const shop=canopyRight<r&&store.awning&&canopyRight-l<=1.4?{...store,awning:null}:store;
-    const g=Math.min(1.4,level(x)),top=Math.max(g+2.35,y1-band),sill=g+(shop.sill??.46);
+    const grade=level(x),g=Math.min(1.4,grade);
+    const name=store.name&&main&&j<units.length?store.name:'';
+    const wantsAwning=!!(store.awning&&canopyRight-l>1.4);
+    const hasValanceText=!!(wantsAwning&&name&&!store.header);
+    const awSpan=.38+(hasValanceText?.3:.18);
+    const minAwningMount=grade+MIN_AWNING_CLEARANCE+awSpan;
+    const hasHeader=!!(name&&(!wantsAwning||store.header));
+    const maxAwningMount=hasHeader?fasciaTop-.54:fasciaTop-.06;
+    const canAwning=wantsAwning&&minAwningMount<=maxAwningMount;
+    // A sign on an omitted awning moves cleanly onto the fascia header band.
+    const shop=canAwning?store:{...store,awning:null};
+    const drawHeader=!!(name&&(!canAwning||shop.header));
+    const awningY=canAwning?Math.max(minAwningMount,Math.min(maxAwningMount,grade+3.42)):0;
+    const rawTop=canAwning?awningY:Math.max(g+2.35,Math.min(fasciaTop-(drawHeader?.52:.12),y1-band));
+    const top=fasciaTop>g+2.42?Math.min(rawTop,fasciaTop-.06):rawTop;
+    const sill=g+(shop.sill??.46);
     face(m,l,r,foot,sill,shop.base??shade(tint,.7),tile);
     const wide=r-l>3.3&&shop.entry!=='none',entry=wide?1.924:0,side=j%2?1:-1;
     const dl=shop.entry==='mid'?x-entry/2:side<0?l+.12:r-.12-entry,dr=dl+entry;
@@ -472,8 +448,8 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
         streetWindow(m,id,j,l,dl,sill,top);
         streetWindow(m,id,j,dr,r,sill,top);
         if(shop.display){
-          shopDisplay(m,l,dl,sill,top,shop.display);
-          shopDisplay(m,dr,r,sill,top,shop.display)
+          shopInteriorTrim(m,l,dl,sill,top,shop.display);
+          shopInteriorTrim(m,dr,r,sill,top,shop.display)
         }
       }
       m.panel((dl+dr)/2,(sill+top)/2,back-.02,entry,top-sill,0xa9b3b2,IRON_SASH,2,1);
@@ -484,7 +460,7 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
       glaze(l,r);
       if(near&&main){
         streetWindow(m,id,j,l,r,sill,top);
-        if(shop.display)shopDisplay(m,l,r,sill,top,shop.display)
+        if(shop.display)shopInteriorTrim(m,l,r,sill,top,shop.display)
       }
     }
     if(near){
@@ -496,15 +472,24 @@ function shopfront(m,wall,zone,y0,y1,level,foot,main,id){
     }
     const sign=shop.sign??metal;
     face(m,l,r,top,y1,sign,ENAMEL,.05);
-    // Each tenant has one sign, on the main front.
-    const name=shop.name&&main&&j<units.length?shop.name:'';
-    if(name&&(!shop.awning||shop.header))
-      lettering(m,shop.name,x,(top+y1)/2,.085,(r-l)*.84,Math.min(.46,(y1-top)*.52),shop.ink??0xf6f0e2);
-    if(shop.awning&&canopyRight-l>1.4)awning(m,l+.03,canopyRight-.03,top+.06,shop.awning,shop.header?'':name,shop.ink,!!shop.striped);
-    if(main&&shop.lamps&&near)signLamps(m,l,r,y1-.06);
+    // Keep lettering strictly centered inside the clear fascia band below the
+    // belt course and well above the awning mount so letters are never occluded.
+    const fasciaBot=canAwning?awningY:top;
+    const bandH=Math.max(.2,fasciaTop-fasciaBot);
+    let signBottom=null,signTop=null;
+    if(drawHeader){
+      const lh=Math.min(.32,(bandH-.14)/.617*.46);
+      const cy=(fasciaBot+fasciaTop)/2;
+      signBottom=cy-lh*.617;
+      signTop=cy+lh*.617;
+      lettering(m,shop.name,x,cy,.085,(r-l)*.84,lh,shop.ink??0xf6f0e2)
+    }
+    if(canAwning)awning(m,l+.03,canopyRight-.03,awningY,shop.awning,shop.header?'':name,shop.ink,!!shop.striped,
+      {id,name:name||'',grade,signBottom,signTop,beltBottom:fasciaTop});
+    if(main&&shop.lamps&&near)signLamps(m,l,r,fasciaTop-.02);
     if(main&&shop.blade&&j<units.length){
       const bl=shop.blade,bx=bl.at==='right'?r-.12:l+.12;
-      bladeSign(m,bx,y1-.18,bl.bg??sign,bl.ink??shop.ink??0xf6f0e2,bl.text??name,!!bl.glow)
+      bladeSign(m,bx,Math.max(grade+3.25,fasciaTop-.24),bl.bg??sign,bl.ink??shop.ink??0xf6f0e2,bl.text??name,!!bl.glow)
     }
   }
   for(let j=0;j<=n;j++){
@@ -676,7 +661,7 @@ export function streetBuilding(m,b,w,lod,spec){
   // Continuous belts at the zone boundaries follow the default elevation.
   if(lod<2)for(let i=0;i<elevations[0].length;i++){
     const z=elevations[0][i],y=tops[0][i];
-    if(z.belt)course(m,b[6][0],base+y-(z.beltHeight||.32),base+y+.04,z.beltDepth||.13,z.belt,z.beltTile??CUT_STONE)
+    if(z.belt)course(m,b[6][0],base+y-(z.beltHeight||(z.type==='shop'?.22:.32)),base+y+.04,z.beltDepth||.13,z.belt,z.beltTile??CUT_STONE)
   }
   const c=spec.crown||{type:'coping',tint:0x8a857c};
   if(c.type==='none');

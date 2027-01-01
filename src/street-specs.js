@@ -342,11 +342,7 @@ export const streetSpecs=new Map(Object.entries({
     zones:[{h:7.1,type:'shop',wall:[ENAMEL,0x5e2429],unit:5.4,band:3.6,shops:[{name:'POTBELLY',sign:0x20372f,awning:[0x24473a]},{sign:0x20372f,awning:[0x24473a]}],belt:0x2a4a3f,beltTile:ENAMEL,beltDepth:.36},
       {wall:[B,0xaa5c3d],floor:2.8,bays:[bay(3.6,1.35,1.3,.95,{c:1}),bay(3.3,1.35,1.3,.95,{c:1})],sill:0xa99a83}],
     signs:[{edge:2,x:.72,y:9.4,w:5.4,h:2.5,bg:0xc93043,text:'THE STATESIDER',size:.24},{edge:1,x:.8,y:9.4,w:5.4,h:2.5,bg:0xc93043,text:'THE STATESIDER',size:.24}]},
-  // The Towers: dark brown brick, narrow fins and grouped openings.
-  102316970:{
-    zones:[{h:5.4,type:'shop',wall:[B,0x5a4a43],unit:5.8,shops:[{sign:0x2f3032},{sign:0x2f3032},{sign:0x2f3032}],belt:0x3f3733},
-      {wall:[B,0x7d6355],pier:.3,strip:[B,0x6d564b],floor:2.75,bays:[bay(2.7,1.35,1.3,.9),bay(1.7,.8,1.3,.9,{c:1})]}],
-    signs:[{edge:3,x:.8,y:8.4,w:4.9,h:2.4,bg:0xc92f40,text:'THE TOWERS',size:.27}],crown:{type:'coping',tint:0x51443d}},
+  // 102316970 (The Towers on State / Buckner) is built by stateStorefrontModels.
   // Hub: limestone and bronze portal on State Street, tan tower behind.
   245018515:{
     // The State Street side reads as six buildings, each with its own front.
