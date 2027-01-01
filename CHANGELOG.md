@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Added
+- **Regent Street restaurants & shops (#123):** Added recognizable storefronts, awnings, patio seating, and warm night lighting along the Regent Street corridor (Jordan's Big 10 Pub, Wingstop, Budget Bicycle Center, Indie Coffee, The Red Zone & The Annex, Capital Lock, 1202 & 1325 Regent, and Mickies Dairy Bar) plus red-and-gold lanterns, end plaques, and warm window/soffit glow on Hong Kong Station.
 - **Cinematic Lake Mendota fireworks:** Upgraded night fireworks with multi-segment curved weeping willow and brocade trails, double-break pistil and crossette split-star shells, sweeping V-fan salvos, illuminated burst smoke plumes and atmospheric sky halos, world-anchored wave-rippled lake reflection ribbons, and speed-of-sound delayed spatial boom/echo audio.
 - **Lake Mendota night fireworks:** GPU-accelerated instanced fireworks over Lake Mendota visible at night from Memorial Union Terrace and across campus (WebGPU HDR + bloom and WebGL 2 parity), featuring rising rockets, multi-color chrysanthemum/willow/ring/brocade/palm shells, rippled water reflections, and spatial synthesized boom/crackle audio.
 - `CHANGELOG.md` and coding-agent self-update instructions in `AGENTS.md`.
