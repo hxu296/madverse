@@ -1007,9 +1007,7 @@ export class Atlas {
     }
     const inland=route?.water&&distance(route.water,place);
     const landing=inland>place.radius?' The marked landing is '+meters(inland)+' from this pin.':'';
-    const note=place.category==='academic' ?
-      [place.address,place.approach,'Exterior stop'].join(' · ') :
-      [place.address,place.note].filter(Boolean).join(' · ');
+    const note=[place.address,place.note].filter(Boolean).join(' · ');
     this.card.querySelector('p').textContent=note+landing;
     this.card.querySelector('.atlas-distance').innerHTML=`${icon(modeIcon,15)} ${status}`;
     this.action('route').innerHTML=target ? `${icon(X,17)} End route` : moto ? `${icon(Navigation,17)} Point the way` : `${icon(Route,17)} Set route`;

@@ -90,6 +90,7 @@ function palette(asset,actor){
   const dye=actor.shoreSlot!=null?shoreDyes[actor.shoreSlot]:
     cast[style]===asset.id?dyes[style]:null;
   const matrix=new T.Matrix3();
+  if(actor.dye)return matrix.set(...actor.dye);
   if(actor.character||!dye)return matrix;
   if(dye.length===3)return matrix.set(dye[0],0,0,0,dye[1],0,0,0,dye[2]);
   return matrix.set(...dye)
@@ -383,6 +384,8 @@ export class Visitor{
     const shift=Math.atan2(right[13]-left[13],right[12]-left[12]);
     o[0].makeRotationFromEuler(actor.euler.set(actor.seated?.102:actor.ride?.211:actor.recumbent?-.332:actor.paddling?.108:.024,yaw,shift,'YXZ'))
       .setPosition(origin.setFromMatrixPosition(m.body)).multiply(b[0]);
+    // Someone lying, swimming or deep in a squat turns the pelvis as well.
+    if(actor.hips)o[0].multiplyMatrices(actor.hips,b[0]);
     o[1].multiplyMatrices(m.body,b[1]);o[2].multiplyMatrices(m.head,b[2]);
     const links=actor.u.pose.value;
     const slope=actor.walk||actor.striding?Math.atan(grade):null;

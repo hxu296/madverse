@@ -61,6 +61,34 @@ try{
       if(samples.length)assert.deepEqual(result.digest,samples[0].digest);
       samples.push(result)
     }
+    if(!compact){
+      // Trigger a photo during the background upgrade. Both callers should
+      // share the request, and only the old sheets should be disposed.
+      const result=await page.evaluate(async()=>{
+        const {Runtime}=await import('/src/runtime.js');
+        const {Light}=window.lights;
+        let loads=0,disposed=0;
+        const sheets=()=>({reliefMap:{dispose(){disposed++}},closeTex:{dispose(){disposed++}}});
+        const light=Object.assign(Object.create(Light.prototype),{
+          u:{palette:{value:{userData:{}}},reliefMap:{},closeTex:{}}
+        });
+        light.surfaces(sheets());
+        const game=Object.assign(Object.create(Runtime.prototype),{light,_needsFullDetails:true,_detailRetries:0});
+        const full=sheets();
+        const loader=async compact=>{
+          if(compact)throw Error('Expected full details');
+          loads++;
+          return full
+        };
+        game.scheduleFullDetails(loader);
+        const a=game.ensureFullDetails(loader),b=game.ensureFullDetails(loader);
+        const ready=await a;
+        const installed=light.u.reliefMap.value===full.reliefMap&&light.u.closeTex.value===full.closeTex&&
+          light.u.palette.value.userData.closeTex===full.closeTex;
+        return {shared:a===b,ready,loads,installed,disposed,pending:!!game._detailTimer||game._needsFullDetails}
+      });
+      assert.deepEqual(result,{shared:true,ready:true,loads:1,installed:true,disposed:2,pending:false})
+    }
     assert.deepEqual(errors,[]);
     await page.close()
   }

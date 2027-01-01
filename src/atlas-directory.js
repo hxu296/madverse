@@ -3,16 +3,16 @@ import {
   GraduationCap, Palette, Users, Hospital, Utensils, ShoppingBag, Store,
   IceCreamBowl, Pizza, Sandwich, ShoppingBasket, Croissant, CupSoda,
   Soup, CakeSlice, Milk, Beer, ChefHat, Coffee, Check, ArrowUpRight,
-  createElement,
+  Dumbbell, createElement,
 } from 'lucide';
 import {
-  DirectoryIndex, TEACHING, green, nick, destinationGroup, resolveDestination, roomDestination,
+  DirectoryIndex, TEACHING, green, nick, bakke, destinationGroup, resolveDestination, roomDestination,
 } from './destinations.js';
 
 import { campusGames, gamesAt } from './activities.js';
 
 export const directoryIcons={
-  Gamepad2,
+  Gamepad2, Dumbbell,
   GraduationCap, Palette, Users, Hospital, Utensils, ShoppingBag, Store,
   IceCreamBowl, Pizza, Sandwich, ShoppingBasket, Croissant, CupSoda, Soup,
   CakeSlice, Milk, Beer, ChefHat, Coffee, MapPin,
@@ -135,7 +135,7 @@ export class AtlasDirectory {
     this.atlas.action('group-food').hidden=!extras.length;
     if (!extras.length&&this.group==='food') this.group='places';
     this.atlas.action('group-games').hidden=!this.atlas.onGame;
-    this.sites=[...TEACHING,green,nick,...extras];
+    this.sites=[...TEACHING,green,nick,bakke,...extras];
     this.show();
   }
 

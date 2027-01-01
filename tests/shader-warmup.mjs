@@ -150,4 +150,37 @@ for(const mode of ['cancel','loss','throw','reject']){
   assert.equal(target,prior);
   assert(total>0&&released===total&&!runtime._warmupMaterials)
 }
+// Sustained input (handling > 0 every frame) must not starve shader warmup,
+// and cancelling while paused must exit cleanly and dispose retained materials.
+{
+  const realSetTimeout=globalThis.setTimeout;
+  let simMs=0;
+  globalThis.setTimeout=(fn,ms=0)=>{simMs+=ms;queueMicrotask(fn);return 0};
+  try{
+    // 1. Continuous movement/ride (handling=0.72 throughout): all probes still finish!
+    let compiled=0;
+    renderer.compileAsync=async group=>{compiled+=group.children.length};
+    const rideRuntime={...game,frame:1,handling:.72,rays:{enabled:false}};
+    await warmupShaders(rideRuntime);
+    assert(compiled>=20,'Warmup starved under sustained input: compiled='+compiled);
+    assert(rideRuntime._warmupMaterials?.length>0);
+    // 2. Cancel while paused during handling > 0: exits with 0 compiles and releases all materials!
+    let cancelCalls=0,cancelReleased=0;
+    renderer.compileAsync=async group=>{cancelCalls+=group.children.length};
+    const cancelRuntime={...game,frame:1,handling:.72,rays:{enabled:false}};
+    globalThis.setTimeout=(fn,ms=0)=>{
+      if(ms>=40&&!cancelRuntime.cancelled&&cancelRuntime._warmupMaterials?.length){
+        for(const m of cancelRuntime._warmupMaterials)m.addEventListener('dispose',()=>cancelReleased++);
+        cancelRuntime.cancelled=true;
+      }
+      queueMicrotask(fn);
+      return 0;
+    };
+    await warmupShaders(cancelRuntime);
+    assert.equal(cancelCalls,0,'Cancelled-while-paused warmup should not submit probes');
+    assert(cancelReleased>0&&!cancelRuntime._warmupMaterials,'Cancelled-while-paused warmup leaked materials');
+  }finally{
+    globalThis.setTimeout=realSetTimeout;
+  }
+}
 console.log('Shader warmup matched all four cockpit program keys and respected RT, compact and cancellation settings.');

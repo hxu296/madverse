@@ -7,7 +7,8 @@ import {fileURLToPath} from 'node:url';
 const suites={
   perf:{node:'perf-probe perf-otel'},
   rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice',browser:'voice-rtc'},
-  terrainWorker:{node:'terrain-worker terrain-lod terrain-transition'},
+  walkSurface:{node:'walk-surface surface-wasm forest-wasm motion-wasm canopy-wasm partition-wasm ground-view-wasm specimens-wasm bus-wasm'},
+  terrainWorker:{node:'terrain-worker lake-wasm sprays-wasm terrain-lod terrain-transition'},
   rayCover:{node:'ray-kernel',browser:'ray-cover native-ray-kernel native-ray-receivers'},
   chat:{browser:'chat-bubbles'},
   gestures:{node:'room-dance room-wave room-stride dance-view',browser:'gestures'},
@@ -16,7 +17,7 @@ const suites={
   badminton:{node:'badminton-score badminton-flight badminton-sim badminton-opponent badminton-entry',
     browser:'badminton-layout badminton-canvas'},
   bags:{node:'bags-sim bags-court bags-walk',browser:'bags-layout'},
-  pool:{node:'pool-sim pool-opponent',browser:'pool-view'},
+  pool:{node:'activity-registry pool-sim pool-opponent',browser:'pool-view'},
   flock:{node:'flamingo-hunt flamingo-flock flamingo-map flamingo-trail',browser:'flamingo-layout'},
   bucky:{node:'bucky'},
   lake:{node:'regatta regatta-log regatta-marks sailing sailing-geometry sailing-traffic fishing-sim fishing-view fishing-water fishing-trip fishing-tactics native-shore-packets',
@@ -30,19 +31,20 @@ const suites={
   layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery renderer-option',browser:'release-recovery madverse'},
-  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs',
+  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
     browser:'ray-shaders facade-fallback auto-quality native-windows native-trail'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps alumni-park'},
+  picnic:{node:'picnic-point'},
   paint:{browser:'crossing-mask'},
-  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic'},
+  roads:{node:'babcock-turning roadside roadside-signals railroad stops life-traffic ray-vehicles henry road-rules street-guard ride ride-traffic motorcycle-performance bus-clock bus-plan bus-late bus-held bus-street bus-coach bus-body bus-stops bus-board bus-ride cars native-traffic native-streaming-fade'},
   climate:{node:'climate night-lights night-crowd fireworks',browser:'native-climate'},
-  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation'},
-  native:{node:'building-morph district-buffers level-stream native-contact-mask native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade renderer-option shadow-proxy window-programs',
-    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery'},
-  optics:{browser:'optics native-lens'},
-  indoors:{node:'dining-doors indoor indoor-stairs college-upper running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore',browser:'indoor-layout'},
-  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles'},
+  shaders:{node:'shader-warmup native-contact-mask native-lawn native-shadow native-timing shadow-proxy',browser:'ray-shaders webgpu-precipitation renderer-parity'},
+  native:{node:'building-morph district-buffers level-stream native-contact-mask native-field-wire native-garden native-lawn native-machine native-recovery native-shadow native-shore-packets native-snack-pose native-timing native-traffic native-vegetation-fade native-streaming-fade renderer-option shadow-proxy window-programs',
+    browser:'webgpu-precipitation native-windows native-climate native-lens native-needles native-ray-kernel native-ray-receivers native-trail native-livery renderer-parity'},
+  optics:{browser:'optics native-lens renderer-parity'},
+  indoors:{node:'dining-doors indoor indoor-stairs college-upper college-stairs college-hours running snack-life bake-flags redgym rathskeller rathskeller-visit college-access snack-fit native-snack-pose bookstore venue-people venue-gear venue-kit bakke nick-inside',browser:'indoor-layout renderer-parity'},
+  foliage:{node:'tree-view tree-swap street-canopy leaf-fall near-groundcover native-garden native-vegetation-fade native-streaming-fade',browser:'leaf-lighting lod-fade ray-shaders native-needles renderer-parity'},
   visitors:{node:'motorcycle motorcycle-garage motorcycle-sport motorcycle-tourer motorcycle-vfour motorcycle-racer motorcycle-cruiser motorcycle-cockpit motorcycle-mirrors human-gait night-crowd visitor-arrival visitor-wardrobe visitor-cast visitor-attention visitor-accessories visitor-reflections visitor-lens world-avatars characters native-machine',
     browser:'visitor-grip motorcycle-livery'}
 };
@@ -147,11 +149,12 @@ const rules=[
   [/^src\/pool[.-]/, 'pool indoors'],
   [/^src\/(sailing|regatta|fishing|water-|waterfront|paddle-|mendota-|ripples|shallows|creek|audio\.)/, 'lake travel layout'],
   [/^src\/indoor-visitors\.js$/, 'indoors layout rooms'],
-  [/^src\/(indoor|college-|redgym|rathskeller|bookstore|snack|servings|counters|directory-)/, 'indoors layout'],
+  [/^(src|scripts)\/venue-[^/]+\.m?js$/, 'indoors'],
+  [/^src\/(indoor|college-|redgym|bakke-|nick-|rathskeller|bookstore|snack|servings|counters|directory-)/, 'indoors layout'],
   [/^src\/life-(enamel|traffic-surface)\.js$/, 'roads shaders'],
   [/^src\/bus-board\./, 'roads layout'],
   [/^(src\/bus-|scripts\/(bus-(lines|plan)\.mjs|bus\/))/, 'roads'],
-  [/^src\/(dayton-grade|stadium-rim|slope-windows)\.js$/, 'campus'],
+  [/^src\/(dayton-grade|stadium-rim|slope-windows|hslc-site)\.js$/, 'campus'],
   [/^src\/roadside\.js$/, 'roads fast paint'],
   [/^src\/ground\.js$/, 'roads campus travel paint terrainWorker'],
   [/^src\/lawn-ground\.js$/, 'foliage paint'],
@@ -159,11 +162,13 @@ const rules=[
   [/^src\/(progress-point|progress-overlook)\.js$/, 'point campus travel'],
   [/^src\/(alumni-steps|terrace-steps)\.js$/, 'alumni campus travel'],
   [/^src\/alumni-park([.-]|$)/, 'alumni campus'],
+  [/^src\/picnic-point([.-]|$)/, 'picnic campus'],
   [/^src\/(landmark-floor|terrace)\.js$/, 'alumni campus'],
   [/^src\/overpasses\.js$/, 'point roads campus travel'],
   [/^src\/campus-surfaces\.js$/, 'alumni roads campus travel'],
   [/^src\/(ground\.|terrain-|district-client\.)/, 'roads campus travel terrainWorker'],
-  [/^src\/(street\.|henry|district-|walk-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
+  [/^src\/walk-/, 'roads campus travel walkSurface'],
+  [/^src\/(street\.|henry|district-|park-bridge|hill-paths|ramp|trail)/, 'roads campus travel'],
   [/^src\/life-shadows\.js$/, 'roads visitors rooms'],
   [/^src\/(life[.-]|visitor-)|^scripts\/visitor-/, 'visitors rooms'],
   [/^src\/(arbor|botany|foliage|leaf-|tree|twig-|grass-|lawn-|meadow|fescue|near-canopy|shoot\.|petiole|scaffolds|woodbine|woodland|landscape|groves|understory)/, 'foliage'],
@@ -171,7 +176,7 @@ const rules=[
   [/^src\/ray-(world|worker|bvh|kernel|binary|bridge|selection)\.js$/, 'campus foliage visitors optics rayCover'],
   [/^src\/(ray-|light-|optics|temporal|irradiance|penumbra|distant-shadow|local-light|aperture|weather|closeup)/, 'campus foliage visitors optics'],
   [/^src\/(ground-view|stamp|wildlife)/, 'foliage'],
-  [/^src\/(architect|armory-|arrival-|building-|landmark|hall-steps|dead-end|terrace|quay|library-|portico-|horizon|porter-|union-|street-|monuments|shop-windows)/, 'campus'],
+  [/^src\/(architect|armory-|arrival-|building-|greek-row|landmark|hall-steps|dead-end|terrace|quay|library-|portico-|horizon|porter-|union-|street-|monuments|shop-windows)/, 'campus'],
   [/^src\/(bandstand|temin-bridge|mall-furniture|enamel|frances|scenery-build|ashman|white-site|state-street|partitions)/, 'campus'],
   [/^src\/(bug-report|highlights|photo-session|pocket|[^/]+\.css$)/, 'layout'],
   [/^(survey\.html|src\/survey\.js)$/, 'travel rides campus']
@@ -222,7 +227,7 @@ export function testJobs({node,browser,portable}){
     if(node)lane('Node',node);
     const ui=lane('Campus UI'),road=lane('Road and rendering'),lake=lane('Lake and controls');
     for(const test of tests){
-      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery'].includes(test)?road:
+      const group=['voice-rtc','recumbent','ray-shaders','facade-fallback','optics','leaf-lighting','visitor-grip','ray-cover','flamingo-layout','indoor-layout','motorcycle-livery','renderer-parity'].includes(test)?road:
         ['vehicle-layout','regatta-map','sailing-layout','launch-pad-dom','directory-ui','two-tabs','webgpu-precipitation','native-windows','native-climate','native-lens','native-needles','native-ray-kernel','native-ray-receivers','native-trail','native-livery'].includes(test)?lake:ui;
       group.browser+=(group.browser?' ':'')+test
     }

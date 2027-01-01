@@ -193,6 +193,10 @@ export class NativeTemporal{
   configure(renderer,scene,cam,enabled=true){
     const {game:g,optics:o,color:{width,height},z}=renderer;
     this.time=g.time;this.outdoor=!g.interior;
+    const slug=g.interior?.slug;
+    this.mode=!g.interior?1:(slug==='union'||slug==='redgym')?-1:0;
+    const light=g.light;
+    this.afternoon=!g.interior&&light?.afternoon?1-(light.u?.keyLight?.value?.z??0):0;
     this.exposures=enabled&&o.capturing&&g.q>0&&!g.software?4:1;
     this.active=o.history=enabled&&(g.q>0||!!o.autoAA||!!o.lens||!!o.capturing);
     this.taps=this.active&&o.lens?(o.capturing?52:g.q===2?30:20):0;

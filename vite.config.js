@@ -15,16 +15,32 @@ function buildMeta(){
   }
 }
 
+// Strip full-line comments and leading indentation inside WGSL/GLSL template
+// literals during production builds so the single-chunk entry stays comfortably
+// below Chromium's 6.25 MiB in-memory HTTP cache entry limit.
+function compactShaders(){
+  const tpl=/`(?:[^`\\]|\\.)*`/gs;
+  const shader=/\b(?:vec3f|vec3|gl_FragColor|@fragment|@vertex)\b/;
+  const compact=text=>text.replace(/^[ \t]*\/\/[^\n]*\n?/gm,l=>l.includes('${')?l:'')
+    .replace(/^[ \t]+/gm,'').replace(/\n{2,}/g,'\n');
+  return {
+    name:'compact-shaders',
+    apply:'build',
+    renderChunk(code){
+      return code.replace(tpl,m=>m.length>200&&shader.test(m)&&!/https?:\/\//.test(m)?compact(m):m)
+    }
+  }
+}
+
 export default defineConfig(({mode})=>({
   base:'./',
   define:buildMeta(),
-  plugins:[visitorAssets(),perfDevtoolPlugin(),mode==='lab'&&lightingLab()],
+  plugins:[visitorAssets(),perfDevtoolPlugin(),compactShaders(),mode==='lab'&&lightingLab()],
   build:{
-    outDir:mode==='lab'?'dist-lab':'dist',
-    // A player can cross the lake while a new release removes old chunk
-    // URLs. Keep room and serving code with the running client. Their
-    // textures, lighting and generated geometry are still on demand.
-    rolldownOptions:{output:{codeSplitting:false}},
+    outDir:mode==='lab'?'dist-lab':mode==='pages'?'dist-pages':'dist',
+    // Only Pages carries previous hashed chunks across releases.
+    manifest:mode==='pages',
+    rolldownOptions:{output:{codeSplitting:mode==='pages'}},
     modulePreload:false,
     assetsInlineLimit:190000,
     cssCodeSplit:false,

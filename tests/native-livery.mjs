@@ -16,8 +16,11 @@ assert.equal(racer.seam.length,seam.length);
 racer.seam.forEach((p,i)=>p.forEach((v,k)=>assert(Math.abs(v-seam[i][k])<1e-4)));
 
 // The second floor of College Library is told from the first by its lettering.
-const room=letters=>classify({uniforms:{illumination:{},late:{value:1},...letters&&{letters:{}}}},{attributes:{coat:{}}},{name:''}).extra;
-assert.deepEqual([room(false)[1],room(true)[1]],[1,3]);
+// The library has a shader of its own, so the floor no longer shares a number
+// with the hour. A second number carries it.
+const room=letters=>classify({name:'College Library · interior finishes',
+  uniforms:{illumination:{},late:{value:1},strips:{value:null},...letters&&{letters:{}}}},{attributes:{coat:{}}},{name:''});
+assert.deepEqual([room(false),room(true)].map(r=>[r.kind,...r.extra.slice(0,2)]),[[90,1,0],[90,1,1]]);
 
 // Model, tint of the enamel, place on the machine, and the paint expected there.
 const white=[.93,.94,.95],red=[.5,.02,.04],hot=[.83,.196,.156],blue=[.176,.43,.77],deep=[.062,.108,.352];

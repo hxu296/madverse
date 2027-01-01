@@ -199,16 +199,26 @@ export async function warmupShaders(runtime){
   };
 
   const compileList=async (probes,toScreen)=>{
-    let i=0;
+    let i=0,pausedMs=0;
+    const MAX_DEFER_MS=180;
     while(i<probes.length){
       if(runtime.cancelled||gl.isContextLost())return false;
+      // Defer background shader compilation briefly while actively moving or
+      // turning, but bound the deferral so continuous rides never starve warmup.
+      if(runtime.frame>0&&runtime.handling>0&&pausedMs<MAX_DEFER_MS){
+        pausedMs+=48;
+        await pause(48);
+        continue
+      }
+      pausedMs=0;
       const target=toScreen?null:light.target;
       if(!toScreen&&!target)return false;
-      const batchSize=runtime.frame>0?4:8;
+      const batchSize=runtime.frame>0?1:2;
       const group=new T.Group();
       for(let j=i;j<Math.min(i+batchSize,probes.length);j++)group.add(probes[j]);
       i+=batchSize;
       const previous=renderer.getRenderTarget();
+      const t0=performance.now();
       let ready;
       try{
         renderer.setRenderTarget(target);
@@ -218,9 +228,11 @@ export async function warmupShaders(runtime){
       }
       if(ready)await ready;
       if(runtime.cancelled||gl.isContextLost())return false;
-      // Yield longer once interactive frames are running so background
-      // compilation never crowds active rendering.
-      await pause(runtime.frame>0?16:0)
+      // Adapt yield interval to actual compile duration so driver threads and
+      // main-thread frames never saturate 100% CPU.
+      const elapsed=performance.now()-t0;
+      const delay=runtime.frame>0?Math.min(80,Math.max(20,Math.round(elapsed*2))):Math.min(24,Math.max(4,Math.round(elapsed)));
+      await pause(delay)
     }
     return true
   };
@@ -273,6 +285,8 @@ export async function warmupShaders(runtime){
     }
 
     // 2. Core world, shadow depth, foliage, distant facades, roads and vehicles.
+    await pause(0);
+    if(runtime.cancelled||gl.isContextLost())return;
     queue(light.solid);
     queue(light.depth);
     queue(light.depth,{instanced:true});
@@ -301,6 +315,8 @@ export async function warmupShaders(runtime){
     queue(kayak?.mat,{toScreen:true});
 
     // 3. Per-actor and per-tile shaders (visitors, traffic, buses, ground variants).
+    await pause(0);
+    if(runtime.cancelled||gl.isContextLost())return;
     for(const m of visitorShaders(light))keep(m,{toScreen:!!m.defines.COCKPIT_VISITOR});
     if(life?.people?.fragment)keep(material(light.u,skinVertex,life.people.fragment));
     const traffic=trafficShaders(light,world);
@@ -321,6 +337,8 @@ export async function warmupShaders(runtime){
     for(const m of groundShaders(world,light))keep(m);
 
     // 4. Every scenery mesh and custom shadow-depth shader already in scene.
+    await pause(0);
+    if(runtime.cancelled||gl.isContextLost())return;
     // Reuse each mesh's geometry directly so HAS_NORMAL / USE_COLOR match.
     scene?.traverse(o=>{
       if(!o.isMesh||!o.geometry)return;

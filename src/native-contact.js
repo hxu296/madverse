@@ -50,7 +50,8 @@ fn visitorContact(i:Vary,table:bool)->vec4f{
     let cup=1.-smoothstep(.022,.054,jointGap(p,vec4f(plane.xy,plane.xy+.136*ray)));
     let amount=max(torso,max(hands,cup))*(.117+.321*visibilityHere)+
       .224*(1.-smoothstep(.017,.076,distance(p,plane.xy)));
-    return vec4f(.003,.002,.002,amount*info.w);
+    let a=amount*info.w;
+    return vec4f(.003,.002,.002,a*(2.-a));
   }
   let axis=normalize(sun.xz+vec2f(.000001));
   let late=1.-smoothstep(.275637,.601815,sun.y);
@@ -85,6 +86,7 @@ fn visitorContact(i:Vary,table:bool)->vec4f{
   }
   let penumbra=.086*(1.-smoothstep(.02,.35,closest));
   let alpha=.51*shade*(.07+.93*visibilityHere);
-  return vec4f(.002,.002,.004,(1.-(1.-alpha)*(1.-ao)*(1.-penumbra))*info.w);
+  let cov=(1.-(1.-alpha)*(1.-ao)*(1.-penumbra))*info.w;
+  return vec4f(.0015,.0018,.0035,cov*(2.-cov));
 }
 `;

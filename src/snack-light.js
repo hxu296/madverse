@@ -85,6 +85,7 @@ function configure(texture){
 export class SnackPaint{
   constructor(game,rig){
     this.game=game;
+    game.ensureVehicle?.('kayak');
     const swatch=game.kayak?.mat?.uniforms?.swatch?.value;
     this.ownSwatch=swatch?null:clothSwatch();
     this.size=game.software||game.compact?256:448;

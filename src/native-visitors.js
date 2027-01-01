@@ -8,9 +8,23 @@ export function writeVisitor(renderer,data,k,m){
   const skin=renderer.skin,offset=slot*16;
   const dye=u.coat.value.elements;
   skin.fill(0,offset,offset+48);
+  if(m.defines?.HERO_VISITOR){
+    u.heroUpper?.value.toArray(skin,offset);
+    u.heroLower?.value.toArray(skin,offset+4);
+    u.heroHair?.value.toArray(skin,offset+8);
+    u.heroSkin?.value.toArray(skin,offset+28);
+  }else{
+    for(let j=0;j<3;j++){
+      for(let i=0;i<3;i++)skin[offset+j*4+i]=dye[j*3+i];
+    }
+  }
   for(let j=0;j<3;j++){
-    for(let i=0;i<3;i++)skin[offset+j*4+i]=dye[j*3+i];
     u.jacket?.value[j]?.toArray(skin,offset+16+j*4)
+  }
+  if(u.sport){
+    // Gym clothes use what the dye leaves free, and the slots of the jacket.
+    u.sport.value.toArray(skin,offset+12);u.knee.value.toArray(skin,offset+16);u.ankle.value.toArray(skin,offset+20);
+    u.calf.value.toArray().forEach((c,i)=>{skin[offset+3+4*i]=c})
   }
   u.knuckle.value.toArray(skin,offset+32);
   u.grasp.value.toArray(skin,offset+36);
@@ -59,6 +73,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
   var piece=v.coat.w;
   var tint=vec3f(1.,1.,0.);
   var st=v.uv;
+  let sport=poses[u32(obj.extra.x)][3];
   if(joint==13u||joint==14u){
     let grip=select(fitting[1].y,fitting[1].x,joint==13u);
     let bend=grip*max(detail,smoothstep(.42,.78,grip));
@@ -76,6 +91,8 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
   }
   if(piece<-.5){
     tint=mimic.rgb;
+    // No scarf in the gym.
+    if(dot(sport,vec4f(1.))>0.&&piece>-1.5&&p.y<1.53){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
     if(obj.bend.y>1.5){
       if(piece< -4.5){var hidden:Vary;hidden.pos=vec4f(2.,2.,2.,1.);return hidden;}
       p=vec3f(.846*p.x,p.y-.006,.848*p.z-.006);
@@ -83,7 +100,7 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
       tint=vec3f(.662,.609,.526)*(.361+2.26*mimic.g);
     }
   }else if(piece<.5){
-    st=vec2f(st.x,(1.+2.*st.y)/3.);
+    if(!hero){st=vec2f(st.x,(1.+2.*st.y)/3.);}
     var dye=mimic.x;
     tint.z=saturate(mimic.w*2.65625);
     if(legacy){
@@ -98,6 +115,18 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
       // Encode body sub-material class cleanly inside piece in [0.0, 0.44]:
       // 0.0 = exposed skin, (0.04..0.25) = Charlie cloth sheen, ~0.42 = athletic leather/sneaker.
       piece=select(0.25*mimic.y+0.42*mimic.z,0.,tint.z>.5);
+    }else if(dot(sport,vec4f(1.))>0.&&abs(p.x)<.3){
+      piece=.25*(1.-dye)*(1.-tint.z);
+      let leg=poses[u32(obj.extra.x)+1u];
+      if(p.y<sport.w&&p.y>.06){
+        let k=(p.y-leg[1].y)/(leg[0].y-leg[1].y);
+        let w=smoothstep(leg[1].y+.005,leg[1].y+.075,p.y);
+        let d=p.xz-mix(leg[1].xz,leg[0].xz,k)*vec2f(sign(p.x),1.);
+        let l=max(.001,length(d));
+        let q=p.xz-d*(1.-min(1.,(.041+.017*smoothstep(0.,.6,k)-.003*smoothstep(.7,1.,k))/l))*w;
+        p=vec3f(q.x,p.y,q.y);
+        n=normalize(mix(n,vec3f(d.x/l,.1*n.y,d.y/l),.75*w));
+      }
     }
     let strap=fitting[3].y;
     if(strap>0.&&joint==1u){
@@ -105,8 +134,10 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
       tint.y-=.219*(1.-smoothstep(.013,.057,abs(abs(p.x)-band)))*smoothstep(.22,.302,p.y-hip)*detail;
     }
   }else{
-    let tile=clamp(st,vec2f(.001),vec2f(.999));
-    st=vec2f((piece-1.+tile.x)*.5,tile.y/3.);
+    if(!hero){
+      let tile=clamp(st,vec2f(.001),vec2f(.999));
+      st=vec2f((piece-1.+tile.x)*.5,tile.y/3.);
+    }
     let iris=sign(p.x);
     let center=vec3f(iris*eye.x,eye.yz);
     let delta=p-center;
@@ -138,9 +169,9 @@ fn visitorVertex(v:Vertex,model:mat4x4f)->Vary{
         p.z+=-.00163*wide+.00254*mimic.w*smile+(.00183*mimic.y-.00114*mimic.z)*talk;
       }
     }
-    if(piece>1.5){
+    if(piece>1.5&&!hero){
       let mass=normalize((p-vec3f(0.,eye.y+.022,eye.z-.068))*vec3f(1.,.776,1.));
-      let cardKeep=select(.163,.36,hero);
+      let cardKeep=.163;
       n=normalize(mass+v.n.xyz*select(cardKeep,-cardKeep,dot(n,mass)<0.));
       let tip=smoothstep(.05,.16,length((p-vec3f(0.,eye.y+.022,eye.z-.068))*vec3f(.44,1.,.47)));
       p.x+=tip*detail*(motion.x*.0012+motion.y*.00085);
@@ -192,12 +223,58 @@ fn visitorColor(i:Vary)->vec3f{
   var color=albedo.rgb;
   let body=abs(i.tile)<.5;
   let coat=select(select(0.,1.,i.tile>=-3.5),i.tint.x,body);
-  if(i.tile<-.5){
+  if(hero){
+    let pal=poses[u32(obj.extra.x)];
+    let heroUpper=pal[0].xyz;
+    let heroLower=pal[1].xyz;
+    let heroHair=pal[2].xyz;
+    let heroSkin=poses[u32(obj.extra.x)+1u][3].xyz;
+    let headH=step(.5,i.tile);
+    let cutH=step(1.5,i.tile);
+    let faceH=headH-cutH;
+    let corneaH=faceH*i.tint.z;
+    let exposedH=select(0.,i.tint.z,body);
+    let skinH=max(faceH*(1.-corneaH),exposedH);
+    let isShoeH=select(0.,smoothstep(.32,.40,i.tile)*(1.-exposedH),body);
+    let sheenH=select(0.,clamp(i.tile/.25,0.,1.)*(1.-isShoeH)*(1.-exposedH),body);
+    if(body&&exposedH<.5){
+      if(i.tint.x>.5&&(heroUpper.x+heroUpper.y+heroUpper.z)>.001){
+        let minC=min(color.r,min(color.g,color.b));
+        let maxC=max(color.r,max(color.g,color.b));
+        let logo=smoothstep(.46,.68,minC)*(1.-smoothstep(.14,.28,maxC-minC));
+        let lum=dot(color,vec3f(.299,.587,.114));
+        let dyed=clamp(heroUpper*clamp(lum/.25,.25,1.85),vec3f(0.),vec3f(.96));
+        color=mix(color,mix(dyed,color,logo),i.tint.x);
+      }else if(isShoeH<.5&&i.tint.x<.5&&sheenH>.02&&sheenH<.66){
+        color=clamp(color*heroLower,vec3f(0.),vec3f(.96));
+      }
+      color*=i.tint.y;
+    }else if(cutH>.5){
+      color=clamp(color*heroHair,vec3f(0.),vec3f(.94));
+    }else if(skinH>.5){
+      color=clamp(color*heroSkin,vec3f(0.),vec3f(.96));
+    }
+  }else if(i.tile<-.5){
     let weave=i.uv.x*714.+.283*sin(i.uv.y*755.);
     color=i.tint*(1.+.068*cos(weave)*(1.-smoothstep(1.782,4.661,fwidth(weave))));
   }else if(body){
     let dye=poses[u32(obj.extra.x)];
     color=mix(color,(dye*vec4f(color,0.)).xyz,i.tint.x)*i.tint.y;
+    let sport=dye[3];
+    if(dot(sport,vec4f(1.))>0.){
+      let calf=vec3f(dye[0].w,dye[1].w,dye[2].w);
+      let ankle=poses[u32(obj.extra.x)+1u][1];
+      var cloth=sport.rgb*clamp(.62+3.8*dot(albedo.rgb,vec3f(.3,.55,.15)),.62,1.45);
+      if(sport.w>.1){
+        let hem=p.y-sport.w;
+        cloth=mix(cloth*(1.-.3*(1.-smoothstep(.012,.015,hem))),mix(calf,vec3f(.66),1.-smoothstep(.172,.176,p.y)),step(hem,0.));
+      }else{
+        cloth=mix(cloth,calf,step(.001,dot(calf,calf))*step(abs(p.z-ankle.z-.03*smoothstep(.3,.8,p.y)),.011)*step(ankle.x,abs(p.x)));
+      }
+      // Plain sneakers instead of leather.
+      color=mix(color,vec3f(.05+1.5*dot(albedo.rgb,vec3f(.3,.55,.15))),.85*(1.-smoothstep(.088,.108,p.y)));
+      color=mix(color,cloth,saturate(4.*i.tile)*step(abs(p.x),.3)*smoothstep(.088,.108,p.y)*(1.-smoothstep(1.02,1.07,p.y)));
+    }
     if(obj.bend.y>.5){
       let x=abs(p.x);
       let y=obj.shape.y-p.y;
@@ -242,11 +319,11 @@ fn visitorSurface(i:Vary,n:vec3f,range:f32)->VisitorSample{
   let isCornea=i.tile>.5&&i.tile<1.5&&i.tint.z>.5;
   let isHair=i.tile>1.5;
   let isHeadSkin=i.tile>.5&&i.tile<1.5&&i.tint.z<.5;
-  let baseStrength=mix(.241,.839,detail);
-  let strength=baseStrength*select(1.,select(.09,.28,hero),isHair)*select(1.,0.,isCornea)*select(1.,select(1.,.48,hero),isHeadSkin);
+  let baseStrength=mix(.24,.88,detail);
+  let strength=baseStrength*select(1.,select(.09,.38,hero),isHair)*select(1.,0.,isCornea)*select(1.,select(1.,.62,hero),isHeadSkin);
   let tilt=strength*(2.*info.xy-1.);
   let mapped=normalize(n+unit*(tilt.x*tangent+tilt.y*bitangent));
-  let minRough=select(.316,.035,hero&&isCornea);
+  let minRough=select(.316,.032,hero&&isCornea);
   let ao=select(1.,mix(1.,info.a,detail),hero);
   return VisitorSample(mapped,max(minRough,info.b),ao,(info.g-.5)*detail);
 }
@@ -258,23 +335,29 @@ fn visitorCharlieD(roughness:f32,ndh:f32)->f32{
   return (2.+invR)*pow(sin2h,invR*.5)*.15915494;
 }
 
-fn visitorGGX(ndh:f32,nl:f32,nv:f32,rough:f32)->f32{
-  let a2=max(.0012,rough*rough*rough*rough);
-  let d=ndh*ndh*(a2-1.)+1.;
-  let D=a2/(3.14159265*d*d);
-  let V=1./(.24+3.6*max(nl,nv));
-  return D*V;
+fn visitorDist(nh:f32,a:f32)->f32{
+  let a2=a*a;
+  let d=nh*nh*(a2-1.)+1.;
+  return a2/(3.14159265*d*d+.00001);
 }
 
-// Cinema Human PBR Shader (WebGPU):
-//   1. Dual-lobe pre-integrated Skin SSS + dual GGX sebum/lipid specular + thin-tissue backlight
-//   2. Glossy wet Cornea + concave Iris caustic + orbital upper-lid Eye AO + catchlights
-//   3. Anisotropic Marschner / Kajiya-Kay dual-lobe (R + TRT) Hair sheen + golden backlit scatter
-//   4. Charlie microfiber Cloth sheen (hoodie fleece / campus jacket / denim) vs crisp sneaker leather
+fn visitorSmith(nv:f32,nl:f32,a:f32)->f32{
+  let a2=a*a;
+  return .5/max(.00001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+}
+
+fn visitorGGX(ndh:f32,nl:f32,nv:f32,rough:f32)->f32{
+  let a=rough*rough;
+  return visitorDist(ndh,a)*visitorSmith(nv,nl,a);
+}
+
+// Cinema Human PBR Shader (WebGPU) — 1:1 mathematical parity with WebGL 2 life-visitor-material.js:
+// Evaluates in linear radiance using identical sunLux/skyIrr/groundLight/indirect terms,
+// returning linear radiance ready for sqrt() + climateToneColor() + facadeFog().
 fn visitorCinemaShade(
   i:Vary, base:vec3f, lin:vec3f, n:vec3f, geoN:vec3f, view:vec3f, sunDir:vec3f,
-  sh:f32, rough:f32, ao:f32, strandShift:f32,
-  envFill:vec3f, key:vec3f, localCol:vec3f, skyBounce:vec3f, day:f32
+  shIn:f32, rough:f32, ao:f32, strandShift:f32, point:vec3f,
+  envFillIn:vec3f, keyIn:vec3f, localCol:vec3f, skyBounce:vec3f, day:f32
 )->vec3f{
   let hero=obj.extra.z>1.5;
   let body=abs(i.tile)<.5;
@@ -284,133 +367,96 @@ fn visitorCinemaShade(
   let cornea=face*i.tint.z;
   let p=i.local;
   let eye=obj.shape.xyz;
-
-  // Material classification (exact vertex flags for hero avatars, chroma heuristic for crowd Rocketbox)
   let exposed=select(0.,i.tint.z,body);
-  let pigment=smoothstep(.024,.124,base.r-base.b)*smoothstep(-.014,.032,base.g-base.b);
-  let crowdCheek=face*(1.-cornea)*smoothstep(eye.z-.108,eye.z-.042,p.z);
-  let skin=select(
-    max(crowdCheek,exposed)*pigment*smoothstep(.124,.291,base.r),
-    max(face*(1.-cornea),exposed),
-    hero
-  );
-  let hair=select(
-    max(cutout,face*max(smoothstep(eye.y+.047,eye.y+.084,p.y),(1.-pigment)*(1.-crowdCheek)*(1.-cornea))),
-    cutout,
-    hero
-  );
-  let isShoe=select(0.,smoothstep(.32,.40,i.tile)*(1.-exposed),hero&&body);
-  let clothSheen=select(
-    select(0.,i.tint.x*.55,body)*(1.-exposed),
-    clamp(i.tile/.25,0.,1.)*(1.-isShoe)*(1.-exposed),
-    hero&&body
-  );
 
-  let nv=saturate(dot(n,view));
+  // Crowd Rocketbox path keeps standard daylightLit parity with gentle portrait warmth
+  if(!hero){
+    let pigment=smoothstep(.024,.124,base.r-base.b)*smoothstep(-.014,.032,base.g-base.b);
+    let crowdCheek=face*(1.-cornea)*smoothstep(eye.z-.108,eye.z-.042,p.z);
+    let skinC=max(crowdCheek,exposed)*pigment*smoothstep(.124,.291,base.r);
+    let glossC=mix(.062+.064*face,.154,skinC);
+    let colD=daylightLit(base,n,point,view,shIn,max(.316,rough),.962,glossC);
+    return colD*colD;
+  }
+
+  let skin=max(face*(1.-cornea),exposed);
+  let hair=cutout;
+  let isShoe=select(0.,smoothstep(.32,.40,i.tile)*(1.-exposed),body);
+  let clothSheen=select(0.,clamp(i.tile/.25,0.,1.)*(1.-isShoe)*(1.-exposed),body);
+
+  let sh=shIn*frame.sun.w;
+  let lateDay=lowSunFactor();
+  let sunLux=mix(vec3f(1.47,1.274,.989),vec3f(1.887,1.143,.54),lateDay);
+  let skyUp=saturate(n.y*.5+.5);
+  let skyIrr=mix(vec3f(.207,.211,.224),vec3f(.347,.416,.539),skyUp)*mix(vec3f(1.),vec3f(.809,.818,.879),lateDay);
+  let groundLight=mix(vec3f(.069,.046,.026),vec3f(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*sh);
+  let diffProbe=indirect(point,n);
+  let envFill=skyIrr*diffProbe+groundLight;
+
+  let nv=max(.033,dot(n,view));
   let ndl=dot(n,sunDir);
-  let nl=saturate(ndl);
+  let nl=max(0.,ndl);
   let h=normalize(view+sunDir);
-  let ndh=saturate(dot(n,h));
-  let vdh=saturate(dot(view,h));
+  let ndh=max(0.,dot(n,h));
+  let vdh=max(0.,dot(view,h));
   let refl=reflect(-view,n);
-  let skyEnv=campusSky(refl);
-  let envLin=skyEnv*skyEnv*(day+.067);
+  let skyAmt=.23+.77*smoothstep(-.34,.81,refl.y);
+  let envHorizon=mix(vec3f(.122,.087,.055),vec3f(.457,.538,.633),skyAmt)*mix(vec3f(1.),vec3f(1.064,.943,.886),lateDay)*mix(vec3f(1.),diffProbe,.55);
   let fresRim=pow(1.-nv,3.);
 
-  // Soft neckline cavity darkening where collar meets neck
-  let neckCavity=(1.-smoothstep(.075,.145,abs(p.x)))*(1.-smoothstep(.001,.052,abs(p.y-eye.y+.168)));
-  let totalAO=ao*(1.-.10*neckCavity);
+  let neckline=(1.-smoothstep(.092,.178,abs(p.x)))*(1.-smoothstep(.001,.048,abs(p.y-eye.y+.164)));
+  let totalAO=ao*(1.-.081*neckline);
 
-  // ------------------------------------------------------------------
-  // 1. SKIN: Dual-Lobe Pre-Integrated SSS + Dual GGX Specular
-  // ------------------------------------------------------------------
+  var lit=vec3f(0.);
+  // 1. SKIN: Energy-Conserving Pre-Integrated SSS + Dual-Lobe GGX Specular
   if(skin>.5){
-    // Soften normal for dermal scatter while keeping crisp mapped normal for epidermal specular
-    let nSoft=normalize(mix(geoN,n,.35));
-    let ndlSoft=dot(nSoft,sunDir);
-    // Pre-integrated RGB wavelength wrap-diffuse (R scatters deepest in hemoglobin, B shallowest)
-    let wrapDiff=vec3f(
-      saturate((ndlSoft+.46)/1.46),
-      saturate((ndlSoft+.25)/1.25),
-      saturate((ndlSoft+.13)/1.13)
-    );
-    // Warm crimson/peach dermal scatter peaking along the shadow terminator
-    let termCurve=exp(-pow((ndlSoft-.08)/.34,2.));
-    let sssTerminator=vec3f(.30,.085,.032)*termCurve*sh*select(.45,1.,hero);
-    // Thin-tissue backlit scatter (ears, nose bridge, fingertips in golden hour / low sun)
-    let backLobe=pow(saturate(dot(view,-sunDir+geoN*.32)),3.2)*sh;
-    let sssBack=vec3f(.38,.10,.038)*backLobe*(.35+.65*fresRim)*select(.4,1.,hero);
-    // Soft ambient fill with gentle dermal warmth in shadow
-    let skinFill=envFill*(totalAO*vec3f(1.03,.99,.96))+vec3f(.016,.007,.004)*(1.-sh)*totalAO;
-    var lit=lin*(skinFill+key*(wrapDiff*sh+sssTerminator+sssBack)+localCol)+skyBounce;
-
-    // Natural subtle lip sheen (lower roughness along lip band on hero face)
-    let lipMask=select(0.,
-      (1.-smoothstep(.022,.038,abs(p.x)))*
-      (1.-smoothstep(.010,.022,abs(p.y-(eye.y-.072))))*
-      smoothstep(eye.z-.018,eye.z+.012,p.z),
-      hero&&face>.5
-    );
-    let r1=mix(clamp(rough,.36,.56),.24,lipMask);
-    let r2=max(.14,r1*.40);
-    let f0=mix(.028,.038,lipMask);
+    let nSoft=normalize(mix(geoN,n,.38));
+    let ndlS=dot(nSoft,sunDir);
+    let wrapRgb=vec3f(saturate((ndlS+.34)/1.34),saturate((ndlS+.16)/1.16),saturate((ndlS+.06)/1.06));
+    let sssDiff=mix(vec3f(nl),wrapRgb,.70);
+    let termBell=exp(-pow((ndlS-.02)/.28,2.))*sh;
+    let sssTerm=vec3f(.20,.048,.018)*termBell;
+    let backLobe=pow(saturate(dot(view,-sunDir+geoN*.35)),3.5)*sh;
+    let sssBack=vec3f(.26,.065,.022)*backLobe*(.30+.70*fresRim);
+    let skinAmb=envFill*totalAO*vec3f(1.02,.99,.97)+vec3f(.012,.005,.003)*(1.-sh)*totalAO;
+    lit=lin*(skinAmb+sunLux*(sssDiff*sh*(.86+.14*totalAO)+sssTerm*totalAO+sssBack));
+    let r1=clamp(rough,.22,.56);
+    let r2=max(.14,r1*.42);
+    let f0=mix(.028,.038,1.-smoothstep(.24,.34,r1));
     let fres=f0+(1.-f0)*pow(1.-vdh,5.);
-    // Dual-lobe GGX specular (78% primary skin lipid + 22% tight micro-oil pore sheen)
-    let spec1=visitorGGX(ndh,nl,nv,r1)*.78;
-    let spec2=visitorGGX(ndh,nl,nv,r2)*.22;
-    let skinSpec=key*(spec1+spec2)*fres*nl*select(.65,1.,hero);
-    // Soft sky environment reflection + grazing vellus-hair ("peach fuzz") rim
-    let envSpec=envLin*fres*(.16+.28*lipMask)*totalAO;
-    let peachFuzz=pow(1.-nv,4.2)*(.045+.06*select(.3,1.,hero))*(envFill+key*.45)*vec3f(1.05,.96,.88)*totalAO;
-    lit+=min(vec3f(1.8),skinSpec)+envSpec+peachFuzz;
-    return lit;
-  }
-
-  // ------------------------------------------------------------------
-  // 2. EYES: Glossy Wet Cornea + Iris Refraction/Caustic + Orbital AO
-  // ------------------------------------------------------------------
-  if(cornea>.5){
-    let irisSign=sign(p.x);
-    let eyeCenter=vec3f(irisSign*eye.x,eye.y,eye.z);
-    let localDir=normalize(p-eyeCenter);
+    let sp1=visitorGGX(ndh,nl,nv,r1)*.78;
+    let sp2=visitorGGX(ndh,nl,nv,r2)*.22;
+    lit+=min(vec3f(.65),sunLux*(sp1+sp2)*fres*nl*sh);
+    lit+=envHorizon*fres*(.18+.22*(1.-r1))*totalAO;
+    lit+=pow(1.-nv,4.2)*.032*(envFill+sunLux*.30)*vec3f(1.04,.96,.90)*totalAO;
+  }else if(cornea>.5){
+    // 2. EYES: Wet Cornea Fresnel Catchlight + Concave Iris Caustic + Upper-Lid AO
     let wet=1.-obj.coach.x;
-    // Upper eyelid + brow ridge orbital shadow across top of sclera/iris
     let lidAO=smoothstep(-.005,.007,p.y-eye.y+obj.ride.y*.012);
-    let cornerAO=.82+.18*smoothstep(.003,.011,abs(p.x-eyeCenter.x)*-.7+.012);
-    let eyeAO=totalAO*cornerAO*(1.-.34*wet*lidAO);
-
-    // Detect iris disc vs white sclera for concave iris caustic illumination
-    let lum=dot(base,vec3f(.299,.587,.114));
-    let isIris=1.-smoothstep(.42,.66,lum);
-    // Concave iris caustic: refracted sunlight focuses on the opposite side of the iris disc
-    let causticN=normalize(mix(geoN,normalize(vec3f(-localDir.x,-localDir.y,max(.25,localDir.z))),.55*isIris));
-    let irisNL=saturate(dot(causticN,sunDir));
-    let scleraNL=saturate((dot(geoN,sunDir)+.22)/1.22);
-    let eyeDiff=mix(scleraNL,irisNL*1.35+.12,isIris);
-    var lit=lin*(envFill*1.08+key*(eyeDiff*sh)+localCol)*eyeAO+skyBounce;
-    // Subtle warm golden caustic glow inside illuminated iris
-    lit+=lin*isIris*key*sh*vec3f(.42,.30,.16)*irisNL*eyeAO;
-
-    // Ultra-glossy wet cornea specular catchlight + crisp sky dome reflection
-    let hEye=normalize(view+sunDir);
-    let ndhEye=saturate(dot(geoN,hEye));
-    let nvEye=saturate(dot(geoN,view));
-    let fresEye=.026+.974*pow(1.-nvEye,5.);
-    let catchlight=key*visitorGGX(ndhEye,saturate(dot(geoN,sunDir)),nvEye,.038)*fresEye*sh*wet;
-    let skyRefl=campusSky(reflect(-view,geoN));
-    let corneaEnv=skyRefl*skyRefl*(day+.09)*(.16+.68*fresEye)*wet*eyeAO;
-    // Secondary crisp window/horizon catchlight so eyes sparkle even in open shade
-    let horizonDot=saturate(dot(reflect(-view,geoN),normalize(vec3f(-.28,.64,.71))));
-    let softCatch=vec3f(.26,.28,.30)*pow(horizonDot,48.)*(day+.12)*wet*eyeAO;
-    lit+=min(vec3f(3.5),catchlight)+corneaEnv+softCatch;
-    return lit;
-  }
-
-  // ------------------------------------------------------------------
-  // 3. HAIR: Anisotropic Marschner / Kajiya-Kay Dual-Lobe (R + TRT)
-  // ------------------------------------------------------------------
-  if(hair>.5){
-    // Reconstruct strand tangent T along UV V (root -> tip) via screen-space derivatives
+    let eyeAO=totalAO*(1.-.26*wet*lidAO);
+    let lumE=dot(base,vec3f(.299,.587,.114));
+    let isIris=1.-smoothstep(.42,.66,lumE);
+    let eC=vec3f(sign(p.x)*eye.x,eye.y,eye.z);
+    let lDir=normalize(p-eC);
+    let cN=normalize(mix(geoN,normalize(vec3f(-lDir.x,-lDir.y,max(.25,lDir.z))),.55*isIris));
+    let irisNL=max(0.,dot(cN,sunDir));
+    let scleraNL=saturate((dot(geoN,sunDir)+.18)/1.18);
+    let eyeDiff=mix(scleraNL,irisNL*1.18+.10,isIris);
+    lit=lin*(envFill*1.04+sunLux*(eyeDiff*sh))*eyeAO;
+    lit+=lin*isIris*sunLux*sh*vec3f(.36,.24,.12)*irisNL*eyeAO;
+    let ndhE=max(0.,dot(geoN,h));
+    let nvE=max(.033,dot(geoN,view));
+    let nlE=max(0.,dot(geoN,sunDir));
+    let fEye=.025+.975*pow(1.-nvE,5.);
+    let catchG=visitorGGX(ndhE,nlE,nvE,.032);
+    lit+=min(vec3f(2.8),sunLux*catchG*fEye*nlE*sh*wet);
+    let rEye=reflect(-view,geoN);
+    let skyE=.25+.75*smoothstep(-.25,.85,rEye.y);
+    let envE=mix(vec3f(.14,.11,.08),vec3f(.52,.60,.70),skyE)*mix(vec3f(1.),vec3f(1.06,.94,.88),lateDay);
+    let hDot=max(0.,dot(rEye,normalize(vec3f(-.28,.64,.71))));
+    lit+=(envE*(.14+.52*fEye)+vec3f(.24,.26,.29)*pow(hDot,52.))*wet*eyeAO;
+  }else if(hair>.5){
+    // 3. HAIR: Dual-Lobe Marschner / Kajiya-Kay Anisotropic Sheen (R + TRT) + Backlit Rim
     let dp1=dpdx(i.world);
     let dp2=dpdy(i.world);
     let duv1=dpdx(i.uv);
@@ -420,54 +466,42 @@ fn visitorCinemaShade(
     let tLen=length(rawT);
     let baseT=select(vec3f(0.,-1.,0.),rawT/max(1e-5,tLen),tLen>1e-5);
     let T=normalize(baseT-n*dot(baseT,n));
-
-    // Kajiya-Kay / Marschner dual shifted tangents
-    let shift1=-.07+strandShift*.22;
-    let shift2=.13+strandShift*.28;
-    let T1=normalize(T+n*shift1);
-    let T2=normalize(T+n*shift2);
-    let dotTH1=dot(T1,h);
-    let dotTH2=dot(T2,h);
-    let sinTH1=sqrt(max(0.,1.-dotTH1*dotTH1));
-    let sinTH2=sqrt(max(0.,1.-dotTH2*dotTH2));
-
-    // Primary R-lobe (tight silky cuticle reflection) + Secondary TRT-lobe (warm pigment-tinted internal bounce)
-    let wrapHair=saturate((ndl+.36)/1.36);
-    let specAtten=smoothstep(-.15,.28,ndl)*sh;
-    let lobeR=pow(sinTH1,116.)*.13*vec3f(1.,.96,.90)*specAtten;
-    let lobeTRT=pow(sinTH2,26.)*(lin*2.8+vec3f(.045,.026,.016))*.44*specAtten;
-    // Backlit golden hair rim scatter
-    let backHair=pow(1.-nv,3.0)*(.22+.78*pow(saturate(dot(view,-sunDir)*.5+.5),2.))*sh;
-    let rimScatter=(lin*1.6+vec3f(.05,.034,.020))*key*backHair*.42;
-
-    var lit=lin*(envFill*totalAO+key*(wrapHair*sh)+localCol)+skyBounce;
-    lit+=key*(lobeR+lobeTRT)*totalAO+rimScatter+envLin*(.008+.022*fresRim)*(lin*4.+vec3f(.06))*totalAO;
-    return lit;
-  }
-
-  // ------------------------------------------------------------------
-  // 4. CLOTH & FOOTWEAR: Charlie Microfiber Cloth Sheen vs Sneaker PBR
-  // ------------------------------------------------------------------
-  let direct=key*pow(nl,.78)*sh;
-  var lit=lin*(envFill*totalAO+direct+localCol)+skyBounce;
-  if(clothSheen>.02){
-    // Estevez & Kulla (2017) Charlie microfiber sheen + Neubelt visibility
-    let sheenRough=mix(.78,.56,clothSheen);
-    let D=visitorCharlieD(sheenRough,ndh);
-    let V=1./max(.15,4.*(nl+nv-nl*nv));
-    let sheenTint=mix(vec3f(.72),sqrt(max(lin,vec3f(.002)))*1.12,.68);
-    let sheenDirect=key*D*V*nl*sh*sheenTint*(.22*clothSheen);
-    // Soft ambient velvet grazing lift on cotton fleece, knit, and denim
-    let sheenEnv=pow(1.-nv,3.2)*sheenTint*envFill*(.15*clothSheen)*totalAO;
-    lit+=min(vec3f(.65),sheenDirect)+sheenEnv;
+    let shf=strandShift*.24;
+    let T1=normalize(T+n*(-.08+shf));
+    let T2=normalize(T+n*(.14+shf*1.2));
+    let d1=dot(T1,h);
+    let d2=dot(T2,h);
+    let s1=sqrt(max(0.,1.-d1*d1));
+    let s2=sqrt(max(0.,1.-d2*d2));
+    let wrapH=saturate((ndl+.32)/1.32);
+    let hAtt=smoothstep(-.15,.26,ndl)*sh;
+    let lobeR=vec3f(1.,.97,.93)*pow(s1,96.)*.16*hAtt;
+    let lobeTRT=(lin*2.4+vec3f(.04,.022,.012))*pow(s2,22.)*.42*hAtt;
+    let bHair=pow(1.-nv,3.)*(.20+.80*pow(saturate(dot(view,-sunDir)*.5+.5),2.))*sh;
+    let rimH=(lin*1.5+vec3f(.045,.028,.016))*sunLux*bHair*.38;
+    lit=lin*(envFill*totalAO+sunLux*(wrapH*sh*(.82+.18*totalAO)));
+    lit+=sunLux*(lobeR+lobeTRT)*totalAO+rimH+envHorizon*(.025+.065*fresRim)*(lin*3.+vec3f(.04))*totalAO;
   }else{
-    // Athletic sneaker leather / molded rubber / hardware dielectric GGX
-    let rShoe=clamp(rough,.28,.72);
-    let fres=.04+.96*pow(1.-vdh,5.);
-    let spec=key*visitorGGX(ndh,nl,nv,rShoe)*fres*nl*sh;
-    lit+=min(vec3f(2.),spec)+envLin*fres*(.18*(1.-rShoe))*totalAO;
+    // 4. CLOTH & FOOTWEAR: Charlie Microfiber Cloth Sheen vs Sneaker Dielectric GGX
+    let directC=pow(nl,.82)*sh;
+    lit=lin*(envFill*totalAO+sunLux*directC*(.85+.15*totalAO));
+    if(clothSheen>.02&&isShoe<.5){
+      let sheenRough=mix(.82,.56,clothSheen);
+      let D=visitorCharlieD(sheenRough,ndh);
+      let V=1./max(.15,4.*(nl+nv-nl*nv));
+      let sTint=mix(vec3f(.74),base*1.12,.68);
+      lit+=min(vec3f(.45),sunLux*D*V*nl*sh*sTint*(.18*clothSheen));
+      lit+=pow(1.-nv,3.2)*sTint*envFill*(.12*clothSheen)*totalAO;
+    }else{
+      let rS=clamp(rough,.28,.72);
+      let fS=.04+.96*pow(1.-vdh,5.);
+      let spS=visitorGGX(ndh,nl,nv,rS);
+      lit+=min(vec3f(1.2),sunLux*spS*fS*nl*sh)+envHorizon*fS*(.22*(1.-rS))*totalAO;
+    }
   }
-  return lit;
+  var col=sqrt(max(vec3f(0.),lit))*climateToneColor();
+  if(frame.climate.w>.004){col+=col*localCol;}
+  return col*col;
 }
 
 fn portrait(i:Vary,base:vec3f,n:vec3f,v:vec3f,rough:f32,ao:f32)->vec3f{

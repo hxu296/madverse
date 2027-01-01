@@ -9,6 +9,7 @@ import {Vector3} from 'three';
 import {Controller} from './drone-controller.js';
 import {animateStudent,reachTarget,shoulderPoint} from './people.js';
 import {characterStyle} from './characters.js';
+import {visitorFor} from './life-visitor.js';
 import {Motorcycles} from './motorcycle.js';
 import {Helmet,seatRider} from './motorcycle-rider.js';
 import {MotorcycleShadow} from './motorcycle-shadow.js';
@@ -90,6 +91,10 @@ export class MotorcyclePilot{
     if(this.character!==character)this.dress(character);
     this.show(true);
     const {actor,agent,machine,bike}=this,{mesh}=actor,level=d<(quality?9:5)?2:d<(quality?23:12)?1:0;
+    if(!actor.source&&this.game.light?.visitors){
+      const src=visitorFor(this.game.light,agent);
+      if(src){actor.source=src;life.people.dress(actor,level)}
+    }
     if(actor.detail!==level)life.people.dress(actor,level);
     const {lean,...pose}=this.settle(riding,dt);
     machine.detail(level);machine.pose(this.travel,pose);

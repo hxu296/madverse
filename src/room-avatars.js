@@ -63,11 +63,14 @@ function sitAtWheel({actor,car},time){
   }
 }
 // A bus seat has no table: hands lie in the lap or on the steering wheel.
+// A stone bench seat rests hands slightly lower and closer to the thighs.
 const LAP={side:.115,above:.2,ahead:.37};
-function restHands(actor,{y,foot,wheel}){
+const BENCH_LAP={side:.145,above:.09,ahead:.27};
+function restHands(actor,{y,foot,wheel,bench}){
+  const rest=bench?BENCH_LAP:LAP;
   for(const [,j] of sideNames){
-    const at=wheel?new V(j*wheel.side,wheel.up,wheel.ahead):new V(j*LAP.side,y-foot+LAP.above,LAP.ahead);
-    hand(actor,j,at,-j*.3)
+    const at=wheel?new V(j*wheel.side,wheel.up,wheel.ahead):new V(j*rest.side,y-foot+rest.above,rest.ahead);
+    hand(actor,j,at,bench?-j*.12:-j*.3)
   }
 }
 // Seen from their own eyes, a body ends at the collar.
@@ -184,12 +187,21 @@ export class Company{
       actor.mesh.visible=false;parts.root.visible=false;
       return
     }
-    const heroAsset=!s.ownEyes?selectHeroAsset(this.game.light,character,d,!!r.actor.hero):null;
+    if(!actor.crowdSource){
+      const source=visitorFor(this.game.light,agent);
+      if(source){
+        actor.crowdSource=source;
+        if(!actor.source)actor.source=source;
+      }
+    }
+    // Honor Company.draw's 12/6 close-peer crowd budget: only promote to the
+    // high-poly Hero mesh when quality > 0 (within close budget and range).
+    const heroAsset=quality>0&&!s.ownEyes?selectHeroAsset(this.game.light,character,d,!!r.actor.hero):null;
     const targetSource=heroAsset||actor.crowdSource;
     if(targetSource&&actor.source!==targetSource){
       this.people.swapSource(actor,targetSource,quality);
       if(this.game.interior)indoorVisitor(actor)
-    }else if(actor.detail!==quality){
+    }else if(actor.detail!==quality||(actor.source&&!actor.visitor)){
       this.people.dress(actor,quality);
       if(this.game.interior)indoorVisitor(actor)
     }
@@ -234,7 +246,7 @@ export class Company{
       actor.dx=dx;actor.dz=dz;entry.travel=time
     }
     animateStudent(actor,entry,floor,time);
-    if(s.chair)restHands(actor,s.chair);
+    if(s.chair||chair?.noTable)restHands(actor,s.chair||chair);
     if(s.ownEyes)actor.matrices.head.multiply(NO_HEAD);
     const gripAtRest=beat?dancePose(actor,entry,floor,dance.kind,beat,this.game.settings?.reduce):.237;
     let fist=gripAtRest;

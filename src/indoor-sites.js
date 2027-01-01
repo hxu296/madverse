@@ -7,6 +7,8 @@ import {inside as unionPoint,pose as unionPose} from './rathskeller-plan.js';
 import {pose as collegePose} from './college-plan.js';
 import {pose as bookstorePose} from './bookstore-plan.js';
 import {upper as quietFloor} from './college-upper-plan.js';
+import {arrivals as nickStarts,court7,floor as nickFloor} from './nick-site.js';
+import {arrivals as bakkeArrivals,door as bakkeDoor,floor as bakkeFloor} from './bakke-place.js';
 function unionArea(x,z){
   const [u,v]=unionPoint(x,z);
   if(u>14.18&&v< -1.28)return 'Lakeview Lounge';
@@ -48,7 +50,7 @@ export const INDOORS=[
       [22,23,6,10],[32,33,14,17],[44,45,12,3],[97,98,17,12],
       [106,107,14,6],[136,137,3,10],[173,174,12,17]
     ],
-    attendants:[0,13],
+    attendants:[0,13,7],
     bounds:[-155,3,-60,72]},
   {id:3,slug:'redgym',name:'Red Gym',floor:2.86,sound:'hall',useSpawn:true,
     entries:[door('Red Gym',121.18633,106.76843,.91673,4)],
@@ -71,7 +73,17 @@ export const INDOORS=[
     ],
     tables:[[0,1,6,10]],
     attendants:[13,7],
-    bounds:[155,240,183,263]}
+    bounds:[155,240,183,263]},
+  // The sidewalk outside is .7 m lower than Level 1, like the doors inside.
+  // Both pairs of doors on Dayton Street lead into the one lobby.
+  {id:6,slug:'nick',name:'Nicholas Recreation Center',floor:nickFloor,sound:'hall',useSpawn:true,
+    entries:[door('The Nick',83.2,684,180,7),door('The Nick',96.6,686.6,176,7)],
+    arrivals:nickStarts,play:{id:'badminton',...court7},
+    bounds:[75,684,205,748]},
+  {id:7,slug:'bakke',name:'Bakke Recreation & Wellbeing Center',floor:bakkeFloor,sound:'hall',useSpawn:true,
+    entries:[door('the Bakke',bakkeDoor.x,bakkeDoor.z,bakkeDoor.yaw,bakkeDoor.pitch)],
+    arrivals:bakkeArrivals,
+    bounds:[-1714,-54,-1556,41]}
 ];
 export function findSite(key,start){
   const site=INDOORS.find(site=>site.id===key||site.slug===key);
@@ -106,9 +118,20 @@ export function entrance(p,sites=INDOORS){
 }
 // An elevator answers on its own floor, within reach and when the visitor
 // looks toward its doors. Anywhere else the way outside stays on offer.
-export function elevator(room,s){
-  return room.elevators?.find(p=>Math.abs(p.y-s.foot)<.5&&gap(p,s)<1.9&&
-    Math.cos((p.yaw-s.yaw)*Math.PI/180)>.4)
+// The first stop is where a press on the button leads, unless the visitor
+// picked another floor.
+export function elevator(room,s,to){
+  const stops=elevatorStops(room,s);
+  return stops.find(p=>p.to===to)||stops[0]
+}
+export const elevatorStops=(room,s)=>(room.elevators||[]).filter(p=>Math.abs(p.y-s.foot)<.5&&gap(p,s)<1.9&&
+  Math.cos((p.yaw-s.yaw)*Math.PI/180)>.4);
+// A number key presses the button of its floor while the buttons can be used.
+export function floorKey(e,lift){
+  if(lift.hidden||!lift.offsetParent||!/^\d$/.test(e.key)||e.ctrlKey||e.metaKey||e.altKey||
+    /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)||lift.ownerDocument.querySelector('dialog[open]'))return;
+  e.preventDefault();
+  if(!e.repeat)lift.querySelector(`[data-key="${e.key}"]:not(:disabled)`)?.click()
 }
 export function stepOut(site,i){
   const pos=site.entries[i]||site.entries[0];

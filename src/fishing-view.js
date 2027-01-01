@@ -11,6 +11,7 @@ export class FishingView{
     this.camera=new T.PerspectiveCamera(64,1,.031,94);
     this.group=new T.Group();this.group.name='Fishing on Lake Mendota';
     this.group.visible=false;game.scene.add(this.group);
+    game.ensureVehicle?.('kayak');
     this.rod=new RodRig(this.scene,game.light,game.kayak?.mat.uniforms.swatch?.value);
     this.line=new Filament(this.scene,this.rod);
     this.catch=new CatchModel(this.group,this.rod,game.light);

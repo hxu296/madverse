@@ -13,6 +13,8 @@ function station(p,style,seed,room,partner,speaker){
   const seated=!!partner,y=ground(room,p);
   const agent={x,z,dx,dz,seed,style,seated,coffee:false,idle:true,ride:false,
     scale:size[style]??1,counter:!seated,counterReach:p.reach,speed:1,speaker,start:style,tableHeight:p.tableY-y};
+  // A hall may dress its staff.
+  if(p.look)Object.assign(agent,p.look);
   if(seated){
     const u=partner.x-x,v=partner.z-z;
     const look=clamp(Math.atan2(u*dz-v*dx,u*dx+v*dz),-.49,.49);

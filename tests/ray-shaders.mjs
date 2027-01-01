@@ -10,6 +10,7 @@ try{
     const {trafficFinish}=await import('/src/life-traffic-surface.js');
     const {distantFacade}=await import('/src/landmark-distance.js');
     const {game:g}=tour;
+    g.ensureVehicle?.('kayak');
     const {optics:o,renderer:r}=g;
     const gl=r.getContext();
     const glass=facadeMaterial(g.light,g.world);

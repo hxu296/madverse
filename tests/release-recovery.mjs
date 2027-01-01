@@ -1,8 +1,10 @@
 // Run after npm run build. Exercise the production entry on both deployment
 // paths. Intercept all traffic, including requests to the two real hostnames.
 import assert from 'node:assert/strict';
-import {readFileSync,readdirSync} from 'node:fs';
+import {mkdtempSync,readFileSync,readdirSync,rmSync} from 'node:fs';
 import {createServer} from 'node:http';
+import {tmpdir} from 'node:os';
+import {join} from 'node:path';
 import {pathToFileURL} from 'node:url';
 import {chromium} from 'playwright';
 
@@ -18,11 +20,12 @@ const site='https://autumn-in-madison.sapphirewombat7.chatgpt.site/';
 const route='?inside=college&start=open-book&mode=walk&label=Great%20Hall#invitation';
 const clock=Date.UTC(2026,9,10,12);
 const lost={status:404,body:'Missing'};
-const browser=await chromium.launch({executablePath:process.env.CHROME||'/usr/bin/chromium',
-  args:['--disable-gpu','--disable-webgl']});
+const chrome={executablePath:process.env.CHROME||'/usr/bin/chromium',args:['--disable-gpu','--disable-webgl']};
+const viewport={width:390,height:844};
+const browser=await chromium.launch(chrome);
 
-async function newTab(){
-  const page=await browser.newPage({viewport:{width:390,height:844}});
+async function newTab(from=browser){
+  const page=await from.newPage(from===browser?{viewport}:undefined);
   await page.clock.install({time:new Date(clock-60000)});
   await page.clock.pauseAt(new Date(clock));
   // Keep the real title UI. Never initialize a 3D scene or depend on storage.
@@ -99,8 +102,12 @@ async function rejected({page},ms,last){
 
 // Playwright routing disables Chromium's HTTP cache. Use loopback to reproduce
 // the case where fresh HTML still loads a cached 404 for an unchanged URL.
+// Use a profile on disk like most visitors. The cache of a private window
+// keeps no file above 6.25 MiB, and would download the larger script twice.
 async function cachedMiss(){
-  const page=await newTab();
+  const profile=mkdtempSync(join(tmpdir(),'recovery-'));
+  const regular=await chromium.launchPersistentContext(profile,{...chrome,viewport});
+  const page=await newTab(regular);
   const misses=[],hits=[];
   let published=false;
   const server=createServer((req,res)=>{
@@ -127,7 +134,10 @@ async function cachedMiss(){
     assert.deepEqual(misses.sort(),[js,css]);
     assert.deepEqual(hits.sort(),[js,css],'Replace each stale 404 with one complete response');
     console.log('Cached 404s replaced, both files downloaded once')
-  }finally{await page.close();server.close()}
+  }finally{
+    await regular.close();server.close();
+    rmSync(profile,{recursive:true,force:true})
+  }
 }
 
 try{

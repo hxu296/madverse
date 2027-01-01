@@ -46,33 +46,46 @@ fn sliceShadow(k:u32,p:vec3f,n:vec3f)->f32{
   if(frame.lawnInfo.w<.5||(k>=2u&&frame.lawnInfo.w<1.5)||frame.counts.w==3.){
     return textureSampleCompareLevel(depths,pcf,px/size,q.z-dz*(.13+.92*guard));
   }
-  // Only widen the two near cascades when the receiver is genuinely
-  // separated from the blocker. Keep the existing contact kernel and
-  // its plane bias on coplanar geometry, even below a tree.
+  // Smooth 3-tap blocker search + continuous Poisson PCF on the two near
+  // cascades (matching WebGL 2's sunReaching() in light.js). Eliminates
+  // hard per-texel branch seams on dappled foliage shadows while keeping
+  // tight contact shadows when gap is small.
   if(k<2u){
-    let at=vec2i(px);
-    let z=textureLoad(depths,at,0);
-    let gap=(q.z-z)*(299.+tile.w*tile.z);
-    if(gap>.16 && z<1.){
-      let radius=min(3.8,.00465*(gap-.106)/tile.w);
-      let leaf=textureLoad(foliageCasters,at,0).r*smoothstep(.91,4.,gap);
-      if(radius>.22||leaf>0.){
-        let phase=dot(p.xz,vec2f(.67,.39))+frame.eyeTime.w*1.51;
-        let gust=vec2f(sin(phase)+.54*cos(frame.eyeTime.w*1.89+p.z*1.17),.51*sin(phase*1.61));
-        let sway=gust*(.0476*leaf*min(frame.wind.z,1.))/tile.w;
-        let spread=.65+radius*.78;
-        let ring=array<vec2f,8>(vec2f(.813,.309),vec2f(-.813,-.309),vec2f(.309,-.813),vec2f(-.309,.813),
-          vec2f(-.571,1.388),vec2f(.571,-1.388),vec2f(1.388,.571),vec2f(-1.388,-.571));
-        var soft=0.;
-        let taps=select(4,8,frame.lawnInfo.w>1.5);
-        for(var i=0;i<taps;i++){
-          let tap=ring[i]*spread+sway;
-          let samplePx=clamp(px+tap,tile.xy+.5,tile.xy+tile.z-.5);
-          soft+=textureSampleCompareLevel(depths,pcf,samplePx/size,q.z-dz*(.105+.94*guard-dot(gradient,samplePx-px)));
-        }
-        return soft/f32(taps);
-      }
+    let lo=vec2i(tile.xy);
+    let hi=vec2i(tile.xy+tile.z)-vec2i(1);
+    let span=299.+tile.w*tile.z;
+    let search=vec2f(1.51,.587);
+    let p0=clamp(vec2i(px),lo,hi);
+    let p1=clamp(vec2i(px+search),lo,hi);
+    let p2=clamp(vec2i(px-search),lo,hi);
+    let z0=textureLoad(depths,p0,0);
+    let z1=textureLoad(depths,p1,0);
+    let z2=textureLoad(depths,p2,0);
+    let g0=select(0.,max(0.,(q.z-z0)*span),z0<1.);
+    let g1=select(0.,max(0.,(q.z-z1)*span),z1<1.);
+    let g2=select(0.,max(0.,(q.z-z2)*span),z2<1.);
+    let gap=max(g0,max(g1,g2));
+    let l0=textureLoad(foliageCasters,p0,0).r*smoothstep(.91,4.,g0);
+    let l1=textureLoad(foliageCasters,p1,0).r*smoothstep(.91,4.,g1);
+    let l2=textureLoad(foliageCasters,p2,0).r*smoothstep(.91,4.,g2);
+    let leaf=(l0+l1+l2)/3.;
+    let radius=min(3.8,.00465*max(0.,gap-.106)/tile.w);
+    let phase=dot(p.xz,vec2f(.67,.39))+frame.eyeTime.w*1.51;
+    let stir=sin(phase)+.54*cos(frame.eyeTime.w*1.89+p.z*1.17);
+    let sway=vec2f(.0476*stir,-.0242*sin(phase*1.61))*(leaf/tile.w);
+    let highQ=frame.lawnInfo.w>1.5;
+    let baseR=select(.743,.861,highQ);
+    let spread=baseR+radius*select(.827,.631,highQ);
+    let ring=array<vec2f,8>(vec2f(.813,.309),vec2f(-.813,-.309),vec2f(.309,-.813),vec2f(-.309,.813),
+      vec2f(-.571,1.388),vec2f(.571,-1.388),vec2f(1.388,.571),vec2f(-1.388,-.571));
+    var soft=0.;
+    let taps=select(4,8,highQ);
+    for(var i=0;i<taps;i++){
+      let tap=ring[i]*spread+sway;
+      let samplePx=clamp(px+tap,tile.xy+.5,tile.xy+tile.z-.5);
+      soft+=textureSampleCompareLevel(depths,pcf,samplePx/size,q.z-dz*(.105+.94*guard-dot(gradient,samplePx-px)));
     }
+    return soft/f32(taps);
   }
   // Collapse the quadratic 3 x 3 PCF kernel onto four bilinear taps.
   // Bias each tap on the receiver plane, including at cascade seams.
@@ -320,8 +333,11 @@ fn sceneVertex(v:Vertex)->Vary{
     let free=tile>47.5&&tile<60.5&&abs(fract(tile)-.125)<.015;
     let tip=select(v.uv.y,.165*max(0.,v.uv.y-.043),free);
     let flex=select(tip,saturate(p.y*select(1.21,1.,tile-floor(tile+.5)>.125)),twig);
-    let shift=frame.wind.xy*(.017+.039*sway)*flex;
-    world+=vec3f(shift.x,.016*sin(phase*1.59)*flex*frame.wind.z,shift.y);
+    let g1=sin(dot(world.xz,vec2f(.048,.033))-t*.95);
+    let g2=sin(dot(world.xz,vec2f(-.027,.061))-t*.58+1.7);
+    let wave=.42+.58*smoothstep(-.55,.85,g1*.65+g2*.35);
+    let amp=.52+1.28*wave;
+    world+=vec3f(.042*sway+.038*wave,.016*sin(phase*1.59),.029*sway+.026*wave)*flex*amp;
   }
   if(coach){n=coachPoint(v.p,axle,n,true);}
   else if(kind==9.){n=carPoint(v.p,axle,n,true);}
@@ -345,8 +361,19 @@ fn sceneVertex(v:Vertex)->Vary{
   // invalidates implicit texture gradients at the changing crown edge.
   let result=surface(i,front);
   if(obj.fade.x!=0.){
-    let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
-    if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
+    if(obj.params.x==28.||obj.params.x==10.){
+      // Street furniture and bus stop signs: fade.x is the streaming edge.
+      // Dissolve over the 12 m before it with the same hash as WebGL 2.
+      let reach=1.-smoothstep(obj.fade.x-12.,obj.fade.x,distance(frame.eyeTime.xz,i.world.xz));
+      if(reach<.998&&campusHash(floor(i.pos.xy))>reach){discard;return vec4f(0.);}
+    }else if(obj.params.x==14.){
+      // Pedestrian accessories and fallback figures (people.js): fade.x is 1-alpha.
+      let alpha=1.-obj.fade.x;
+      if(alpha<.998&&campusHash(floor(i.pos.xy))>alpha){discard;return vec4f(0.);}
+    }else{
+      let threshold=fract(52.9829189*fract(dot(floor(i.pos.xy),vec2f(.06711056,.00583715))));
+      if((threshold<abs(obj.fade.x)-1.)!=(obj.fade.x>0.)){discard;return vec4f(0.);}
+    }
   }
   return result;
 }

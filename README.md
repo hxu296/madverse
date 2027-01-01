@@ -170,11 +170,15 @@ The [Wisconsin Union’s Backyard Games](https://union.wisc.edu/events-and-activ
 
 ## Play badminton at the Nick
 
-[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **Enter**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
+[Start a match](https://odysa.github.io/madverse/?start=nick&mode=walk&badminton=1) or walk to the Dayton Street doors of the Nicholas Recreation Center and press **L**. Hold **J**, **K** or **L** for a high, soft or hard shot and let go as the two rings meet. Use the arrow keys or **WASD** to aim. Your player runs to the shuttle unless you choose **You run**. On a phone, use the stick and three round buttons, or swipe the court.
 
 Play the computer at three levels, practice against a feeder or share a keyboard or tablet with a friend. A game goes to 11, 15 or 21 under the [Laws of Badminton](https://extranet.bwf.sport/docs/document-system/81/1466/1470/Section%204.1%20-%20Laws%20of%20Badminton%20-%2004%20January%202027%20V6.0.pdf) in force from January 2027. **Esc** pauses. You can leave and finish the match later in this visit.
 
-RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The rest of the building stays closed. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+RecWell put open badminton on [Courts 7 and 8](https://recwell.wisc.edu/2022/10/19/temp-nick-closures/) for a week in October 2022. The game opens a court in that hall on Level 3. The hall follows the [floor maps](https://recwell.wisc.edu/wp-content/uploads/sites/659/2021/06/Nick-Floor-Maps.pdf) and [published photos](https://onwisconsin.uwalumni.com/welcome-to-the-nick/), without the names and team marks on its walls. The ceiling height, the lamps and three badminton courts across each basketball court are estimates. The shuttle follows [measured flights](https://orbi.uliege.be/bitstream/2268/182286/1/1367-2630_17_6_063001.pdf) to about half a meter. Player speed, reach and the three computer levels are tuned for the game.
+
+## Visit the Nick
+
+[Walk in](https://odysa.github.io/madverse/?inside=nick) or press **Enter** at the Dayton Street doors. All five levels of the Nicholas Recreation Center are open by stair and elevator, from the 50 m pool up to the running track. Press **X** beside an empty bench to sit down. The [rooms, measurements and sources](docs/nick-visit.md) say what follows the plans and what is an estimate.
 
 ## Take a seat on the Terrace
 
@@ -208,13 +212,17 @@ The [Union’s pool room](https://union.wisc.edu/sites/default/files/image/2025-
 
 [Enter the library](https://odysa.github.io/madverse/?start=open-book&mode=walk&inside=college) or [start in the courtyard](https://odysa.github.io/madverse/?start=open-book&mode=walk). Inside Helen C. White Hall, follow the signs right to Open Book Café. Press **O** near the counter for a hot drink. Go left from the entrance to browse the shelves, or walk past the information desk toward Lake Mendota. Press **X** at an empty chair. There are 170 free seats across the first floor.
 
-Take the elevator beside room 1191 to the second floor. Press **Enter** at its doors, or tap the button on a phone. Room 2191 is the big quiet study room, with 161 more free seats at its tables and carrels. The Prayer and Reflection Space is in its northwest corner. You can also [start upstairs](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor).
+Take the elevator beside room 1191 to the second floor. Press **Enter** at its doors, or tap the button on a phone. Room 2191 is the big quiet study room, with 161 more free seats at its tables and carrels. The Prayer and Reflection Space is in its northwest corner. Two staircases lead up as well. East of the elevator are seats at the lake windows and the Media Lab, with 160 more free seats. You can also [start upstairs](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor). After dark the lamps stay on and the windows [show the night](https://odysa.github.io/madverse/?mode=walk&inside=college&start=second-floor&light=night).
 
 | The reading room | Open Book Café |
 | --- | --- |
 | ![Two readers at a table overlooking Lake Mendota on a sunny fall morning](docs/screenshots/college.jpg) | ![Curved booths and the coffee counter in Open Book Café](docs/screenshots/open-book.jpg) |
 
-The [library model and sources](docs/college-visit.md) cover rooms 1191, 1193, 1209, 1250 and 1250A on the first floor and room 2191 on the second. The outside stairs lead to an elevated walkway. The second-floor corridor, room 2250 and the inside stairs are closed for now.
+The [library model and sources](docs/college-visit.md) cover rooms 1191, 1193, 1209, 1250 and 1250A on the first floor, and rooms 2191, 2209 and 2250 and both stairs to the second. The outside stairs lead to an elevated walkway. The third floor is closed.
+
+## Work out at the Bakke
+
+[Start on Observatory Drive](https://odysa.github.io/madverse/?start=bakke&mode=walk) and press **Enter**, or [step straight into the lobby](https://odysa.github.io/madverse/?start=bakke&mode=walk&inside=bakke). All four floors are open: the ice rink, eight courts, the weights, the pool, the climbing wall and the track above the lake. Climb the white stair or press **Enter** at the elevator. Press **X** to sit down. The [model and sources](docs/bakke.md) say what is measured and what is an estimate.
 
 ## Climb the Red Gym stairs
 
@@ -498,6 +506,7 @@ node tests/college-access.mjs
 node tests/college-contacts.mjs
 node tests/college-visit.mjs
 node tests/college-upper.mjs
+node tests/nick-inside.mjs
 node tests/indoor.mjs
 node tests/indoor-chair.mjs
 node tests/indoor-stairs.mjs
@@ -634,9 +643,9 @@ A link can add `&quality=high` after the starting point to try the highest setti
 
 **Settings → Ray tracing** adds nearby reflections, one bounce of diffuse light and short contact shadows on WebGPU and WebGL 2. Try the Terrace on High with [WebGPU](https://odysa.github.io/madverse/?renderer=webgpu&start=terrace&quality=high&rt=on) or [WebGL 2](https://odysa.github.io/madverse/?renderer=webgl2&start=terrace&quality=high&rt=on). Both accept `rt=on`, `rt=off` and `rt=auto`. Auto enables tracing on Balanced and High with hardware acceleration and the full texture set. Switching it off keeps the ordinary water reflections and shadow maps.
 
-Both backends can use the district worker to prepare terrain ahead of you with WebAssembly. If a tile arrives late, the game builds it immediately in JavaScript. Custom grades and landings keep their original sampler. A separate worker selects nearby triangles and builds the ray acceleration structure with WebAssembly SIMD. Both workers can fall back to JavaScript.
+The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a terrain result arrives late, the game builds that tile immediately in JavaScript. Custom grades and landings keep their original sampler. The district worker also generates lake textures and partitions large buildings. Both the client and worker can expand building panels and middle-distance tree crowns in batches. An asynchronous client module paints pavement, prepares leaf textures and bus routes, packs distant crowns, selects visible shoots and ground vegetation, refits dynamic reflection data and checks pedestrian conflicts in dense traffic. JavaScript handles updates while the module loads and when a kernel fails.
 
-For comparisons, append `&selection=off` to either link for JavaScript triangle selection with the SIMD tree, or `&wasm=off` to disable both workers’ WASM paths. See [the worker benchmarks](devtool/wasm/README.md#production-workers) for rebuild commands and tests.
+For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, `?walkWasm=off` for JavaScript pavement updates, or `?wasm=off` to disable all WASM paths. Use `?wasm=all` to try the additional grass tint, woodland alpha and Temin Path kernels. JavaScript remains available when the browser blocks WASM. See [the WASM benchmarks](devtool/wasm/README.md) for rebuild commands and test coverage.
 
 When the outdoor scene first opens in WebGL 2, the game checks whether the graphics driver can link the detailed facade shader. If the driver rejects it, the same walls, entrances and window meshes use simpler shading and reflections. Run `node tests/facade-fallback.mjs` against the development server to simulate this failure and verify two districts.
 

@@ -54,9 +54,14 @@ function forearmFrame(target,axis,from,sign,free){
 // expression, skin and clothing. Solve its 15 bones in the boat frame.
 export class SailingCrew{
   constructor(root,light,material,id='f09',remote=false){
-    Object.assign(this,{remote,root,light});
+    Object.assign(this,{remote,root,light,material,id,far:false});
+    this.ensure()
+  }
+  ensure(){
+    if(this.visitor)return true;
+    const {light,id,root,material,remote}=this;
     const asset=light.visitors?.get(id)||light.visitors?.get('f09');
-    if(!asset)return;
+    if(!asset)return false;
     const u={...light.u,alpha:{value:1},expression:{value:new T.Vector2()},
       focus:{value:new T.Vector4()},motion:{value:new T.Vector4(4,0,0,0)}};
     const visitor=this.visitor=new Visitor(asset,{u,style:4,scale:1,idle:true,seated:true});
@@ -72,7 +77,7 @@ export class SailingCrew{
     this.vest.name='Personal flotation device';
     this.vest.matrixAutoUpdate=false;
     root.add(this.mesh,this.vest);
-    this.far=false
+    return true
   }
   leg(i,sign,turn,lift,yaw){
     const {bind:b,pose:o,soles}=this.visitor;
@@ -150,8 +155,8 @@ export class SailingCrew{
     head.makeRotationFromEuler(euler.set(gaze.nod,yaw+gaze.turn,0,'YXZ')).setPosition(position)
   }
   update(pose,controls,t,helm,piloting){
+    if(!this.visitor&&!this.ensure())return;
     const actor=this.visitor;
-    if(!actor)return;
     const {asset,bind:b,pose:o,shader:{uniforms:u}}=actor;
     this.mesh.geometry=helm?bodyOnly(asset.geometry):this.far&&asset.distant?asset.distant:asset.geometry;
     const {crew,heel}=pose,{duck}=controls;

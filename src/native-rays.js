@@ -168,7 +168,9 @@ export class NativeRays{
     const data=this.options,u=g.light.u;
     u.rayHeader.value.toArray(data);
     u.rayMoving.value.toArray(data,4);
-    g.kayak.mat.uniforms.direction.value.toArray(data,6);
+    const boatDir=g.kayak?.mat?.uniforms?.direction?.value;
+    if(boatDir)boatDir.toArray(data,6);
+    else{data[6]=0;data[7]=1}
     this.previous.toArray(data,8);
     const samples=optics.photo||optics.capturing?(g.software?2:4):g.q===2&&!g.software&&!g.compact?2:1;
     data.set([this.age*.7548776662%1,this.age*.569840291%1,Math.min(.911,this.age/(1+this.age)),samples],24);

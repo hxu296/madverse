@@ -46,7 +46,7 @@ const ease=t=>{t=clamp(t);return t*t*(3-2*t)};
 const approach=(from,to,rate,dt)=>mix(from,to,1-Math.exp(-rate*dt));
 
 // Distance covered by two steps. Longer legs of a run come from its flight.
-const strideLength=(speed,run)=>Math.max(.72,mix(.74+.4*speed,.93+.4*speed,run));
+export const strideLength=(speed,run)=>Math.max(.72,mix(.74+.4*speed,.93+.4*speed,run));
 
 // Roll the shoe about whichever end of its sole is planted.
 function roll(point,angle){

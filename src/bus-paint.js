@@ -75,7 +75,8 @@ void main(){`;
 // Every edit must find its place. A silent miss would show the old bus.
 export function edit(source,pairs){
   for(const [from,to] of pairs){
-    if(!source.includes(from))throw Error('The traffic shader has changed near "'+from.slice(0,40)+'"');
+    const hit=from instanceof RegExp?from.test(source):source.includes(from);
+    if(!hit)throw Error('The traffic shader has changed near "'+String(from).slice(0,40)+'"');
     source=source.replace(from,()=>to)
   }
   return source
@@ -88,7 +89,7 @@ export function coachFinish(uniforms){
       ['void main(){',helpers],
       ['id==9.||id==10.||id==12.','id==9.||id==10.||id==12.||id==20.'],
       ['if(id==12.){','if(id==20.)b=livery(uv)+.05*pow(glint,13.)*sh;\n    else if(id==12.){'],
-      ['}else if(id==11.||id==18.){\n    b*=texture2D(signs,uv).rgb;',`}else if(id==22.){
+      [/\}else if\(id==11\.\|\|id==18\.\)\{\s*b\*=texture2D\(signs,uv\)\.rgb;/,`}else if(id==22.){
     if(lettering(uv,0.,coach.y,2.).r<.5)discard;
     spec=.2;
   }else if(id==11.||id==23.){
@@ -99,7 +100,7 @@ export function coachFinish(uniforms){
       ['opacity=max(.759,opacity);','opacity=.31;'],
       ['b*=.76;spec=.029;','b*=b.r>.7&&b.b<.3?.83:shape.w>1.5?1.4:.43;spec=.029;'],
       // The cabin is lit after dark. A far bus has no cabin, only its windows.
-      ['  gl_FragColor=',`  if(id==14.)nightGlow=base*vec3(.5,.48,.42);
+      [/[ \t]*gl_FragColor=/,`  if(id==14.)nightGlow=base*vec3(.5,.48,.42);
   else if(shape.y<.5&&(id==13.||id==19.))nightGlow=vec3(.38,.36,.3);
   gl_FragColor=`]
     ])
@@ -138,7 +139,7 @@ function patchCoachShadow(m){
     ['info=footprint;','info=footprint;other=mate;twin=hull;']
   ]);
   m.fragmentShader=edit(m.fragmentShader,[
-    ['// The convex hull',coachShadowBoth+'// The convex hull'],
+    ['float swept(vec2 p,',coachShadowBoth+'float swept(vec2 p,'],
     ['vec2(1.256,5.976)','vec2(1.27,mod(info.z,10.))'],
     ['vec2(1.054,3.12)','vec2(1.054,floor(info.z*.1)*.1)'],
     ['3.076','3.21'],

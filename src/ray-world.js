@@ -230,7 +230,7 @@ export class RayWorld{
   }
   motion(){
     const extra=this.vehicles.update(this.game,this.maxVehicles);
-    if(this.game.kayak.afloat)extra.push(...this.boat.update(this.game.kayak));
+    if(this.game.kayak?.afloat)extra.push(...this.boat.update(this.game.kayak));
     this.people.update(this.game,this.start,this.maxPeople,extra)
   }
   retryCover(){

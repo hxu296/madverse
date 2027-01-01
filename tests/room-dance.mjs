@@ -7,7 +7,7 @@ import * as T from 'three';
 import {CHARACTERS} from '../src/characters.js';
 import {People} from '../src/people.js';
 import {Company} from '../src/room-avatars.js';
-import {DANCES,DANCE_MS,danceBeat} from '../src/room-dance.js';
+import {DANCES,DANCE_MS,HIDDEN_DANCES,danceBeat,dancePose} from '../src/room-dance.js';
 import {decodeVisitors} from '../src/visitor-library.js';
 import {parts,position} from './visitor-skin.mjs';
 
@@ -45,7 +45,7 @@ for(const {id} of CHARACTERS){
   const soles=parts(actor,5,10).filter(i=>actor.mesh.geometry.attributes.position.getY(i)<.053);
   assert(soles.length);
   const sidesOf=soles.map(i=>actor.mesh.geometry.attributes.jointIds.getX(i)===5?0:1);
-  for(const {kind} of DANCES){
+  for(const kind of [...DANCES.map(v=>v.kind),...HIDDEN_DANCES]){
     fresh(kind);
     let height=0,twist=0,x=0,last;
     for(let t=0;t<=DANCE_MS;t+=40){
@@ -77,6 +77,11 @@ for(const {id} of CHARACTERS){
             const slip=point(shoe).distanceTo(last.feet[i]);
             stats.tipSlip=Math.max(stats.tipSlip,slip);
             assert(slip<.003,'planted foot sliding '+slip)
+          }
+        }else if(kind==='jntm'){
+          if(soleHeights[i]<.00105){
+            const foot=toe(shoe),anchor=toe(rest[i]);
+            assert(Math.hypot(foot.x-anchor.x,foot.z-anchor.z)<1e-6,'planted toe must stay anchored')
           }
         }else{
           const foot=toe(shoe),anchor=toe(rest[i]);
@@ -167,6 +172,44 @@ for(const {kind} of DANCES){
   assert(actor.u.pose.value.every(m=>m.elements.every(Number.isFinite)))
 }
 company.dispose();
+// Verify radial horn-dance heading stays rock-steady across the 4.2 s loop wrap
+// and returns smoothly to the original heading once after the 8.4 s event ends.
+{
+  const flatWorld={floor:()=>0,collide:()=>false,walls:[],street:{near:()=>[]}};
+  const crowd=new People(new T.Scene(),flatWorld,{solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.61,.64,.48),visitors});
+  const cam=new T.PerspectiveCamera(60,1.6,.1,200);
+  cam.position.set(10,1.7,5);cam.lookAt(10,1,0);cam.updateMatrixWorld();cam.updateProjectionMatrix();
+  const agent={idle:true,ride:false,style:4,scale:1,coffee:false,start:0,speed:1,x:10,z:0,dx:-1,dz:0};
+  crowd.lastX=cam.position.x;crowd.lastZ=cam.position.z;
+  crowd.routes=[{agents:[agent]}];
+  crowd.triggerDance(0,0,50,8.4,'jntm',dancePose,0);
+  const angDiff=(a,b)=>Math.abs(((a-b+3*Math.PI)%(2*Math.PI))-Math.PI);
+  const outYaw=Math.atan2(10,0),origYaw=Math.atan2(-1,0);
+  const sample=t=>{
+    crowd.update(cam,t,1/60,1,null,cam.position);
+    const a=crowd.active.get(agent);
+    assert(a&&a.mesh.visible,'NPC must remain visible');
+    a.mesh.updateMatrixWorld();
+    const worldToe=toe(a.matrices.lshoe).applyMatrix4(a.mesh.matrixWorld);
+    return {yaw:a.mesh.rotation.y,worldToe};
+  };
+  sample(0);
+  for(const t of [1.0,2.5,3.95,4.20,4.45,6.0,8.0]){
+    const {yaw}=sample(t);
+    assert(angDiff(yaw,outYaw)<1e-4,`heading drifted at t=${t}: got ${yaw}, expected ${outYaw}`);
+  }
+  // Check 60 Hz frame-to-frame world left-toe stability right across the 4.20 s midpoint wrap.
+  let prevToe=null;
+  for(let k=0;k<=48;k++){
+    const t=3.80+k/60;
+    const {yaw,worldToe}=sample(t);
+    assert(angDiff(yaw,outYaw)<1e-4,`midpoint heading spin at t=${t.toFixed(3)}`);
+    if(prevToe)assert(worldToe.distanceTo(prevToe)<.005,`world toe jump at t=${t.toFixed(3)}: ${worldToe.distanceTo(prevToe)}`);
+    prevToe=worldToe;
+  }
+  const after=sample(8.55);
+  assert(angDiff(after.yaw,origYaw)<1e-4,`heading did not return after 8.4 s: ${after.yaw}`);
+}
 globalThis.performance=original;
 assert.equal(game.life.people.group.children.length,0);
 console.log('Dances, skin contacts, reduced motion and gesture interruptions passed',stats)

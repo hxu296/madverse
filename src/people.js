@@ -8,6 +8,7 @@ import {manner,attend} from './life-attention.js';
 import {Promenade,terraceRoute,laneWidth,guests} from './life-promenade.js';
 import {bicycle} from './street.js';
 import {RidingCourse} from './life-riding.js';
+import {nativeKernels} from './walk-bridge.js';
 import * as tailor from './life-tailor.js';
 import {portrait as faceModel,longHair,faceAnchors} from './life-portrait.js';
 import {skinVertex,skinFragment} from './life-surface.js';
@@ -647,7 +648,7 @@ function route([code,width,,name,p],seed,side=0){
   if(!shore&&!plaza)routeWardrobe(agents);
   const path={line,length,agents,shore,plaza,lakeside:name==='Howard Temin Lakeshore Path'};
   for(const a of agents)if(a.ride){
-    if(!path.circuit)path.circuit=new RidingCourse(path,a,lanePoint);
+    if(!path.circuit)path.circuit=new RidingCourse(path,a,lanePoint,nativeKernels('riding'));
     a.begin=path.circuit.startTime(a.start)
   }
   return path
@@ -867,9 +868,43 @@ export class People{
       actor.props.visible=false
     }
   }
+  upgradeVisitors(){
+    if(!this.light?.visitors)return 0;
+    let upgraded=0;
+    for(const [agent,actor] of this.active){
+      if(actor.source)continue;
+      const source=visitorFor(this.light,agent);
+      if(!source)continue;
+      actor.source=source;
+      this.dress(actor,actor.detail);
+      upgraded++;
+    }
+    return upgraded;
+  }
+  triggerDance(x,z,radius=50,duration=8.4,kind='jntm',applyPose=null,delay=1.18){
+    this.danceEvent={x,z,radius,started:null,delay,duration,kind,applyPose};
+    let count=0;
+    for(const [agent,actor] of this.active){
+      if(agent.ride||agent.seated||!actor.mesh?.visible)continue;
+      if(dist(actor.mesh.position.x,actor.mesh.position.z,x,z)<=radius)count++;
+    }
+    if(count===0&&this.routes){
+      for(const path of this.routes)for(const agent of path.agents){
+        if(agent.ride||agent.seated)continue;
+        if(agent.idle&&dist(agent.x,agent.z,x,z)<=radius)count++;
+      }
+    }
+    return count;
+  }
   // moto is the visitor's motorcycle, if they ride it: place, heading, speed and how far a point is
   // from it. It is not where the camera is while its rider flies a drone.
   update(camera,time,dt,quality,moto,walker=camera.position){
+    const rawEv=this.danceEvent;
+    if(rawEv){
+      if(rawEv.started===null)rawEv.started=time+(rawEv.delay||0);
+      if(time-rawEv.started>=rawEv.duration)this.danceEvent=null;
+    }
+    const ev=this.danceEvent&&time>=this.danceEvent.started?this.danceEvent:null;
     const {x,z}=camera.position,{x:mx,z:mz}=moto??walker,w=this.w,yielding=moto?earshot(moto):6;
     const range=[67,96,108][quality]||96,max=[9,15,21][quality]||15;
     // A fast rider has to stop for people on the street a long way ahead, so those come first.
@@ -897,9 +932,30 @@ export class People{
     const {u,v,late}=this.shadows;
     for(const path of this.routes)for(const agent of path.agents){
       const presence=night>0?crowdPresence(agent,night):1;
-      if(presence<=0){agent.slide=agent.passSide=0;agent.stood=null;continue}
+      if(presence<=0){agent.slide=agent.passSide=0;agent.stood=null;agent.dancePause=null;continue}
       const rider=agent.ride&&path.circuit.at(time+agent.begin);
-      const travel=rider?rider.travel:agent.start+agent.speed*time;
+      // Pause walking travel while an NPC performs the horn dance so they stand
+      // in place instead of gliding forward mid-stride, then resume seamlessly.
+      let dancing=false;
+      if(ev&&!agent.ride&&!agent.seated){
+        if(agent.dancePause&&agent.dancePause.event===ev){
+          dancing=true;
+          if(!agent.idle)agent.start=agent.dancePause.travel-agent.speed*time;
+        }else{
+          const curTravel=agent.start+agent.speed*time;
+          const probe=agent.idle?{x:agent.x,z:agent.z}:lanePoint(path,agent,curTravel);
+          if(dist(probe.x,probe.z,ev.x,ev.z)<=ev.radius){
+            dancing=true;
+            agent.dancePause={event:ev,travel:curTravel};
+            if(!agent.idle)agent.start=curTravel-agent.speed*time;
+          }else{
+            agent.dancePause=null;
+          }
+        }
+      }else{
+        agent.dancePause=null;
+      }
+      const travel=rider?rider.travel:dancing?agent.dancePause.travel:agent.start+agent.speed*time;
       const pt=rider||(agent.idle?{x:agent.x,z:agent.z,dx:agent.dx,dz:agent.dz}:lanePoint(path,agent,travel));
       let d=dist(x,z,pt.x,pt.z),near=dist(mx,mz,pt.x,pt.z);
       const first=ahead(pt),reach=agent.seated?Math.min(range,quality===0?32:44):first?far:range;
@@ -948,7 +1004,7 @@ export class People{
       const grade=(w.floor(X+.48*dx,Z+.48*dz)-w.floor(X-.48*dx,Z-.48*dz))/.96;
       if(Math.abs(grade)>.43)continue;
       const fade=clamp((reach-d)*.083)*clamp(moto?(beside-.4)*5:(beside-.64)*2.91)*presence;
-      visible.push({agent,path,travel,...pt,ride:agent.ride,d,y,grade,fade,rank:first?d-999:d})
+      visible.push({agent,path,travel,...pt,ride:agent.ride,dancing,d,y,grade,fade,rank:first?d-999:d})
     }
     visible.sort((a,b)=>a.rank-b.rank);
     const current=[];let fine=0;
@@ -1003,10 +1059,28 @@ export class People{
         actor.veer=side=mix(actor.veer||0,side,clamp(dt*11))
       }
       actor.steering=agent.ride?entry.steering-side*.447:0;
-      mesh.rotation.set(agent.ride?-Math.atan(grade):0,Math.atan2(dx,dz)-side,
+      const dance=ev;
+      const dancing=!!(dance&&dance.applyPose&&entry.dancing);
+      let heading=Math.atan2(dx,dz)-side;
+      if(dancing&&Number.isFinite(dance.x)&&Number.isFinite(dance.z)){
+        // Orient every heard NPC radially around the Hot Dog Mobile, turning their
+        // back to the vehicle across the entire event duration (no midpoint spin at 4.2 s).
+        const elapsed=time-dance.started;
+        const radialOut=Math.atan2(X-dance.x,Z-dance.z);
+        const turnIn=clamp(elapsed/.24)*clamp((dance.duration-elapsed)/.24);
+        const smooth=turnIn*turnIn*(3-2*turnIn);
+        const delta=((radialOut-heading+3*PI)%TAU)-PI;
+        heading+=delta*smooth;
+      }
+      mesh.rotation.set(agent.ride?-Math.atan(grade):0,heading,
         agent.ride?-entry.lean+side*.124:0,'YXZ');
       actor.u.alpha.value=fade;
-      pose(actor,entry,w,time);
+      // Plant feet in neutral standing posture before overlaying the horn dance.
+      pose(dancing&&actor.walk?{...actor,idle:true,walk:null}:actor,entry,w,time);
+      if(dancing){
+        const beat=((time-dance.started)*(8/4.2))%8;
+        dance.applyPose(actor,entry,w,dance.kind,beat,false);
+      }
       actor.visitor?.update(actor,grade);
       this.shadows.place(w,entry,actor);
       actor.lastSeen=time;actor.seen=true;current.push(entry)
