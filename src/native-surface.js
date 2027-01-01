@@ -1708,25 +1708,30 @@ fn surface(i:Vary,front:bool)->vec4f {
         color*=paletteAt(44,wall.yx/vec2f(1.82,.81)).rgb;
       }
     }
-    if(k==12&&id== -38){
+    if(k==12&&(id== -37||id== -38)){
+      let seam=id== -37;
       let flat=abs(n.y)>.99997;
       let axis=normalize(select(vec3f(n.z,0.,-n.x),vec3f(1.,0.,0.),flat));
       let slope=select(vec2f(dot(point,axis),dot(point,cross(n,axis))),point.xz,flat);
       let variation=paletteAt(31,slope*vec2f(.29,.049)).rg-.5;
       let tileGrain=paletteAt(31,slope*vec2f(1.33,.173)).gb-.5;
       let pixel=fwidth(slope);
-      let resolve=1.-smoothstep(.21*.226,.962*.226,pixel.x);
-      let phase=slope.x/.226;
+      let pitch=select(.226,.512,seam);
+      let resolve=1.-smoothstep(.21*pitch,.962*pitch,pixel.x);
+      let phase=slope.x/pitch;
       let offset=fract(phase);
-      let edge=min(offset,1.-offset)*.226;
+      let edge=min(offset,1.-offset)*pitch;
       let halfPx=max(.00032,.5*pixel.x);
       let ridge=clamp((.015+halfPx-edge)/(2.*halfPx),0.,min(1.,.015/halfPx));
       let lap=(1.-smoothstep(.018,.141,fract(slope.y/.331)))*(1.-smoothstep(.039,.234,pixel.y));
       let batch=(campusHash(vec2f(floor(phase),.63))-.5)*resolve;
-      color*=vec3f(.609,.681,.624)*(1.+.212*variation.x+.164*variation.y);
-      color*=1.+.128*batch+.075*tileGrain.y-.129*resolve*ridge-.269*lap;
-      n=normalize(n+axis*(.416*sin(6.283185*offset)*resolve));
-      rough=.633+.071*tileGrain.x;
+      let tone=select(vec3f(.609,.681,.624)*(1.+.212*variation.x+.164*variation.y),
+        vec3f(.682,.699,.704)*(1.+.148*variation.y+.06*variation.x),seam);
+      color*=tone;
+      color*=1.+.128*batch+.075*tileGrain.y-resolve*ridge*select(.129,.219,seam)-lap*select(.269,.036,seam);
+      let curve=select(.416*sin(6.283185*offset),.53*ridge*sign(.5-offset)+.065*tileGrain.x,seam);
+      n=normalize(n+axis*(curve*resolve));
+      rough=select(.633,.481,seam)+.071*tileGrain.x;
       color*=.96-.117*lap;
     }
     if((k!=19&&(id==0||id== -2))||(k==12&&id== -3)){
