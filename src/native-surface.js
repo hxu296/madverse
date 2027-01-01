@@ -20,6 +20,7 @@ import {BLEACHERS} from './landmark-bleachers.js';
 import {PANEL as BANNER_PANEL} from './landmark-banners.js';
 import {side as trailSide,pixels as trailPixels} from './trail.js';
 import {hagenah} from './hagenah-site.js';
+import {welcomeFountain,ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE} from './alumni-park-site.js';
 import {roomStride} from './window-programs.js';
 import {windowWGSL} from './native-windows.js';
 export {createSurface} from './native-surface-textures.js';
@@ -1067,6 +1068,42 @@ fn surface(i:Vary,front:bool)->vec4f {
     let foam=(1.-smoothstep(.08,.75,abs(radius-1.08+noise.x*.42)))*smoothstep(.42,.72,noise.y+.51);
     let lit=(pool+.19*foam)*(1.-.46*smoothstep(4.08,4.31,radius));
     return vec4f(lit*lit*(day+.06+localLights(point,normal)),1.);
+  }else if(id== ${welcomeFountain.tile}){
+    let p=point.xz;
+    let offset=p-vec2f(${welcomeFountain.x},${welcomeFountain.z});
+    let radius=length(offset);
+    let radial=offset/max(radius,.12);
+    let frozen=max(smoothstep(.04,.16,snow),smoothstep(.45,.75,frame.foliageYear.x));
+    let clock=select(0.,time,frame.wind.z>.001)*(1.-frozen);
+    let noise=paletteAt(31,offset*1.15-radial*.28*clock).rg-.5;
+    let grain=paletteAt(37,offset*4.2).rg-.5;
+    let phase=radius*34.-clock*7.4+noise.y*2.1;
+    let resolve=1.-smoothstep(1.,4.,fwidth(phase));
+    let wave=sin(phase)+.45*sin(radius*52.-10.2*clock+noise.x*3.4);
+    let slope=(noise*.11+radial*(.068*wave))*resolve*(1.-.88*frozen);
+    let normal=normalize(n+vec3f(slope.x,0.,slope.y));
+    let ray=reflect(-view,normal);
+    let reflection=mix(vec3f(.13,.15,.16),campusSky(ray),smoothstep(-.02,.28,ray.y));
+    var shW=1.;
+    if(frame.sun.w>0.){shW=visibility(point,normal);}
+    let ridge=.5+.5*cos((radius-.62)*23.5);
+    let granite=vec3f(.085,.094,.104)*(1.+.28*grain.r*resolve+.22*ridge)*(.68+.32*shW);
+    let fresnel=mix(.14,.05,frozen)+mix(.76,.22,frozen)*pow(1.-saturate(dot(view,normal)),3.5);
+    var wet=mix(granite,reflection,fresnel);
+    let spec=pow(saturate(dot(ray,sunDir)),180.)*shW*(1.-.75*frozen);
+    wet+=vec3f(.96,.90,.78)*spec*frame.sun.w;
+    let collar=(1.-smoothstep(.0,.14,abs(radius-${welcomeFountain.nozzleRadius})))*(1.-frozen);
+    let edgeFoam=(1.-smoothstep(.0,.11,abs(radius-${(welcomeFountain.radius-.14).toFixed(2)})))*(1.-frozen);
+    let bubbles=paletteAt(31,offset*5.5-radial*.45*clock).b;
+    wet+=vec3f(.36,.40,.43)*(collar*.75+edgeFoam*.38)*smoothstep(.30,.70,bubbles+noise.r*.35);
+    let ice=mix(granite*1.15+vec3f(.14,.18,.22)*fresnel,vec3f(.82,.86,.91),smoothstep(.2,.85,snow)*(.45+.35*ridge));
+    let surfaceCol=mix(wet,ice,frozen);
+    let warmGlow=vec3f(.055,.042,.028)*night*(.25+.75*(1.-smoothstep(.60,1.92,radius)));
+    let litF=surfaceCol*surfaceCol*(day+.08+localLights(point,normal))+warmGlow;
+    let weatherHaze=frame.weather.z;
+    let fHaze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
+    let fFog=mix(sqrt(max(litF,vec3f(0.))),skyTint,fHaze);
+    return vec4f(fFog*fFog,1.);
   }else if(cockpit){
     return vec4f(riderFinish(i,id,color,n,view),opacity);
   }else if(k==8){
@@ -1086,6 +1123,13 @@ fn surface(i:Vary,front:bool)->vec4f {
     let texel=textureSample(detailSheet,clamped,uv);
     if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
     color*=texel.rgb;
+    if(k==13&&id== ${ALUMNI_SIGN_TILE}){
+      glow=color*color*vec3f(1.,.91,.76)*(.02+.24*night);
+      rough=.46;
+    }else if(k==13&&id== ${ALUMNI_GLOW_TILE}){
+      glow=color*color*vec3f(1.,.93,.80)*(.06+.48*night);
+      rough=.28;
+    }
   }else if(k==9){
     let ray=reflect(-view,n);
     let detail=1.-smoothstep(12.,26.,dist);
