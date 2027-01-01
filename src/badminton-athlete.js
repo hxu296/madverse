@@ -59,7 +59,10 @@ export class Athlete{
       return b
     });
     const fwd=V(0,0,1),up=V(0,1,0),X=V(1,0,0),bind=[];
-    this.waist=J.Pelvis.clone().lerp(J.Spine,.55);
+    // The campus crowd rigs include a spine marker. The compact hero rigs
+    // use a chest channel without setting a separate waist marker.
+    const spine=J.Spine??J.Pelvis.clone().lerp(J['L UpperArm'].clone().lerp(J['R UpperArm'],.5),.3);
+    this.waist=J.Pelvis.clone().lerp(spine,.55);
     bind[0]=basis(J.Pelvis,X,up,fwd);bind[1]=basis(this.waist,X,up,fwd);bind[2]=basis(J.Head,X,up,fwd);
     this.sides=['R ','L '].map((s,i)=>{
       const g=n=>J[s+n],j=3+5*i,hip=g('Thigh'),knee=g('Calf'),foot=g('Foot'),sh=g('UpperArm'),

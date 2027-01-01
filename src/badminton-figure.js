@@ -11,13 +11,21 @@ export const jointsOf=asset=>Object.fromEntries(Object.entries(asset.joints).map
 export function figure(asset){
   const a=asset.geometry.attributes,n=a.position.count,joints=jointsOf(asset);
   const source=a.uv.array,region=a.region.array,bones=a.jointIds.array,mimic=a.mimic.array;
-  const position=a.position.array.slice(),normal=Float32Array.from(a.normal.array,v=>v/127);
+  const position=a.position.array.slice();
+  const normal=new Float32Array(n*3);
+  for(let i=0;i<n;i++){
+    normal[i*3]=a.normal.getX(i);
+    normal[i*3+1]=a.normal.getY(i);
+    normal[i*3+2]=a.normal.getZ(i);
+  }
   const uv=new Float32Array(n*2),trim=new Float32Array(n*4);
   const knuckle=joints['R Finger2'],p=V(),q=V(),m=V();
   const hinge=V(.068,.175,.982).normalize(),along=V(-.511,-.827,.224).normalize();
   for(let i=0;i<n;i++){
     const r=region[i],x=source[i*2],y=source[i*2+1];
-    if(r<.5){
+    if(asset.hero){
+      uv[i*2]=x;uv[i*2+1]=y;
+    }else if(r<.5){
       uv[i*2]=x;uv[i*2+1]=(1+2*y)/3;
       if(mimic[i*4+3]>127)trim.set([...mimic.subarray(i*4,i*4+3)].map(linear).concat(1),i*4)
     }else{
@@ -71,7 +79,7 @@ export function cloth(asset,hair){
       .replace('#include <common>','#include <common>\nvarying vec4 vTrim;uniform sampler2D surfaceMap;')
       .replace('#include <map_fragment>',`
         vec4 dye=texture2D(map,vMapUv);
-        if(${trousers[asset.id[0]]}){
+        if(${asset.hero?'false':trousers[asset.id[0]]}){
           float l=dot(dye.rgb,vec3(.3,.55,.15));
           dye.rgb=vec3(.133,.153,.204)*(.35+.75*l)+vec3(.031,.035,.047)*l;
         }
@@ -92,6 +100,6 @@ export function cloth(asset,hair){
           if(k>0.)normal=normalize(normal+(t*b.x+u*b.y)*inversesqrt(k));
         }`)
   };
-  m.customProgramCacheKey=()=>'badminton cloth '+asset.id[0]+hair;
+  m.customProgramCacheKey=()=>'badminton cloth '+asset.id[0]+hair+!!asset.hero;
   return m
 }
