@@ -102,9 +102,17 @@ export function classify(material,geometry,object){
     x=u.woodReach.value.x;y=u.woodReach.value.y
   }else if(kind===21){
     x=object.isInstancedMesh&&!object.instanceColor?1:0
+  }else if(kind===10){
+    return {kind,extra:[0,0,0,0],prop:u.propFade?.value||0,transparent:material.transparent}
+  }else if(kind===14){
+    // Pedestrian accessories and fallback figures forward their distance fade
+    // as fade-out amount (0 = opaque, 1 = gone) so opaque draws skip the branch.
+    const alpha=u.alpha?u.alpha.value:1;
+    return {kind,extra:[0,0,0,alpha<.998?1-alpha:0],transparent:material.transparent}
   }else if(kind===28){
     const phases=u.campusSignals.value
-    return {kind,extra:[phases.x,phases.z,phases.y,phases.w],transparent:material.transparent}
+    // Street furniture forwards its streaming dissolve radius (street.js).
+    return {kind,extra:[phases.x,phases.z,phases.y,phases.w],prop:u.propFade?.value||0,transparent:material.transparent}
   }else if(kind===9){
     const paint=u.bodyColor?.value;
     x=paint?.r??paint?.x??paint?.[0]??1;y=paint?.g??paint?.y??paint?.[1]??1;z=paint?.b??paint?.z??paint?.[2]??1
@@ -1338,7 +1346,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       baseMetal=.16;baseRough=.24;
     }
     let bus=obj.coach.y>0.;
-    if(!bus&&obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
+    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
     if(id== -7){basePaint*=textureSample(roomLight,clamped,uv).rgb;color=basePaint;}
     if(bus&&id== -20){basePaint=coachPaint(uv);color=basePaint;}
     if(bus&&(id== -11||id== -23||id== -22)){
@@ -1392,7 +1400,6 @@ fn surface(i:Vary,front:bool)->vec4f {
       if(id== -11||id== -23){glow=color*color*.93;}
       if(id== -14){glow=color*vec3f(.5,.48,.42)*night;}
       if(vehicleGlass(id)){opacity=.31;}
-      opacity*=obj.ride.z;
     }
     if((id== -5||id== -16||id== -15)&&i.tint.g<select(.32,.26,id== -15)){
       let stop=obj.ride.y;
