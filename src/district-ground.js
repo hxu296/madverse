@@ -128,6 +128,13 @@ export function gradeDistrict(w){
   if(ox<=-1120&&oz<=414&&ex>=-1057&&ez>=524&&w.buildings.some(b=>b[0]===ecbId&&b[6][0].length===40))
     ecbGrade(w,grade,apron);
   if(ox< -1281&&oz< -164)houseWalks(w,apron);
+  if(ox<=-1005&&oz<=-135&&w.buildings.some(b=>b[0]===173710621)){
+    // Tripp Circle gatehouse forecourts and Carson Gulley north entry patio.
+    apron([-923.8,-89.8,-919.4,-90.8,-919.4,-82.8,-910.6,-82.9,-907.8,-82.9,
+      -907.8,-79.6,-919.6,-78.2,-924.8,-80.8]);
+    apron([-979.4,-64.4,-971.0,-64.4,-969.2,-59.0,-979.8,-59.0]);
+    apron([-935.8,-34.4,-909.2,-32.8,-909.2,-38.2,-929.4,-39.6,-935.8,-38.8])
+  }
   if(w.buildings.some(b=>b[0]===39015616)){
     apron([-755.63,274.73,-749.74,274.77,-749.83,278.55,-755.76,278.49]);
     apron([-705.36,282.29,-692.61,282.29,-692.67,289.86,-705.41,289.87])
