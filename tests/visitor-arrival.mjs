@@ -3,20 +3,27 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {visitorPack} from '../scripts/visitor-packs.mjs';
-import {loadVisitors} from '../src/visitor-library.js';
+import {loadVisitors,visitorTextures} from '../src/visitor-library.js';
 
 const rig=readFileSync(new URL('../public/world/visitors.gz',import.meta.url));
 const raw=gunzipSync(rig);
 const real=globalThis.fetch;
 const Image=globalThis.Image;
 const rigPath='world/visitors.gz';
-let rejectImage=false;
+const crowdFiles=new Map(['f14','m04','m16'].map(id=>{
+  const path='art/hero-avatars/'+id+'-low.glb';
+  return [path,readFileSync(new URL('../public/'+path,import.meta.url))]
+}));
+let damagedImage=null;
 class Picture{
   async decode(){
-    if(rejectImage){rejectImage=false;throw Error('WebP decode failed')}
     const image=await real(this.src);
     const b=Buffer.from(await image.arrayBuffer());
     assert.equal(b.toString('ascii',8,12),'WEBP');
+    if(damagedImage?.equals(b)){
+      damagedImage=null;
+      throw Error('WebP decode failed')
+    }
     this.width=b.length
   }
 }
@@ -27,18 +34,27 @@ try{
     const art=visitorPack(compact);
     const offline=damaged==='offline';
     const badRig=damaged==='gzip'||damaged==='mesh';
-    const urls=[],counts=[0,0],keys=new Set();
+    const urls=[],counts=[0,0],keys=new Set(),crowdRequests=new Set();
     const local={
       [rigPath]:'data:application/octet-stream,local-models',
-      [artPath]:'data:application/octet-stream,local-maps'
+      [artPath]:'data:application/octet-stream,local-maps',
+      ...Object.fromEntries(Array.from(crowdFiles.keys(),path=>[path,'data:model/gltf-binary,'+path]))
     };
     if(offline)globalThis.MENDOTA_FILES=local;
-    rejectImage=damaged==='decode';
+    if(damaged==='decode'){
+      const images=visitorTextures(await new Response(art).arrayBuffer());
+      damagedImage=Buffer.from(await images.values().next().value.arrayBuffer())
+    }
     globalThis.fetch=async (url,options)=>{
       const path=offline?Object.keys(local).find(key=>local[key]===url):url.split('?')[0].slice(2);
-      if(!offline)keys.add(new URL(url,'https://example.org/game/').searchParams.get('v'));
-      assert(path===rigPath||path===artPath,url);
       urls.push(url);
+      if(crowdFiles.has(path)){
+        assert(!crowdRequests.has(path),'Unexpected compact avatar retry');
+        crowdRequests.add(path);
+        return new Response(crowdFiles.get(path))
+      }
+      assert(path===rigPath||path===artPath,url);
+      if(!offline)keys.add(new URL(url,'https://example.org/game/').searchParams.get('v'));
       const i=path===rigPath?0:1;
       const attempt=counts[i]++;
       if(attempt)assert.equal(options.cache,'reload');
@@ -51,12 +67,15 @@ try{
     };
     const people=await loadVisitors(compact);
     assert.equal(people.size,13);
-    for(const person of people.values()){
+    assert.equal(damagedImage,null);
+    assert.deepEqual(crowdRequests,new Set(crowdFiles.keys()));
+    for(const [id,person] of people){
       assert(person.map.image.width>1024&&person.detail.image.width>1024);
-      assert.equal(person.map.anisotropy,compact?1:2)
+      assert.equal(!!person.low,crowdFiles.has('art/hero-avatars/'+id+'-low.glb'));
+      assert.equal(person.map.anisotropy,person.low?4:compact?1:2)
     }
     assert.deepEqual(counts,[badRig?2:1,offline||badRig?1:2]);
-    if(offline)assert.deepEqual(urls,Object.values(local));
+    if(offline)assert.deepEqual(new Set(urls),new Set(Object.values(local)));
     else{
       assert.equal(keys.size,1);
       assert([...keys][0],'Both streams need a shared release key')
