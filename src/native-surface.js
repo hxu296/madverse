@@ -548,22 +548,22 @@ fn stoneAt(wall:i32,point:vec2f,base:vec3f)->vec3f {
   return mix(unlit*(1.+.13*variation*resolution),seam,.69*joint);
 }
 fn rubbleAt(point:vec2f,base:vec3f)->vec3f {
-  let size=vec2f(.42,.185);
+  let size=vec2f(.34,.145);
   let row=floor(point.y/size.y);
   let course=campusHash(vec2f(row,32.73));
-  let span=size.x*(.74+.52*course);
+  let span=size.x*(.72+.56*course);
   let st=vec2f(point.x/span+fract(course*8.639),point.y/size.y);
-  let joint=seamMask(st,.0085/vec2f(span,size.y));
-  let grit=paletteAt(37,point/1.32).rgb-vec3f(.697,.660,.583);
-  let age=paletteAt(31,point*.143).g-.5;
+  let joint=seamMask(st,.0065/vec2f(span,size.y));
+  let grit=paletteAt(37,point*1.95).rgb-vec3f(.697,.660,.583);
+  let age=paletteAt(31,point*.21).g-.5;
   let variation=campusHash(floor(st))-.5;
   let blockAge=campusHash(floor(st).yx+vec2f(19.7,91.8))-.5;
-  let resolution=1.-smoothstep(.22,1.21,fwidth(st.y));
-  let dark=1.-smoothstep(-.38,.36,variation+.25*blockAge+.20*age);
-  let tone=mix(vec3f(1.06,1.03,.98),vec3f(.82,.79,.73),dark);
-  let unlit=(vec3f(.741,.714,.651)*base+grit*.25+age*.09)*mix(vec3f(1.),tone,resolution);
-  let seam=vec3f(.89,.86,.80)*base;
-  return mix(unlit*(1.+.11*variation*resolution),seam,.68*joint);
+  let resolution=1.-smoothstep(.24,1.18,fwidth(st.y));
+  let dark=1.-smoothstep(-.42,.42,variation+.28*blockAge+.22*age);
+  let tone=mix(vec3f(1.05,1.02,.96),vec3f(.86,.83,.76),dark);
+  let unlit=(vec3f(.748,.712,.642)*base+grit*.29+age*.08)*mix(vec3f(1.),tone,resolution);
+  let seam=vec3f(.84,.80,.73)*base;
+  return mix(unlit*(1.+.08*variation*resolution),seam,.58*joint);
 }
 // The relief array slot is rebound per plant family. Use identical
 // layers in both passes so foliage casts the visible leaf silhouette.
