@@ -114,7 +114,7 @@ for(const [id,cfg] of GREEK_MANSIONS){
 
 // 4. WebGPU + WebGL 2 warm porch lantern (MILK_GLASS -7) parity check.
 const wgsl=readFileSync(new URL('../src/native-surface.js',import.meta.url),'utf8');
-assert(wgsl.includes('id== -7')&&wgsl.includes('glow=milkLin'),'native-surface.js missing WebGPU MILK_GLASS lantern glow parity');
+assert(wgsl.includes('id== -7')&&(wgsl.includes('glow=milkLin')||wgsl.includes('milkGlow=baseL')),'native-surface.js missing WebGPU MILK_GLASS lantern glow parity');
 const distGl=readFileSync(new URL('../src/landmark-distance.js',import.meta.url),'utf8');
 assert(distGl.includes('id==-7.'),'landmark-distance.js missing WebGL 2 mid-LOD MILK_GLASS lantern glow parity');
 
