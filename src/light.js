@@ -61,6 +61,7 @@ ${readBlocker}
 uniform vec3 sun;
 uniform float texel;
 uniform float time;
+uniform float fountainTime;
 uniform float shadeOn;
 uniform float haze;
 uniform float highQuality;

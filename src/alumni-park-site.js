@@ -4,21 +4,26 @@
 // on the campus local metre grid (east, up, south).
 import {clamp} from './geo.js';
 
-// Tile IDs on the signage/exhibit CanvasTexture board mesh (k=13 in WebGPU).
+// Tile IDs on Alumni Park meshes (k=13 board and k=0 transparent waterfall veil).
 export const ALUMNI_SIGN_TILE=-59;
 export const ALUMNI_GLOW_TILE=-60;
+export const ALUMNI_WATERFALL_TILE=-61;
 
 export const ALUMNI_CENTER={x:81.5,z:86.0,cullRadius:168};
 
-// Welcome Plaza circular carved 30,000-lb single-block dark-granite ripple fountain
-// (OSM area 805): low, wide sculptural ripple profile with a large flush glossy black
-// UW Crest medallion and thin sheet-flow water (no vertical spray jets).
+// Welcome Plaza 3D elevated 30,000-lb inverted-cone infinity-edge granite fountain
+// (OSM area 805): sculpted overhanging rim at waist height (0.86 m) tapering inward
+// to a pedestal inside a flush recessed catch basin, with a 360-deg cascading water
+// veil and a large glowing central UW Crest medallion (zero vertical spray jets).
 export const welcomeFountain={
   x:77.70,z:112.05,y:2.87,
-  apron:2.58,radius:2.20,
-  crownTop:.43,crownRadius:.70,
-  bezelOuter:.745,
-  tile:-58
+  apron:2.55,radius:2.25,
+  rimRadius:2.02,rimHeight:.86,
+  baseRadius:.68,
+  crownTop:.945,crownRadius:.65,
+  bezelOuter:.695,
+  tile:-58,
+  waterfallTile:ALUMNI_WATERFALL_TILE
 };
 
 // Broad limestone entrance steps climbing from the Welcome Plaza up onto
@@ -95,21 +100,61 @@ export const ALUMNI_BENCHES=[
   {x:87.45,z:55.20,yaw: 1.30}
 ];
 
-// Warm architectural night illumination points for lamp-field baking & soft night glow.
+// Stepped warm cream-limestone terrace seating tiers & terracotta mum planters
+// immediately east of the "ALUMNI PARK" sign wall, backed by the backlit weathered
+// Corten-steel laser-cut campus silhouette wall (clear of benches & service drive).
+export const ALUMNI_TERRACE={
+  // Two broad limestone risers running east from the sign wall behind existing Bench 1.
+  tiers:[
+    {corners:[[84.82,103.62],[91.85,103.92],[91.92,102.60],[84.90,102.30]],base:2.95,top:3.56},
+    {corners:[[84.90,102.35],[91.92,102.65],[91.98,101.20],[84.98,100.90]],base:3.45,top:3.98}
+  ],
+  planters:[
+    {x:85.75,z:101.95,bloom:0x9c487c},
+    {x:87.45,z:102.02,bloom:0x7c366b},
+    {x:89.15,z:102.10,bloom:0xa93146},
+    {x:90.85,z:102.17,bloom:0x942632}
+  ]
+};
+
+export const ALUMNI_CORTEN_WALL={
+  a:[85.00,101.02],b:[91.95,101.32],
+  base:3.94,top:5.62
+};
+
+// Five slender vertical architectural light poles marching north along Alumni Way.
+export const ALUMNI_POLES=[
+  {x:81.80,z:95.60,height:4.55},
+  {x:84.35,z:86.10,height:4.55},
+  {x:86.90,z:76.60,height:4.55},
+  {x:89.45,z:67.10,height:4.55},
+  {x:92.00,z:57.60,height:4.55}
+];
+
+// Warm architectural night illumination points for lamp-field baking.
 export const ALUMNI_NIGHT_LIGHTS=[
-  {x:welcomeFountain.x,z:welcomeFountain.z,height:1.15,power:.48,glow:.85},
-  {x:82.25,z:105.35,height:1.35,power:1.05,glow:1.10},
-  {x:ALUMNI_KIOSK.x,z:ALUMNI_KIOSK.z,height:2.80,power:.38,glow:.72},
-  {x:ALUMNI_PYLONS[0].x,z:ALUMNI_PYLONS[0].z,height:2.15,power:.42,glow:.75},
-  {x:ALUMNI_PYLONS[1].x,z:ALUMNI_PYLONS[1].z,height:2.15,power:.42,glow:.75},
-  {x:ALUMNI_PYLONS[2].x,z:ALUMNI_PYLONS[2].z,height:2.15,power:.42,glow:.75},
-  {x:ALUMNI_PYLONS[3].x,z:ALUMNI_PYLONS[3].z,height:2.15,power:.42,glow:.75},
-  {x:ALUMNI_LANTERN.x,z:ALUMNI_LANTERN.z,height:3.20,power:.68,glow:1.15}
+  {x:welcomeFountain.x,z:welcomeFountain.z,height:.95,power:.82,glow:0},
+  {x:82.25,z:106.25,height:1.65,power:1.35,glow:0},
+  {x:88.45,z:103.30,height:1.90,power:1.10,glow:0},
+  {x:78.60,z:102.50,height:1.10,power:.78,glow:0},
+  {x:ALUMNI_KIOSK.x,z:ALUMNI_KIOSK.z,height:2.80,power:.42,glow:0},
+  {x:ALUMNI_PYLONS[0].x,z:ALUMNI_PYLONS[0].z,height:2.15,power:.46,glow:0},
+  {x:ALUMNI_PYLONS[1].x,z:ALUMNI_PYLONS[1].z,height:2.15,power:.46,glow:0},
+  {x:ALUMNI_PYLONS[2].x,z:ALUMNI_PYLONS[2].z,height:2.15,power:.46,glow:0},
+  {x:ALUMNI_PYLONS[3].x,z:ALUMNI_PYLONS[3].z,height:2.15,power:.46,glow:0},
+  {x:ALUMNI_LANTERN.x,z:ALUMNI_LANTERN.z,height:3.20,power:.75,glow:0}
 ];
 
 export function alumniParkSpots(world){
   return ALUMNI_NIGHT_LIGHTS.map(o=>({
     x:o.x,y:world.altitude(o.x,o.z),z:o.z,height:o.height,power:o.power,glow:o.glow
+  }))
+}
+
+// Physical top-mounted luminaires on the 5 slender Alumni Way light poles (used for NightGlow pinpoints).
+export function alumniPoleLights(world){
+  return ALUMNI_POLES.map(o=>({
+    x:o.x,y:world.altitude(o.x,o.z),z:o.z,height:o.height,power:.72,glow:1.15
   }))
 }
 
@@ -180,6 +225,9 @@ export function welcomeBlocked(X,Z,r=.26){
   for(const p of ALUMNI_PLANTERS){
     if(distToQuad(p.corners,X,Z)<r+.04)return true
   }
+  for(const tier of ALUMNI_TERRACE.tiers){
+    if(distToQuad(tier.corners,X,Z)<r+.04)return true
+  }
   const [u,v]=stairCoords(X,Z);
   if(u>=welcomeStairs.railStart-r&&u<=welcomeStairs.railEnd+r){
     for(const rv of welcomeStairs.rails){
@@ -233,6 +281,7 @@ export function gradeWelcomePlaza(w){
   }
   w.circle(x,z,welcomeFountain.radius+.04,'fountain',{height:welcomeFountain.crownTop});
   w.circle(ALUMNI_KIOSK.x,ALUMNI_KIOSK.z,.28,'monument',{height:3.5});
+  for(const pole of ALUMNI_POLES)w.circle(pole.x,pole.z,.12,'lamp',{height:pole.height});
   for(const p of ALUMNI_PYLONS)w.circle(p.x,p.z,.56,'monument',{height:2.35});
   w.circle(ALUMNI_LANTERN.x,ALUMNI_LANTERN.z,ALUMNI_LANTERN.plinthRadius+.04,'monument',{height:ALUMNI_LANTERN.spireHeight});
   // Curved stone seating bench arcs behind The Lantern (south-west side).

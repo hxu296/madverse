@@ -105,7 +105,7 @@ export function unionFloor(x,z,ground){
 export function unionWall(x,z,r=.26){
   if(x> -1120-r&&x< -1068+r&&z>414-r&&z<428+r)return ecbWall(x,z,r);
   if(x> -289&&x< -274&&z>422&&z<429)return lutherWall(x,z,r);
-  if(x>69-r&&x<87+r&&z>98-r&&z<109+r&&welcomeBlocked(x,z,r))return true;
+  if(x>69-r&&x<93+r&&z>98-r&&z<109+r&&welcomeBlocked(x,z,r))return true;
   if(x>110&&x<125&&z>169&&z<192)return libraryWall(x,z,r);
   if(x> -848&&x< -827&&z>159&&z<171)return farmRail(x,z,r);
   if(x> -1238&&x< -1228&&z>212&&z<220)return stockWall(x,z,r);

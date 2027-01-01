@@ -1,20 +1,23 @@
 // UW-Madison Alumni Park & Langdon Street Welcome Plaza architecture.
-// Builds the circular carved-granite ripple fountain, raised Indiana limestone
-// planting walls & entrance steps, "ALUMNI PARK" sign wall, wayfinding pylon,
-// four illuminated Wisconsin Idea story pylons, The Lantern spire, One Alumni
-// Place terrace plaque, and limestone-and-cedar park benches in 2 meshes
-// (+ GPU water spray managed by createSpray).
+// Builds the 3D elevated inverted-cone infinity-edge granite ripple fountain
+// with its 360-deg cascading water veil, warm cream-limestone planting walls &
+// entrance steps with recessed LED riser lights, bare-limestone "ALUMNI PARK"
+// sign wall, stepped limestone terrace with terracotta mum planters & backlit
+// weathered Corten-steel laser-cut campus mural, slender Alumni Way light poles,
+// wayfinding pylon, four illuminated Wisconsin Idea story pylons, The Lantern
+// spire, One Alumni Place plaque, and park benches in 3 meshes total.
 import * as T from 'three';
-import {Batch,shade,unit} from './mesh.js';
+import {Batch,shade} from './mesh.js';
 import {PI,TAU,dist,random} from './geo.js';
 import {common,material,objVert} from './light.js';
 import {
-  ALUMNI_CENTER,ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE,welcomeFountain,welcomeStairs,
-  ALUMNI_PLANTERS,WEST_RAMP_RAIL,ALUMNI_KIOSK,ALUMNI_PYLONS,ALUMNI_LANTERN,
-  ALUMNI_ONE_PLACE,ALUMNI_BENCHES,stairWorld,welcomeTread,welcomeGrip
+  ALUMNI_CENTER,ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE,ALUMNI_WATERFALL_TILE,
+  welcomeFountain,welcomeStairs,ALUMNI_PLANTERS,ALUMNI_TERRACE,ALUMNI_CORTEN_WALL,
+  ALUMNI_POLES,WEST_RAMP_RAIL,ALUMNI_KIOSK,ALUMNI_PYLONS,ALUMNI_LANTERN,
+  ALUMNI_ONE_PLACE,ALUMNI_BENCHES,welcomeTread,welcomeGrip
 } from './alumni-park-site.js';
 
-export {ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE};
+export {ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE,ALUMNI_WATERFALL_TILE};
 
 const LIMESTONE=0xf0e6d2;
 const LIMESTONE_WARM=0xe7dac2;
@@ -22,7 +25,8 @@ const COPING=0xf7efe0;
 const COPING_EDGE=0xebe0cb;
 const GRANITE_LIGHT=0xd2cec6;
 const GRANITE_DARK=0x1b1e21;
-const GRANITE_GROOVE=0x0f1114;
+const CORTEN_FRAME=0x56311d;
+const TERRACOTTA=0xa25138;
 const STEEL=0xcfd4d4;
 const DARK_STEEL=0x2d3136;
 const BRONZE=0x6e5942;
@@ -33,7 +37,6 @@ const MULCH=0x443325;
 function drawUWCrest(g,cx,cy,r){
   g.save();
   g.translate(cx,cy);
-  // Subtle dark contact shadow behind shield
   g.fillStyle='rgba(0,0,0,0.34)';
   g.beginPath();
   g.moveTo(0,-r*.82);
@@ -44,11 +47,10 @@ function drawUWCrest(g,cx,cy,r){
   g.closePath();
   g.save();g.translate(r*.04,r*.05);g.fill();g.restore();
 
-  // Ornate gold outer shield frame
   const gold=g.createLinearGradient(-r,-r,r,r);
-  gold.addColorStop(0,'#e5c97a');
-  gold.addColorStop(.45,'#c7a24f');
-  gold.addColorStop(1,'#9d7a31');
+  gold.addColorStop(0,'#e8cd7e');
+  gold.addColorStop(.45,'#c9a450');
+  gold.addColorStop(1,'#9e7b32');
   g.fillStyle=gold;
   g.beginPath();
   g.moveTo(0,-r*.84);
@@ -62,19 +64,13 @@ function drawUWCrest(g,cx,cy,r){
   g.lineWidth=Math.max(1.5,r*.035);
   g.stroke();
 
-  // Decorative scroll grooves inside gold frame
   g.strokeStyle='rgba(70,50,15,0.45)';
   g.lineWidth=Math.max(1,r*.026);
   for(const s of [-1,1]){
-    g.beginPath();
-    g.arc(s*r*.42,-r*.46,r*.17,0,TAU);
-    g.stroke();
-    g.beginPath();
-    g.arc(s*r*.50,r*.12,r*.13,0,TAU);
-    g.stroke();
+    g.beginPath();g.arc(s*r*.42,-r*.46,r*.17,0,TAU);g.stroke();
+    g.beginPath();g.arc(s*r*.50,r*.12,r*.13,0,TAU);g.stroke();
   }
 
-  // Badger Crimson inner shield
   const red=g.createLinearGradient(0,-r*.68,0,r*.76);
   red.addColorStop(0,'#d41322');
   red.addColorStop(.55,'#b80a16');
@@ -92,7 +88,6 @@ function drawUWCrest(g,cx,cy,r){
   g.lineWidth=Math.max(1.2,r*.028);
   g.stroke();
 
-  // Crisp tilted bold white Wisconsin "W"
   g.fillStyle='#ffffff';
   g.strokeStyle='rgba(60,0,0,0.35)';
   g.lineWidth=Math.max(1,r*.02);
@@ -108,16 +103,17 @@ function drawUWCrest(g,cx,cy,r){
 }
 
 // Single 2048x1024 procedural atlas shared by all Alumni Park signs, crest,
-// etched-glass story pylons, wayfinding blade, and Lantern glow lattice.
+// backlit Corten silhouette mural, etched-glass story pylons, wayfinding blade,
+// LED riser/pole lights, and Lantern glow lattice (zero overlap, 1 draw call).
 const ATLAS_W=2048,ATLAS_H=1024;
 const RECT={
-  // Top row (y: 0..512)
-  signWall:  [0,   0, 1280, 320],
-  crestDisc: [1280,0,  512, 512],
-  kiosk:     [1792,0,  256, 512],
-  onePlace:  [0, 320,  640, 192],
-  lantern:   [640,320, 640, 192],
-  // Bottom row (y: 512..1024): 4 Wisconsin Idea illuminated glass pylons
+  signWall:  [0,    0, 1280, 320],
+  onePlace:  [0,  320,  448, 192],
+  lantern:   [448,320,  224, 192],
+  corten:    [672,320,  608, 192],
+  crestDisc: [1280, 0,  512, 512],
+  kiosk:     [1792, 0,  256, 472],
+  warmLed:   [1792,472, 256,  40],
   spirit:    [0,   512, 512, 512],
   discover:  [512, 512, 512, 512],
   progress:  [1024,512, 512, 512],
@@ -138,7 +134,6 @@ function drawMotif(g,cx,cy,r,motif,accent){
   if(motif==='crest'){
     drawUWCrest(g,0,0,r*.92);
   }else if(motif==='compass'){
-    // Starburst compass rose for Discover
     g.beginPath();g.arc(0,0,r*.78,0,TAU);g.stroke();
     g.beginPath();g.arc(0,0,r*.56,0,TAU);g.globalAlpha=.45;g.stroke();g.globalAlpha=1;
     for(let i=0;i<8;i++){
@@ -151,7 +146,6 @@ function drawMotif(g,cx,cy,r,motif,accent){
     }
     g.fillStyle='#ffffff';g.beginPath();g.arc(0,0,r*.11,0,TAU);g.fill();
   }else if(motif==='horizon'){
-    // Sunlit Mendota horizon & radiating Wisconsin Idea rays for Progress
     g.beginPath();g.arc(0,r*.18,r*.42,PI,TAU);g.fill();
     for(let i=0;i<9;i++){
       const a=PI+(i+.5)*PI/9;
@@ -166,7 +160,6 @@ function drawMotif(g,cx,cy,r,motif,accent){
       g.beginPath();g.moveTo(-hw,yy);g.lineTo(hw,yy);g.stroke();
     }
   }else{
-    // Torch & laurel arc for Service
     g.lineWidth=5;
     g.beginPath();g.arc(0,r*.08,r*.72,PI*.18,PI*.82);g.stroke();
     g.beginPath();g.moveTo(-r*.16,r*.58);g.lineTo(-r*.08,-r*.08);g.lineTo(r*.08,-r*.08);g.lineTo(r*.16,r*.58);g.closePath();g.fill();
@@ -178,6 +171,117 @@ function drawMotif(g,cx,cy,r,motif,accent){
     g.bezierCurveTo(-r*.28,-r*.18,-r*.32,-r*.46,0,-r*.82);
     g.fill();
   }
+  g.restore();
+}
+
+// Weathered Corten-steel laser-cut campus silhouette art panel (backlit golden at dusk/night).
+function drawCortenMural(g,x,y,w,h){
+  const r=random(11877);
+  const bg=g.createLinearGradient(x,y,x,y+h);
+  bg.addColorStop(0,'#462413');
+  bg.addColorStop(.5,'#572e19');
+  bg.addColorStop(1,'#3a1d0f');
+  g.fillStyle=bg;g.fillRect(x,y,w,h);
+  // Subtle vertical weathered Corten rust patina streaks
+  for(let i=0;i<90;i++){
+    const px=x+r()*w,pw=2+r()*12;
+    g.fillStyle=r()>.5?'rgba(98,52,24,0.28)':'rgba(40,18,8,0.32)';
+    g.fillRect(px,y,pw,h);
+  }
+  // Intricate laser-cut golden backlit UW-Madison campus iconography (SCUP art wall!)
+  g.save();
+  g.translate(x,y);
+  g.strokeStyle='#ffde8a';
+  g.fillStyle='#ffe49e';
+  g.lineWidth=2.6;
+  g.lineJoin='round';g.lineCap='round';
+
+  const drawArch=(cx,by,aw,ah)=>{
+    g.beginPath();
+    g.moveTo(cx-aw*.5,by);g.lineTo(cx-aw*.5,by-ah*.62);
+    g.arc(cx,by-ah*.62,aw*.5,PI,TAU);
+    g.lineTo(cx+aw*.5,by);g.stroke();
+  };
+  // 1. Memorial Union Terrace Sunburst Chair silhouette (left)
+  {
+    const cx=66,cy=112;
+    g.beginPath();g.arc(cx,cy-18,22,0,TAU);g.stroke();
+    for(let i=0;i<10;i++){
+      const a=i*TAU/10;
+      g.beginPath();g.moveTo(cx+Math.cos(a)*8,cy-18+Math.sin(a)*8);
+      g.lineTo(cx+Math.cos(a)*20,cy-18+Math.sin(a)*20);g.stroke();
+    }
+    g.strokeRect(cx-24,cy+6,48,14);
+    g.beginPath();g.moveTo(cx-20,cy+20);g.lineTo(cx-26,cy+52);
+    g.moveTo(cx+20,cy+20);g.lineTo(cx+26,cy+52);g.stroke();
+  }
+  // 2. Bascom Hall Dome & Portico columns
+  {
+    const cx=168,by=162;
+    g.strokeRect(cx-46,by-48,92,48);
+    for(let i=-2;i<=2;i++){g.beginPath();g.moveTo(cx+i*15,by);g.lineTo(cx+i*15,by-48);g.stroke();}
+    g.beginPath();g.moveTo(cx-52,by-48);g.lineTo(cx,by-70);g.lineTo(cx+52,by-48);g.closePath();g.stroke();
+    g.beginPath();g.arc(cx,by-72,22,PI,TAU);g.stroke();
+    g.beginPath();g.moveTo(cx,by-94);g.lineTo(cx,by-112);g.stroke();
+  }
+  // 3. Lake Mendota Sailboats & Wave Ripples
+  {
+    const cx=276,by=156;
+    for(const [ox,sc] of [[-22,1],[18,.78]]){
+      g.beginPath();
+      g.moveTo(cx+ox,by-18);g.lineTo(cx+ox,by-18-62*sc);g.lineTo(cx+ox+28*sc,by-22);g.closePath();g.stroke();
+      g.beginPath();
+      g.moveTo(cx+ox-4,by-18);g.lineTo(cx+ox-4,by-18-48*sc);g.lineTo(cx+ox-20*sc,by-22);g.closePath();g.stroke();
+      g.beginPath();g.moveTo(cx+ox-24*sc,by-14);g.lineTo(cx+ox+26*sc,by-14);g.lineTo(cx+ox+18*sc,by-6);g.lineTo(cx+ox-16*sc,by-6);g.closePath();g.stroke();
+    }
+    for(let j=0;j<3;j++){
+      g.beginPath();
+      for(let s=0;s<=8;s++){
+        const px=cx-44+s*11,py=by+2+j*8+Math.sin(s*1.4+j)*2.5;
+        if(s===0)g.moveTo(px,py);else g.lineTo(px,py);
+      }
+      g.stroke();
+    }
+  }
+  // 4. Wisconsin Idea Sunburst / Crest Medallion centerpiece
+  {
+    const cx=378,cy=96;
+    g.beginPath();g.arc(cx,cy,32,0,TAU);g.stroke();
+    for(let i=0;i<14;i++){
+      const a=i*TAU/14;
+      g.beginPath();g.moveTo(cx+Math.cos(a)*35,cy+Math.sin(a)*35);
+      g.lineTo(cx+Math.cos(a)*(i%2?48:56),cy+Math.sin(a)*(i%2?48:56));g.stroke();
+    }
+    g.font='900 38px "Georgia", serif';g.textAlign='center';g.textBaseline='middle';
+    g.fillText('W',cx,cy+2);
+  }
+  // 5. Red Gym / Armory Turrets & Arches
+  {
+    const cx=480,by=162;
+    g.strokeRect(cx-38,by-62,76,62);
+    for(const s of [-1,1]){
+      g.strokeRect(cx+s*38-12,by-92,24,92);
+      for(let b=0;b<3;b++)g.strokeRect(cx+s*38-12+b*8,by-100,6,8);
+    }
+    for(const ox of [-16,0,16])drawArch(cx+ox,by-12,12,24);
+    for(const ox of [-16,0,16])drawArch(cx+ox,by-40,10,16);
+  }
+  // 6. Carillon Tower & Stars (right)
+  {
+    const cx=566,by=162;
+    g.strokeRect(cx-14,by-108,28,108);
+    g.beginPath();g.moveTo(cx-18,by-108);g.lineTo(cx,by-134);g.lineTo(cx+18,by-108);g.closePath();g.stroke();
+    drawArch(cx,by-78,14,22);
+    drawArch(cx,by-42,12,18);
+  }
+  // Decorative laser-cut sparks, birds & botanical sprigs across the upper frieze
+  for(let i=0;i<36;i++){
+    const sx=20+r()*(w-40),sy=18+r()*(h-40),sr=1.6+r()*2.6;
+    g.beginPath();g.arc(sx,sy,sr,0,TAU);g.fill();
+  }
+  // Delicate baseline filigree border
+  g.lineWidth=2;
+  g.beginPath();g.moveTo(14,h-14);g.lineTo(w-14,h-14);g.stroke();
   g.restore();
 }
 
@@ -196,13 +300,10 @@ function createAlumniAtlas(){
 
   // 1. East Limestone Entrance Sign Wall: Transparent alpha cutout so ONLY the
   // dimensional UW Crest medallion, crimson "ALUMNI", and charcoal "PARK" letters
-  // sit directly on the bare warm Indiana limestone wall (no rectangular backing box!).
+  // sit directly on the bare warm cream Indiana limestone wall.
   {
     const [x,y,w,h]=RECT.signWall;
-    // Keep background completely transparent (alpha = 0).
-    // Left UW Crest shield medallion directly on the stone wall
     const cx=x+176,cy=y+h*.50,cr=88;
-    // Crisp dark metallic shield backing rim for subtle 3D dimensional depth
     g.fillStyle='#2a241d';
     g.beginPath();g.arc(cx+5,cy+6,cr*.94,0,TAU);g.fill();
     g.fillStyle='#24211e';
@@ -210,13 +311,10 @@ function createAlumniAtlas(){
     g.strokeStyle='#c9ad68';g.lineWidth=4;g.stroke();
     drawUWCrest(g,cx,cy,cr*.88);
 
-    // Dimensional architectural lettering directly on the limestone:
-    // "ALUMNI" (Badger Crimson) + "PARK" (Deep Architectural Charcoal)
     g.textBaseline='middle';g.textAlign='left';
     g.font='800 138px "Helvetica Neue", "Arial Narrow", "Liberation Sans", sans-serif';
     const baseY=y+h*.52,startX=x+306;
     const alumniW=g.measureText('ALUMNI').width;
-    // Crisp solid dark edge-bevel behind letters (alpha=1 so it survives alpha cutoff cleanly)
     g.fillStyle='#3b2c24';
     g.fillText('ALUMNI',startX+4,baseY+5);
     g.fillStyle='#121315';
@@ -232,20 +330,17 @@ function createAlumniAtlas(){
   {
     const [x,y,w,h]=RECT.crestDisc;
     const cx=x+w*.5,cy=y+h*.5,rad=w*.47;
-    // Polished dark charcoal-black granite background disc
-    const bg=g.createRadialGradient(cx-rad*.22,cy-rad*.26,rad*.08,cx,cy,rad);
-    bg.addColorStop(0,'#2e3338');
-    bg.addColorStop(.55,'#15181b');
-    bg.addColorStop(1,'#0b0d0f');
+    const bg=g.createRadialGradient(cx-rad*.20,cy-rad*.24,rad*.08,cx,cy,rad);
+    bg.addColorStop(0,'#2b3036');
+    bg.addColorStop(.55,'#14171a');
+    bg.addColorStop(1,'#090b0d');
     g.fillStyle=bg;
     g.beginPath();g.arc(cx,cy,rad,0,TAU);g.fill();
-    // Brushed metallic outer bezel accent
     g.strokeStyle='#d4d8da';g.lineWidth=14;
     g.beginPath();g.arc(cx,cy,rad-10,0,TAU);g.stroke();
     g.strokeStyle='#5a6066';g.lineWidth=4;
     g.beginPath();g.arc(cx,cy,rad-22,0,TAU);g.stroke();
-    drawUWCrest(g,cx,cy,rad*.78);
-    // Subtle glossy wet reflection crescent across top-left of disc
+    drawUWCrest(g,cx,cy,rad*.79);
     g.save();
     g.beginPath();g.arc(cx,cy,rad-24,0,TAU);g.clip();
     const sheen=g.createLinearGradient(x,y,x+w*.8,y+h*.8);
@@ -260,51 +355,56 @@ function createAlumniAtlas(){
   {
     const [x,y,w,h]=RECT.kiosk;
     g.fillStyle='#f3efe6';g.fillRect(x,y,w,h);
-    // Top crimson bar + silver border
-    g.fillStyle='#b80c18';g.fillRect(x,y,w,26);
+    g.fillStyle='#b80c18';g.fillRect(x,y,w,24);
     g.fillStyle='#24272b';g.fillRect(x+w-14,y,14,h);
-    // Vertical / stacked "ALUMNI PARK" header
     g.fillStyle='#b80c18';g.font='800 30px "Helvetica Neue", sans-serif';
     g.textAlign='center';g.textBaseline='middle';
-    g.fillText('ALUMNI',x+(w-14)*.5,y+68);
+    g.fillText('ALUMNI',x+(w-14)*.5,y+64);
     g.fillStyle='#222528';
-    g.fillText('PARK',x+(w-14)*.5,y+102);
-    // Stylized park map diagram
-    g.fillStyle='#d8e4ec';g.fillRect(x+22,y+134,w-58,154);
-    g.fillStyle='#89a9c4';g.fillRect(x+22,y+134,w-58,34); // Lake Mendota
+    g.fillText('PARK',x+(w-14)*.5,y+96);
+    g.fillStyle='#d8e4ec';g.fillRect(x+22,y+126,w-58,144);
+    g.fillStyle='#89a9c4';g.fillRect(x+22,y+126,w-58,32);
     g.strokeStyle='#b80c18';g.lineWidth=4;
-    g.beginPath();g.moveTo(x+96,y+282);g.lineTo(x+122,y+172);g.stroke();
-    g.fillStyle='#c5050c';g.beginPath();g.arc(x+98,y+270,8,0,TAU);g.fill();
-    // Directory bullets
-    g.fillStyle='#3c3f42';g.font='600 16px "Helvetica Neue", sans-serif';g.textAlign='left';
+    g.beginPath();g.moveTo(x+96,y+264);g.lineTo(x+122,y+162);g.stroke();
+    g.fillStyle='#c5050c';g.beginPath();g.arc(x+98,y+252,8,0,TAU);g.fill();
+    g.fillStyle='#3c3f42';g.font='600 15px "Helvetica Neue", sans-serif';g.textAlign='left';
     for(const [idx,label] of ['Welcome Plaza','One Alumni Place','Alumni Way','Progress Point','Lake Mendota'].entries()){
-      g.fillText('• '+label,x+24,y+318+idx*24);
+      g.fillText('• '+label,x+24,y+294+idx*22);
     }
-    // Badger Crimson footer panel matching /tmp/issue118-reality.png
-    g.fillStyle='#b80c18';g.fillRect(x,y+h-76,w-14,76);
-    drawUWCrest(g,x+44,y+h-38,24);
-    g.fillStyle='#ffffff';g.font='700 17px "Helvetica Neue", sans-serif';
-    g.fillText('WISCONSIN',x+78,y+h-46);
-    g.font='500 13px "Helvetica Neue", sans-serif';
-    g.fillText('ALUMNI ASSOC.',x+78,y+h-25);
+    g.fillStyle='#b80c18';g.fillRect(x,y+h-68,w-14,68);
+    drawUWCrest(g,x+44,y+h-34,22);
+    g.fillStyle='#ffffff';g.font='700 16px "Helvetica Neue", sans-serif';
+    g.fillText('WISCONSIN',x+78,y+h-42);
+    g.font='500 12px "Helvetica Neue", sans-serif';
+    g.fillText('ALUMNI ASSOC.',x+78,y+h-22);
   }
 
-  // 4. One Alumni Place Architectural Bronze Plaque
+  // 4. Warm Golden LED Strip / Pole Luminaire Swatch
+  {
+    const [x,y,w,h]=RECT.warmLed;
+    const led=g.createLinearGradient(x,y,x,y+h);
+    led.addColorStop(0,'#fff8e6');
+    led.addColorStop(.5,'#ffe1a6');
+    led.addColorStop(1,'#f2bc68');
+    g.fillStyle=led;g.fillRect(x,y,w,h);
+  }
+
+  // 5. One Alumni Place Architectural Bronze Plaque
   {
     const [x,y,w,h]=RECT.onePlace;
     const bg=g.createLinearGradient(x,y,x+w,y+h);
     bg.addColorStop(0,'#2c2621');bg.addColorStop(.5,'#3a3129');bg.addColorStop(1,'#241f1b');
     g.fillStyle=bg;g.fillRect(x,y,w,h);
-    g.strokeStyle='#c9ab6b';g.lineWidth=6;g.strokeRect(x+12,y+12,w-24,h-24);
-    drawUWCrest(g,x+78,y+h*.5,48);
+    g.strokeStyle='#c9ab6b';g.lineWidth=5;g.strokeRect(x+10,y+10,w-20,h-20);
+    drawUWCrest(g,x+62,y+h*.5,42);
     g.fillStyle='#f7f0e2';g.textAlign='left';g.textBaseline='middle';
-    g.font='700 42px "Georgia", serif';
-    g.fillText('ONE ALUMNI PLACE',x+146,y+h*.40);
-    g.fillStyle='#d4b679';g.font='600 20px "Helvetica Neue", sans-serif';
-    g.fillText('WISCONSIN ALUMNI ASSOCIATION · EST. 1861',x+148,y+h*.72);
+    g.font='700 30px "Georgia", serif';
+    g.fillText('ONE ALUMNI PLACE',x+116,y+h*.40);
+    g.fillStyle='#d4b679';g.font='600 14px "Helvetica Neue", sans-serif';
+    g.fillText('WISCONSIN ALUMNI ASSOCIATION · 1861',x+116,y+h*.72);
   }
 
-  // 5. The Lantern Perforated Architectural Glow Lattice
+  // 6. The Lantern Perforated Architectural Glow Lattice
   {
     const [x,y,w,h]=RECT.lantern;
     const grad=g.createLinearGradient(x,y,x,y+h);
@@ -312,21 +412,21 @@ function createAlumniAtlas(){
     grad.addColorStop(.5,'#f4d59c');
     grad.addColorStop(1,'#d9a962');
     g.fillStyle=grad;g.fillRect(x,y,w,h);
-    // Subtle etched filigree / commencement quotation bands
     g.fillStyle='rgba(58,42,28,0.38)';
     for(let row=0;row<10;row++){
       const yy=y+row*(h/10);
       g.fillRect(x,yy,w,3);
-      for(let col=0;col<24;col++){
+      for(let col=0;col<14;col++){
         if((row+col)%3===0)continue;
-        g.beginPath();
-        g.arc(x+(col+.5)*(w/24),yy+h/20,3.2,0,TAU);
-        g.fill();
+        g.beginPath();g.arc(x+(col+.5)*(w/14),yy+h/20,2.8,0,TAU);g.fill();
       }
     }
   }
 
-  // 6. Four Illuminated Etched Frosted-Glass Wisconsin Idea Story Pylons
+  // 7. Weathered Corten-Steel Laser-Cut Silhouette Mural Wall
+  drawCortenMural(g,...RECT.corten);
+
+  // 8. Four Illuminated Etched Frosted-Glass Wisconsin Idea Story Pylons
   for(const pylon of ALUMNI_PYLONS){
     const [x,y,w,h]=RECT[pylon.id];
     const grad=g.createLinearGradient(x,y,x,y+h);
@@ -334,32 +434,19 @@ function createAlumniAtlas(){
     grad.addColorStop(.55,'#e7e4dc');
     grad.addColorStop(1,'#d5d1c7');
     g.fillStyle=grad;g.fillRect(x,y,w,h);
-
-    // Subtle architectural frosted etched glass frame lines
     g.strokeStyle='rgba(60,65,72,0.28)';g.lineWidth=4;
     g.strokeRect(x+18,y+18,w-36,h-36);
-    // Top crimson/gold accent band
     g.fillStyle=pylon.accent;
     g.fillRect(x+18,y+18,w-36,22);
-
-    // Emblem motif
     drawMotif(g,x+w*.5,y+168,84,pylon.motif,pylon.accent);
-
-    // Title
     g.fillStyle='#1f2226';g.textAlign='center';g.textBaseline='middle';
     g.font='800 44px "Helvetica Neue", "Liberation Sans", sans-serif';
     g.fillText(pylon.title,x+w*.5,y+300);
-
-    // Divider rule
     g.fillStyle=pylon.accent;
     g.fillRect(x+w*.5-76,y+334,152,4);
-
-    // Subtitle
     g.fillStyle='#45484c';
     g.font='600 22px "Georgia", serif';
     g.fillText(pylon.sub,x+w*.5,y+374);
-
-    // Bottom etched story lines & Alumni Park footer
     g.fillStyle='rgba(68,72,78,0.22)';
     for(let i=0;i<3;i++)g.fillRect(x+74+i*18,y+414+i*16,w-148-i*36,5);
     g.fillStyle='#6c665c';
@@ -373,97 +460,134 @@ function createAlumniAtlas(){
   return tex
 }
 
-// Helper to append a double- or single-sided textured quad to the signage Batch.
 function addBoardQuad(m,a,b,c,d,rect,tile){
   const [u,v,uw,vh]=uvOf(rect);
   m.quad(a,b,c,d,0xffffff,tile,uw,vh,u,v)
 }
 
-// 1. Welcome Plaza Circular Carved 30,000-lb Single-Block Granite Ripple Sculpture.
-// Low, wide, sleek profile (height 0.43 m across 4.4 m diameter) with 4 sharp
-// concentric carved ripple ridges, a large flush glossy black UW Crest medallion,
-// brushed stainless-steel inner collar ring, recessed perimeter drain slot, and
-// calm sheet-flow water (ZERO vertical jets or raised nozzles).
-function buildWelcomeFountain(solid,signs){
-  const {x,y,z,apron,radius,crownRadius,crownTop,bezelOuter,tile}=welcomeFountain;
+// 1. Welcome Plaza 3D Elevated Inverted-Cone Infinity-Edge Granite Ripple Fountain
+//    + 360-deg Silky Cascading Waterfall Veil (matching /tmp/alumni-park-scup.jpg!).
+function buildWelcomeFountain(solid,signs,veil){
+  const {x,y,z,apron,radius,rimRadius,rimHeight,baseRadius,crownRadius,crownTop,bezelOuter,tile,waterfallTile}=welcomeFountain;
   solid.at(x,y,z);
   const seg=64;
   const pt=(i,r,h)=>[Math.sin(TAU*i/seg)*r,h,Math.cos(TAU*i/seg)*r];
-  const drainOuter=radius+.075;
 
-  // Flush light-granite/concrete outer apron & crisp recessed dark perimeter drain slot
+  // Flush light-granite plaza perimeter curb & dark recessed catch-basin wall
   for(let i=0;i<seg;i++){
     const c=i%4<2?GRANITE_LIGHT:shade(GRANITE_LIGHT,.97);
-    solid.quad(pt(i,apron,.008),pt(i+1,apron,.008),pt(i+1,drainOuter,.010),pt(i,drainOuter,.010),c,37,.4,.4,i*.25,0,[0,1,0]);
-    solid.quad(pt(i,apron,-.08),pt(i+1,apron,-.08),pt(i+1,apron,.008),pt(i,apron,.008),0x9e9a92,37,.4,.15);
-    // Clean recessed perimeter drain slot around the outer edge of the granite block
-    solid.quad(pt(i,drainOuter,.010),pt(i+1,drainOuter,.010),pt(i+1,radius,-.015),pt(i,radius,-.015),GRANITE_GROOVE,0);
-    solid.quad(pt(i,radius,-.015),pt(i+1,radius,-.015),pt(i+1,radius,.034),pt(i,radius,.034),GRANITE_DARK,0);
+    solid.quad(pt(i,apron,.010),pt(i+1,apron,.010),pt(i+1,radius,.012),pt(i,radius,.012),c,37,.4,.4,i*.25,0,[0,1,0]);
+    solid.quad(pt(i,apron,-.08),pt(i+1,apron,-.08),pt(i+1,apron,.010),pt(i,apron,.010),0x9e9a92,37,.4,.15);
+    solid.quad(pt(i,radius,.012),pt(i+1,radius,.012),pt(i+1,radius,-.025),pt(i,radius,-.025),GRANITE_DARK,0);
+    // Flush recessed circular catch-basin water pool beneath the overhanging bowl
+    solid.quad(pt(i,radius,-.012),pt(i+1,radius,-.012),pt(i+1,baseRadius,-.012),pt(i,baseRadius,-.012),0xffffff,tile,1,1,i/seg,0,[0,1,0]);
   }
 
-  // Low, wide sculpted concentric 4-ripple carved dark-granite body.
-  // Tagged with welcomeFountain.tile (-58) so the WebGL 2 & WebGPU dual-finish
-  // shaders render alternating mirror-black wet troughs and honed speckled grey crests.
-  const rings=36;
-  const profile=[];
-  for(let k=0;k<=rings;k++){
-    const t=k/rings; // 0 = inner stainless collar (bezelOuter), 1 = outer granite rim (radius)
-    const r=bezelOuter+(radius-bezelOuter)*t;
-    // Sleek low broad cone tapering cleanly to flush at the outer perimeter
-    const baseH=crownTop*(1-t)*(1-.12*t)+.032*t;
-    // 4 crisp broad concentric carved ripple waves radiating outward from the medallion
-    const env=Math.sin(t*PI);
-    const wave=.021*env*Math.cos(t*4*TAU-.55);
-    profile.push([r,baseH+wave])
+  // Sculpted inverted-cone pedestal underside: tapers boldly from baseRadius (0.68 m)
+  // outward & upward to the razor-sharp overhanging infinity-edge rim (2.02 m at h=0.86 m).
+  const coneRings=12;
+  const coneProfile=[];
+  for(let k=0;k<=coneRings;k++){
+    const t=k/coneRings; // 0 = base in catch basin, 1 = sharp overhanging rim
+    const h=-.015+(rimHeight+.015)*t;
+    // Gently curved architectural bowl underside flaring to a crisp knife-edge rim
+    const r=baseRadius+(rimRadius-baseRadius)*Math.pow(t,.76);
+    coneProfile.push([r,h])
   }
-  const start=solid.tile.length;
-  for(let k=0;k<=rings;k++){
-    const [r,h]=profile[k];
-    const [r0,h0]=profile[Math.max(0,k-1)],[r1,h1]=profile[Math.min(rings,k+1)];
+  const coneStart=solid.tile.length;
+  for(let k=0;k<=coneRings;k++){
+    const [r,h]=coneProfile[k];
+    const [r0,h0]=coneProfile[Math.max(0,k-1)],[r1,h1]=coneProfile[Math.min(coneRings,k+1)];
     const dr=r1-r0,dh=h1-h0;
-    // Outward-upward normal of each sculpted concentric granite ripple ring
+    // Outward-downward normal (ny < 0) so shader cleanly detects the inverted-cone underside!
+    const nr=dh,ny=-dr;
+    const inv=1/Math.hypot(nr,ny)||1;
+    for(let i=0;i<=seg;i++){
+      const ang=TAU*i/seg,sa=Math.sin(ang),ca=Math.cos(ang);
+      solid.v([sa*r,h,ca*r],[sa*nr*inv,ny*inv,ca*nr*inv],[1,1,1],i/seg,tOr(k,coneRings),tile);
+      if(k&&i){
+        const idx=coneStart+k*(seg+1)+i;
+        solid.idx.push(idx-seg-2,idx,idx-1,idx-seg-2,idx-seg-1,idx)
+      }
+    }
+  }
+
+  // Gently-sloped carved concentric 4-ripple top surface (bezelOuter -> rimRadius, h: 0.945 -> 0.86 m).
+  const topRings=32;
+  const topProfile=[];
+  for(let k=0;k<=topRings;k++){
+    const t=k/topRings; // 0 = inner stainless collar, 1 = sharp outer infinity rim
+    const r=bezelOuter+(rimRadius-bezelOuter)*t;
+    const baseH=crownTop*(1-t)+rimHeight*t;
+    const env=Math.sin(t*PI);
+    const wave=.016*env*Math.cos(t*4*TAU-.55);
+    topProfile.push([r,baseH+wave])
+  }
+  const topStart=solid.tile.length;
+  for(let k=0;k<=topRings;k++){
+    const [r,h]=topProfile[k];
+    const [r0,h0]=topProfile[Math.max(0,k-1)],[r1,h1]=topProfile[Math.min(topRings,k+1)];
+    const dr=r1-r0,dh=h1-h0;
     const nr=-dh,ny=dr;
     const inv=1/Math.hypot(nr,ny)||1;
     for(let i=0;i<=seg;i++){
       const ang=TAU*i/seg,sa=Math.sin(ang),ca=Math.cos(ang);
-      const n=[sa*nr*inv,ny*inv,ca*nr*inv];
-      solid.v([sa*r,h,ca*r],n,[1,1,1],i/seg,k/rings,tile);
+      solid.v([sa*r,h,ca*r],[sa*nr*inv,ny*inv,ca*nr*inv],[1,1,1],i/seg,k/topRings,tile);
       if(k&&i){
-        const idx=start+k*(seg+1)+i;
+        const idx=topStart+k*(seg+1)+i;
         solid.idx.push(idx-seg-2,idx-1,idx,idx-seg-2,idx,idx-seg-1)
       }
     }
   }
 
-  // Sleek thin brushed stainless-steel ring encircling the flush central UW Crest medallion
-  solid.ring(0,crownTop+.012,0,crownRadius+.024,.020,STEEL,52,8,'xz');
-  solid.cyl(0,crownTop-.006,0,bezelOuter+.012,.038,0x494e52,48,bezelOuter,0,true);
+  // Thin brushed stainless-steel collar ring encircling the flush central UW Crest medallion
+  solid.ring(0,crownTop+.010,0,crownRadius+.022,.018,STEEL,52,8,'xz');
+  solid.cyl(0,crownTop-.006,0,bezelOuter+.010,.032,0x494e52,48,bezelOuter,0,true);
   solid.at();
 
-  // Large flush glossy black circular UW-Madison Crest Medallion (radius 0.70 m,
-  // facing straight up with the crimson & gold "W" shield oriented toward Langdon St).
-  signs.at(x,y+crownTop+.015,z);
+  // Large central glossy-black UW-Madison Crest medallion (uses ALUMNI_GLOW_TILE so it
+  // stays crisp crimson & gold in daylight and glows softly warm golden at dusk/night!).
+  signs.at(x,y+crownTop+.014,z);
   const [u0,v0,uw,vh]=uvOf(RECT.crestDisc);
   const base=signs.tile.length;
-  signs.v([0,0,0],[0,1,0],[1,1,1],u0+uw*.5,v0+vh*.5,ALUMNI_SIGN_TILE);
+  signs.v([0,0,0],[0,1,0],[1,1,1],u0+uw*.5,v0+vh*.5,ALUMNI_GLOW_TILE);
   const discSeg=44;
   for(let i=0;i<=discSeg;i++){
-    const ang=TAU*i/discSeg;
-    const dx=Math.cos(ang),dz=Math.sin(ang);
-    const u=u0+uw*(.5+.47*dx);
-    const v=v0+vh*(.5-.47*dz);
-    signs.v([dx*crownRadius,0,dz*crownRadius],[0,1,0],[1,1,1],u,v,ALUMNI_SIGN_TILE);
+    const ang=TAU*i/discSeg,dx=Math.cos(ang),dz=Math.sin(ang);
+    signs.v([dx*crownRadius,0,dz*crownRadius],[0,1,0],[1,1,1],u0+uw*(.5+.47*dx),v0+vh*(.5-.47*dz),ALUMNI_GLOW_TILE);
     if(i)signs.idx.push(base,base+i+1,base+i)
   }
-  signs.at()
+  signs.at();
+
+  // 360-deg Silky Cascading Infinity-Edge Waterfall Veil curling gently over the
+  // overhanging rim (r = 2.025 m, h = 0.865 m) down into the catch basin (r = 2.19 m, h = -0.01 m).
+  veil.at(x,y,z);
+  const vRings=10,vStart=veil.tile.length;
+  for(let k=0;k<=vRings;k++){
+    const v=k/vRings; // 0 = basin splash bottom, 1 = overhanging infinity lip top
+    const drop=1-v;
+    const h=-.010+(rimHeight+.006)*v;
+    // Crisp, sleek outward-angled cascading water curtain (matches SCUP photo!)
+    const r=rimRadius+.004+.15*drop;
+    for(let i=0;i<=seg;i++){
+      const ang=TAU*i/seg,sa=Math.sin(ang),ca=Math.cos(ang);
+      veil.v([sa*r,h,ca*r],[sa*.97,.22,ca*.97],[1,1,1],i/seg,v,waterfallTile);
+      if(k&&i){
+        const idx=vStart+k*(seg+1)+i;
+        veil.idx.push(idx-seg-2,idx,idx-1,idx-seg-2,idx-seg-1,idx)
+      }
+    }
+  }
+  veil.at()
 }
 
-// 2. Broad Cast-Limestone Entrance Steps & Stainless-Steel Handrails.
-function buildWelcomeSteps(solid){
+function tOr(k,n){return k/n}
+
+// 2. Broad Cast-Limestone Entrance Steps, Stainless Handrails & Warm Recessed LED Step-Riser Lights.
+function buildWelcomeSteps(solid,signs){
   const {x,z,angle,halfWidth,first,run,rise,count,start,end,rails,railStart,railEnd}=welcomeStairs;
   solid.at(x,0,z,angle);
 
-  // Lower and upper level concrete/limestone aprons
   const apronSlab=(u0,u1)=>{
     const y0=welcomeTread(u0),y1=welcomeTread(u1);
     solid.quad([u1,y1,halfWidth],[u1,y1,-halfWidth],[u0,y0,-halfWidth],[u0,y0,halfWidth],LIMESTONE,37,halfWidth*2,u1-u0);
@@ -472,27 +596,34 @@ function buildWelcomeSteps(solid){
   apronSlab(start,first);
   apronSlab(first+count*run,end);
 
-  // 8 broad chamfered Indiana limestone steps with subtle mortar joints
   const segs=4,wStep=(halfWidth*2)/segs;
+  signs.at(x,0,z,angle);
   for(let i=0;i<count;i++){
     const u0=first+i*run,u1=u0+run+.01,y=welcomeStairs.low+(i+1)*rise;
     for(let j=0;j<segs;j++){
       const v0=-halfWidth+j*wStep,v1=v0+wStep;
       solid.quad([u0,y,v1],[u1,y,v1],[u1,y,v0],[u0,y,v0],shade(COPING,.97+.04*((i+j)%2)),37,run,wStep,u0,v0);
-      if(j)solid.quad([u0,y+.002,v0+.004],[u1,y+.002,v0+.004],[u1,y+.002,v0-.004],[u0,y+.002,v0-.004],0x8d8578)
+      if(j)solid.quad([u0,y+.002,v0+.004],[u1,y+.002,v0+.004],[u1,y+.002,v0-.004],[u0,y+.002,v0-.004],0x9e9586)
     }
-    // Riser face + nosing bevel
     solid.quad([u0-.012,y-rise,-halfWidth],[u0-.012,y-rise,halfWidth],[u0-.012,y-.012,halfWidth],[u0-.012,y-.012,-halfWidth],LIMESTONE_WARM,37,halfWidth*2,rise);
     solid.quad([u0-.012,y-.012,-halfWidth],[u0-.012,y-.012,halfWidth],[u0,y,halfWidth],[u0,y,-halfWidth],COPING_EDGE,0);
-    // Side closure cheeks
     for(const s of [-1,1]){
       const v=s*halfWidth;
       if(s>0)solid.quad([u0,y-.6,v],[u1,y-.6,v],[u1,y,v],[u0,y,v],LIMESTONE,37,run,.6);
       else solid.quad([u1,y-.6,v],[u0,y-.6,v],[u0,y,v],[u1,y,v],LIMESTONE,37,run,.6);
     }
+    // Warm recessed LED under-nosing step lights on the left & right stair edges (SCUP photo!)
+    for(const s of [-1,1]){
+      const va=s>0?halfWidth-.46:-halfWidth+.05,vb=s>0?halfWidth-.05:-halfWidth+.46;
+      addBoardQuad(signs,
+        [u0-.016,y-.042,va],[u0-.016,y-.042,vb],
+        [u0-.016,y-.015,vb],[u0-.016,y-.015,va],
+        RECT.warmLed,ALUMNI_GLOW_TILE
+      );
+    }
   }
+  signs.at();
 
-  // Brushed stainless-steel handrails on both sides of the steps
   for(const v of rails){
     const topU=first+count*run;
     solid.tube([railStart,welcomeGrip(railStart),v],[topU,welcomeGrip(topU),v],.024,.024,STEEL,10);
@@ -507,14 +638,8 @@ function buildWelcomeSteps(solid){
   solid.at()
 }
 
-// Sculptural ornamental shrub & autumn grass clusters crowning the raised planters.
 function addPlanterFoliage(solid,corners,soilY,seed,skipPoint){
   const r=random(seed);
-  let cx=0,cz=0;
-  for(const [x,z] of corners){cx+=x;cz+=z}
-  cx/=corners.length;cz/=corners.length;
-
-  // Deterministic point-in-quad sampling inside the planter interior
   const count=corners===ALUMNI_PLANTERS[0].corners?22:18;
   for(let i=0;i<count;i++){
     const u=.14+r()*.72,v=.14+r()*.72;
@@ -524,22 +649,18 @@ function addPlanterFoliage(solid,corners,soilY,seed,skipPoint){
     if(skipPoint&&Math.hypot(x-skipPoint[0],z-skipPoint[1])<.95)continue;
     const kind=i%3;
     if(kind===0){
-      // Airy autumn ornamental grasses & tawny switchgrass plumes
       const blades=6,h=.46+r()*.36;
       const grassCol=r()>.35?0xbda16a:0x76854d;
       for(let k=0;k<blades;k++){
         const a=r()*TAU,lean=.22+r()*.26,w=.042;
         const dx=Math.cos(a),dz=Math.sin(a),px=-dz*w,pz=dx*w;
-        const tip=[x+dx*lean,soilY+h,z+dz*lean];
-        solid.tri([x-px,soilY,z-pz],[x+px,soilY,z+pz],tip,shade(grassCol,.88+.24*r()),0)
+        solid.tri([x-px,soilY,z-pz],[x+px,soilY,z+pz],[x+dx*lean,soilY+h,z+dz*lean],shade(grassCol,.88+.24*r()),0)
       }
     }else if(kind===1){
-      // Low ornamental shrub with warm autumn foliage / crimson rose accents
       const col=[0x4d6b38,0x8b2c2a,0x587241,0xa83634][Math.floor(r()*4)];
       const rx=.24+r()*.18,ry=.22+r()*.18,rz=.24+r()*.18;
       solid.oval(x,soilY+ry*.62,z,rx,ry,rz,shade(col,.92+.20*r()),7,4,41);
     }else{
-      // Fine ornamental fountain-grass cluster
       const blades=5,h=.34+r()*.26;
       const grassCol=r()>.4?0xc4a975:0x667942;
       for(let k=0;k<blades;k++){
@@ -551,29 +672,26 @@ function addPlanterFoliage(solid,corners,soilY,seed,skipPoint){
   }
 }
 
-// 3. Raised Indiana Limestone Planting Walls + Iconic "ALUMNI PARK" Sign Wall + West Ramp Rail.
+// 3. Raised Cream-Limestone Planting Walls, Bare-Stone "ALUMNI PARK" Sign Wall,
+//    Stepped Limestone Terrace Tiers, Terracotta Mum Planters & Backlit Corten Mural Wall.
 function buildPlantersAndSignWall(solid,signs,w){
   for(let idx=0;idx<ALUMNI_PLANTERS.length;idx++){
     const {corners,base,top,signWall}=ALUMNI_PLANTERS[idx];
     const copeH=.14,wallTop=top-copeH,lip=.048;
 
-    // 4 exterior retaining wall faces + overhanging cut-limestone coping caps
     for(let i=0;i<4;i++){
       const a=corners[i],b=corners[(i+1)%4];
       const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
       const nx=-dz/len,nz=dx/len;
-      // Verify normal points outward (away from quad centroid)
       let cx=0,cz=0;for(const p of corners){cx+=p[0];cz+=p[1]}cx/=4;cz/=4;
       const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
       const flip=(mx-cx)*nx+(mz-cz)*nz<0?-1:1;
       const ox=nx*flip,oz=nz*flip;
       const [p0,p1]=flip>0?[a,b]:[b,a];
 
-      // Main honed limestone wall face
       solid.quad([p0[0],base,p0[1]],[p1[0],base,p1[1]],[p1[0],wallTop,p1[1]],[p0[0],wallTop,p0[1]],
         LIMESTONE,37,len/1.35,(wallTop-base)/1.35,0,0,[ox,0,oz]);
 
-      // Overhanging cut-limestone coping cap (front face, underside drip, top surface)
       const q0=[p0[0]+ox*lip,p0[1]+oz*lip],q1=[p1[0]+ox*lip,p1[1]+oz*lip];
       const i0=[p0[0]-ox*.34,p0[1]-oz*.34],i1=[p1[0]-ox*.34,p1[1]-oz*.34];
       solid.quad([q0[0],wallTop,q0[1]],[q1[0],wallTop,q1[1]],[q1[0],top,q1[1]],[q0[0],top,q0[1]],
@@ -583,7 +701,6 @@ function buildPlantersAndSignWall(solid,signs,w){
       solid.quad([p0[0],wallTop,p0[1]],[p1[0],wallTop,p1[1]],[q1[0],wallTop,q1[1]],[q0[0],wallTop,q0[1]],
         0xb3a894,37,len,.08,0,0,[0,-1,0]);
 
-      // East sign wall front face (edge 0: [79.72,104.48] -> [84.72,105.05], facing south!)
       if(signWall&&i===0){
         const inset=.08,pad=.018;
         const s0=[p0[0]+(p1[0]-p0[0])*(inset/len)+ox*pad,p0[1]+(p1[1]-p0[1])*(inset/len)+oz*pad];
@@ -597,14 +714,62 @@ function buildPlantersAndSignWall(solid,signs,w){
       }
     }
 
-    // Dark recessed mulch soil bed inside the planter
     const soilY=top-.095;
     solid.quad([corners[0][0],soilY,corners[0][1]],[corners[1][0],soilY,corners[1][1]],
       [corners[2][0],soilY,corners[2][1]],[corners[3][0],soilY,corners[3][1]],
       MULCH,37,2.4,2.4,0,0,[0,1,0]);
-
-    // Lush shrubs & ornamental grasses crowning the bed (keep clear of the maple at 72.8, 101.5)
     addPlanterFoliage(solid,corners,soilY,11820+idx*97,idx===1?[72.8,101.5]:null)
+  }
+
+  // Stepped Cream-Limestone Terrace Seating Tiers (east of "ALUMNI PARK" wall)
+  for(const tier of ALUMNI_TERRACE.tiers){
+    const {corners,base,top}=tier;
+    for(let i=0;i<4;i++){
+      const a=corners[i],b=corners[(i+1)%4];
+      const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+      const nx=-dz/len,nz=dx/len;
+      let cx=0,cz=0;for(const p of corners){cx+=p[0];cz+=p[1]}cx/=4;cz/=4;
+      const flip=((a[0]+b[0])*.5-cx)*nx+((a[1]+b[1])*.5-cz)*nz<0?-1:1;
+      const ox=nx*flip,oz=nz*flip;
+      const [p0,p1]=flip>0?[a,b]:[b,a];
+      solid.quad([p0[0],base,p0[1]],[p1[0],base,p1[1]],[p1[0],top,p1[1]],[p0[0],top,p0[1]],
+        LIMESTONE,37,len/1.25,(top-base)/1.25,0,0,[ox,0,oz]);
+    }
+    solid.quad([corners[0][0],top,corners[0][1]],[corners[1][0],top,corners[1][1]],
+      [corners[2][0],top,corners[2][1]],[corners[3][0],top,corners[3][1]],
+      COPING,37,3.2,1.2,0,0,[0,1,0]);
+  }
+  // Four terracotta flower planters with purple/crimson autumn mums on the upper step
+  const stepY=ALUMNI_TERRACE.tiers[1].top;
+  for(const pl of ALUMNI_TERRACE.planters){
+    solid.cyl(pl.x,stepY+.13,pl.z,.31,.26,TERRACOTTA,14,.42,0,true);
+    solid.cyl(pl.x,stepY+.25,pl.z,.43,.04,shade(TERRACOTTA,1.08),14,.44,0,true);
+    solid.oval(pl.x,stepY+.35,pl.z,.44,.22,.44,pl.bloom,10,5,41);
+    solid.oval(pl.x+.12,stepY+.38,pl.z-.06,.24,.16,.24,shade(pl.bloom,1.16),7,4,41);
+  }
+
+  // Backlit Weathered Corten-Steel Laser-Cut Silhouette Art Wall (matching SCUP photo!)
+  {
+    const {a,b,base,top}=ALUMNI_CORTEN_WALL;
+    const dx=b[0]-a[0],dz=b[1]-a[1],len=Math.hypot(dx,dz);
+    const angle=Math.atan2(dz,dx),h=top-base;
+    const mx=(a[0]+b[0])*.5,mz=(a[1]+b[1])*.5;
+    solid.at(mx,base,mz,angle);
+    solid.box(0,h*.5,0,len,h,.14,CORTEN_FRAME,0,0,true);
+    solid.box(0,h+.025,0,len+.06,.05,.18,DARK_STEEL);
+    solid.at();
+
+    // Front south-facing backlit laser-cut mural face
+    const nx=-dz/len,nz=dx/len;
+    const flip=nz<0?-1:1;
+    const ox=nx*flip,oz=nz*flip;
+    const [p0,p1]=flip>0?[a,b]:[b,a];
+    const pad=.085;
+    addBoardQuad(signs,
+      [p0[0]+ox*pad,base+.04,p0[1]+oz*pad],[p1[0]+ox*pad,base+.04,p1[1]+oz*pad],
+      [p1[0]+ox*pad,top-.03,p1[1]+oz*pad],[p0[0]+ox*pad,top-.03,p0[1]+oz*pad],
+      RECT.corten,ALUMNI_GLOW_TILE
+    );
   }
 
   // Brushed stainless-steel double handrail along the West Accessibility Ramp
@@ -622,46 +787,60 @@ function buildPlantersAndSignWall(solid,signs,w){
   }
 }
 
-// 4. Slender Brushed-Steel Alumni Park Wayfinding Pylon (matching /tmp/issue118-reality.png).
+// 4. Slender Vertical Architectural Light Poles along Alumni Way (SCUP photo!)
+function buildAlumniPoles(solid,signs,w){
+  for(const p of ALUMNI_POLES){
+    const y=w.altitude(p.x,p.z);
+    solid.at(p.x,y,p.z);
+    solid.cyl(0,.04,0,.11,.08,0x75797c,10,.09);
+    solid.cyl(0,p.height*.5,0,.048,p.height,STEEL,10,.036);
+    solid.cyl(0,p.height+.04,0,.068,.07,DARK_STEEL,10,.060);
+    solid.at();
+    // Glowing warm-white architectural luminaire head on all 4 sides
+    signs.at(p.x,y+p.height-.03,p.z);
+    const r=.056,h=.11;
+    for(const ang of [0,PI*.5,PI,PI*1.5]){
+      const c=Math.cos(ang),s=Math.sin(ang);
+      const q=(u,vy)=>[u*c-r*s,vy,u*s+r*c];
+      addBoardQuad(signs,q(-r,0),q(r,0),q(r,h),q(-r,h),RECT.warmLed,ALUMNI_GLOW_TILE);
+    }
+    signs.at();
+  }
+}
+
+// 5. Slender Brushed-Steel Alumni Park Wayfinding Pylon.
 function buildWayfindingKiosk(solid,signs,w){
   const {x,z,yaw}=ALUMNI_KIOSK;
   const y=w.altitude(x,z);
   solid.at(x,y,z,yaw);
   solid.cyl(0,.03,0,.15,.06,0x7a7e80,14,.13);
   solid.cyl(0,1.78,0,.062,3.56,STEEL,14,.056);
-  // Twin architectural spotlight heads near top of mast
   for(const s of [-1,1]){
     solid.box(s*.14,2.84,0,.16,.055,.06,DARK_STEEL);
     solid.cyl(s*.21,2.81,0,.034,.08,DARK_STEEL,8,.028)
   }
-  // Brushed aluminum backing frame for vertical sign blade
   solid.box(-.22,1.82,0,.44,1.62,.042,DARK_STEEL);
   solid.at();
 
   signs.at(x,y,z,yaw);
-  // Front & back illuminated vertical blade faces
   addBoardQuad(signs,[-.43,1.03,.024],[-.01,1.03,.024],[-.01,2.61,.024],[-.43,2.61,.024],RECT.kiosk,ALUMNI_GLOW_TILE);
   addBoardQuad(signs,[-.01,1.03,-.024],[-.43,1.03,-.024],[-.43,2.61,-.024],[-.01,2.61,-.024],RECT.kiosk,ALUMNI_GLOW_TILE);
   signs.at()
 }
 
-// 5. Four Illuminated Etched-Glass & Limestone Alumni Story Pylons along Alumni Way.
+// 6. Four Illuminated Etched-Glass & Limestone Alumni Story Pylons along Alumni Way.
 function buildStoryPylons(solid,signs,w){
   for(const p of ALUMNI_PYLONS){
     const y=w.altitude(p.x,p.z);
     solid.at(p.x,y,p.z,p.yaw);
-    // Honed warm Indiana limestone pedestal base + beveled cap
     solid.box(0,.26,0,1.14,.54,.44,LIMESTONE,37,1.1,true);
     solid.box(0,.555,0,1.20,.065,.50,COPING,37,1.2,true);
-    // Dark architectural bronze/steel monolith perimeter frame
     for(const s of [-1,1])solid.box(s*.51,1.44,0,.075,1.72,.20,DARK_STEEL);
     solid.box(0,2.31,0,1.12,.09,.24,DARK_STEEL);
     solid.box(0,.615,0,1.04,.05,.20,DARK_STEEL);
-    // Subtle dark backing core between front & back frosted glass faces
     solid.box(0,1.45,0,.92,1.62,.07,0x2a2d30);
     solid.at();
 
-    // Double-sided illuminated etched frosted-glass exhibit panels
     signs.at(p.x,y,p.z,p.yaw);
     const rect=RECT[p.id];
     addBoardQuad(signs,[-.46,.65,.046],[.46,.65,.046],[.46,2.24,.046],[-.46,2.24,.046],rect,ALUMNI_GLOW_TILE);
@@ -670,31 +849,26 @@ function buildStoryPylons(solid,signs,w){
   }
 }
 
-// 6. The Iconic Alumni Park Lantern Spire ("The Lantern") + Curved Stone Gathering Bench.
+// 7. The Iconic Alumni Park Lantern Spire ("The Lantern") + Curved Stone Gathering Bench.
 function buildTheLantern(solid,signs,w){
   const {x,z,plinthRadius,spireHeight,benchRadius}=ALUMNI_LANTERN;
   const y=w.altitude(x,z);
   solid.at(x,y,z);
-  // Circular Indiana limestone base plinth & chamfered collar
   solid.cyl(0,.14,0,plinthRadius,.30,LIMESTONE,28,plinthRadius,37,true);
   solid.cyl(0,.31,0,plinthRadius+.04,.06,COPING,28,plinthRadius+.02,37,true);
-  // Dark steel base ring
   solid.cyl(0,.37,0,.62,.09,DARK_STEEL,16,.58);
 
-  // 8 tapered dark architectural steel structural ribs rising to spire crown
   const ribs=8,rBot=.56,rTop=.15,hBot=.40,hTop=.40+spireHeight;
   for(let i=0;i<ribs;i++){
     const a=TAU*i/ribs,sa=Math.sin(a),ca=Math.cos(a);
     solid.tube([sa*rBot,hBot,ca*rBot],[sa*rTop,hTop,ca*rTop],.034,.020,DARK_STEEL,6)
   }
-  // 4 horizontal structural steel rings + bronze crown finial
   for(const f of [.22,.48,.74,1.0]){
     const r=rBot+(rTop-rBot)*f,h=hBot+(hTop-hBot)*f;
     solid.ring(0,h,0,r,.022,DARK_STEEL,24,5,'xz')
   }
   solid.cyl(0,hTop+.08,0,.16,.12,BRONZE,12,.04,0,true);
 
-  // Curved Indiana limestone & cedar gathering bench along the southwest arc
   const segs=8,a0=PI*.56,a1=PI*1.14;
   for(let i=0;i<segs;i++){
     const t0=a0+(a1-a0)*i/segs,t1=a0+(a1-a0)*(i+1)/segs,tm=(t0+t1)*.5;
@@ -707,7 +881,6 @@ function buildTheLantern(solid,signs,w){
   }
   solid.at();
 
-  // Warm-glowing perforated architectural octagonal inner lantern cone
   signs.at(x,y,z);
   const sides=8,irBot=.46,irTop=.11,ihBot=.46,ihTop=hTop-.12;
   const [u0,v0,uw,vh]=uvOf(RECT.lantern);
@@ -722,9 +895,8 @@ function buildTheLantern(solid,signs,w){
   signs.at()
 }
 
-// 7. One Alumni Place Architectural Monument Plaque & Alumni Way Seating Benches.
+// 8. One Alumni Place Architectural Monument Plaque & Alumni Way Seating Benches.
 function buildOneAlumniPlaceAndBenches(solid,signs,w){
-  // One Alumni Place low limestone monument plinth
   const {x,z,yaw}=ALUMNI_ONE_PLACE;
   const y=w.altitude(x,z);
   solid.at(x,y,z,yaw);
@@ -736,7 +908,6 @@ function buildOneAlumniPlaceAndBenches(solid,signs,w){
   addBoardQuad(signs,[-.68,.20,.182],[.68,.20,.182],[.68,.64,.182],[-.68,.64,.182],RECT.onePlace,ALUMNI_SIGN_TILE);
   signs.at();
 
-  // Four architectural limestone & cedar park benches along Alumni Way
   for(const b of ALUMNI_BENCHES){
     const by=w.altitude(b.x,b.z);
     solid.at(b.x,by,b.z,b.yaw);
@@ -760,16 +931,47 @@ function createSignMaterial(light,atlas){
     vec3 n=normalize(vN);
     float id=floor(vTile+.5);
     float dusk=climate.y;
-    // Soft warm uplight on signage (-59) and warm gallery backlighting on exhibits/Lantern (-60).
     if(id==${ALUMNI_SIGN_TILE}.){
       nightGlow=ink*vec3(1.,.91,.76)*(.02+.24*dusk);
     }else if(id==${ALUMNI_GLOW_TILE}.){
-      nightGlow=ink*vec3(1.,.93,.80)*(.06+.48*dusk);
+      nightGlow=ink*vec3(1.,.92,.78)*(.06+.52*dusk);
     }
     vec3 litCol=litAt(ink,n,visibility(vP,n),vP);
-    if(id==${ALUMNI_GLOW_TILE}.)litCol=mix(litCol,ink*vec3(1.,.97,.91),.12+.14*dusk);
+    if(id==${ALUMNI_GLOW_TILE}.)litCol=mix(litCol,ink*vec3(1.,.97,.91),.12+.16*dusk);
     gl_FragColor=vec4(fogged(litCol,vP),1.);
   }`)
+}
+
+// WebGL 2 shader for the 360-deg silky cascading waterfall veil (mirrors native-surface.js WGSL).
+function createWaterfallMaterial(light){
+  return material(light.u,objVert,common+`
+  varying vec3 vP,vN;
+  varying vec2 vUv;
+  void main(){
+    float frozen=max(smoothstep(.04,.16,climate.z),smoothstep(.45,.75,foliageYear.x));
+    if(frozen>.92)discard;
+    float clock=fountainTime*(1.-frozen);
+    vec2 fallUv=vec2(vUv.x*8.,vUv.y*2.4+clock*1.9);
+    vec2 fineUv=vec2(vUv.x*18.,vUv.y*4.8+clock*3.4);
+    float s1=tex(31.,fallUv).r;
+    float s2=tex(31.,fineUv).g;
+    float ribbon=.55+.45*sin(vUv.x*150.79645+s1*3.8);
+    float streak=clamp(.38+.42*s1+.30*s2*ribbon,0.,1.);
+    vec3 V=normalize(VIEW_EYE-vP);
+    vec3 n=normalize(vN);
+    if(dot(n,V)<0.)n=-n;
+    float edge=pow(1.-sat(dot(n,V)),2.1);
+    vec3 skyCol=skybox(reflect(-V,n));
+    vec3 daySheet=mix(vec3(.74,.82,.88),skyCol+vec3(.22,.24,.26),.45+.4*edge)*(.76+.34*streak);
+    vec3 nightSheet=vec3(1.,.84,.58)*(.52+.58*streak)*(.72+.48*smoothstep(.85,0.,vUv.y));
+    vec3 col=mix(daySheet*(.68+.32*(1.-climate.y)),nightSheet*.92,climate.y);
+    float topFade=smoothstep(1.,.93,vUv.y);
+    float botSplash=.88+.28*smoothstep(.18,0.,vUv.y);
+    // Crystal-clear in the middle so the bold dark granite inverted cone shows through,
+    // silky & translucent along the grazing silhouette edges (matches SCUP photo!).
+    float alpha=clamp((.07+.46*edge+.14*streak*(.25+.75*edge))*botSplash*(.45+.55*topFade)*(1.-frozen),0.,.72);
+    gl_FragColor=vec4(fogged(col,vP),alpha);
+  }`,{transparent:true,depthWrite:false})
 }
 
 export class AlumniPark{
@@ -780,10 +982,11 @@ export class AlumniPark{
     this.root=new T.Group();
     this.root.name='Alumni Park';
 
-    const solid=new Batch(),signs=new Batch();
-    buildWelcomeFountain(solid,signs);
-    buildWelcomeSteps(solid);
+    const solid=new Batch(),signs=new Batch(),veil=new Batch();
+    buildWelcomeFountain(solid,signs,veil);
+    buildWelcomeSteps(solid,signs);
     buildPlantersAndSignWall(solid,signs,w);
+    buildAlumniPoles(solid,signs,w);
     buildWayfindingKiosk(solid,signs,w);
     buildStoryPylons(solid,signs,w);
     buildTheLantern(solid,signs,w);
@@ -795,8 +998,12 @@ export class AlumniPark{
     this.signMaterial=createSignMaterial(light,this.atlas);
     this.signMesh=signs.mesh(this.signMaterial,false);
     this.signMesh.name='Alumni Park signage & exhibits';
+    this.waterfallMaterial=createWaterfallMaterial(light);
+    this.waterfallMesh=veil.mesh(this.waterfallMaterial,false);
+    this.waterfallMesh.name='Alumni Park waterfall veil';
+    this.waterfallMesh.renderOrder=4;
 
-    this.root.add(this.solidMesh,this.signMesh);
+    this.root.add(this.solidMesh,this.signMesh,this.waterfallMesh);
     scene.add(this.root);
     this.update(ALUMNI_CENTER.x,ALUMNI_CENTER.z)
   }
