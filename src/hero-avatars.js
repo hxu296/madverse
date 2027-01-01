@@ -184,16 +184,19 @@ export const HERO_PALETTES={
 export function heroPalette(characterId){
   const p=characterId&&HERO_PALETTES[characterId];
   if(p)return p;
-  return heroKeyForCharacter(characterId)==='hero-m'?HERO_PALETTES.m04:HERO_PALETTES.f14
+  return String(characterId).startsWith('m')?HERO_PALETTES.m04:HERO_PALETTES.f14
 }
 
 export async function loadHeroAvatars(compact=false){
   return new HeroLibrary(compact)
 }
 
+// Only profiles with their own matched close/distant pair are promoted. The two
+// featured Terrace students (f14, m16) map to the original hero bodies; every
+// other profile keeps its current near and distant assets until its pair ships,
+// so nobody turns into a different person when crossing the detail threshold.
 export function heroKeyForCharacter(characterId){
-  if(Object.hasOwn(PROFILE_MODELS,characterId))return PROFILE_MODELS[characterId];
-  return String(characterId).startsWith('m')?'hero-m':'hero-f'
+  return Object.hasOwn(PROFILE_MODELS,characterId)?PROFILE_MODELS[characterId]:null
 }
 
 export function selectHeroAsset(light,characterId,distance,currentlyHero=false){
@@ -201,6 +204,7 @@ export function selectHeroAsset(light,characterId,distance,currentlyHero=false){
   const threshold=currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
   if(!heroes||!(distance<threshold))return null;
   const key=heroKeyForCharacter(characterId);
+  if(!key)return null;
   const model=heroes.get(key);
   if(!model)heroes.request?.(key);
   return model||null

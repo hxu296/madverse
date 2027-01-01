@@ -74,7 +74,7 @@ for(const id of HERO_FILES){
   assert(skinVerts>400,`exposed hand/neck skin vertices (${skinVerts})`);
 
   // Verify Visitor rig & material creation + writeVisitor hero flag (2) + per-character tint uniforms
-  const charId=id==='hero-f'?'f09':'m11';
+  const charId=id==='hero-f'?'f14':'m16';
   const mockActor={
     style:id==='hero-f'?3:7,
     character:charId,
@@ -133,17 +133,25 @@ assert.equal(seenProfiles.size,CHARACTERS.length,'every character in CHARACTERS 
 
 // (c) Verify Two-Tier LOD routing & hysteresis around 18 m
 const lightBase={heroVisitors:heroes};
-assert.equal(heroKeyForCharacter('f09'),'hero-f');
-assert.equal(heroKeyForCharacter('f14'),'hero-f');
-assert.equal(heroKeyForCharacter('m11'),'hero-m');
-assert.equal(heroKeyForCharacter('m04'),'m04');
+const PAIRED={f14:'hero-f',m04:'m04',m16:'hero-m'};
+for(const ch of CHARACTERS)assert.equal(heroKeyForCharacter(ch.id),PAIRED[ch.id]??null,ch.id+' promotion key');
 assert.equal(selectHeroAsset(lightBase,'m04',5)?.id,'m04');
-assert.equal(selectHeroAsset(lightBase,'f09',HERO_LOD_ENTER-.5,false)?.id,'hero-f');
-assert.equal(selectHeroAsset(lightBase,'m11',HERO_LOD_ENTER-.5,false)?.id,'hero-m');
-assert.equal(selectHeroAsset(lightBase,'f09',18.0,false),null,'does not promote inside hysteresis band');
-assert.equal(selectHeroAsset(lightBase,'f09',18.0,true)?.id,'hero-f','holds hero inside hysteresis band');
-assert.equal(selectHeroAsset(lightBase,'f09',HERO_LOD_EXIT+.5,true),null,'demotes to Rocketbox beyond 18.6 m');
-assert.equal(selectHeroAsset({},'f09',2.0,false),null,'graceful fallback when hero tier unloaded');
+assert.equal(selectHeroAsset(lightBase,'f14',HERO_LOD_ENTER-.5,false)?.id,'hero-f');
+assert.equal(selectHeroAsset(lightBase,'m16',HERO_LOD_ENTER-.5,false)?.id,'hero-m');
+assert.equal(selectHeroAsset(lightBase,'f14',18.0,false),null,'does not promote inside hysteresis band');
+assert.equal(selectHeroAsset(lightBase,'f14',18.0,true)?.id,'hero-f','holds hero inside hysteresis band');
+assert.equal(selectHeroAsset(lightBase,'f14',HERO_LOD_EXIT+.5,true),null,'demotes to Rocketbox beyond 18.6 m');
+assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when hero tier unloaded');
+{
+  // Profiles without their own pair never borrow another person's body or trigger its download.
+  const requested=[];
+  const spy=Object.assign(new Map(heroes),{request:key=>requested.push(key)});
+  for(const ch of CHARACTERS)if(!PAIRED[ch.id]){
+    assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,false),null,ch.id+' stays on its own assets');
+    assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,true),null,ch.id+' held state');
+  }
+  assert.deepEqual(requested,[],'unpaired profiles request no detailed model');
+}
 
 // Test the actual packed visitors and both tiers of the new models.
 {
@@ -174,18 +182,39 @@ assert.equal(selectHeroAsset({},'f09',2.0,false),null,'graceful fallback when he
   }
   for(const mode of ['bike','recumbent']){
     // Ride eligible and ineligible profiles of the same style together.
-    const riders=[['m16',true],['m04',false],['m11',true],['m06',false],['f09',true],['f04',false],['m07',true],['m20',true]];
+    const riders=[['m16',true],['m04',false],['m11',true],['m06',false],['f09',true],['f04',false],['m07',true],['m20',true],['m17',false]];
     for(const [distance,near] of [[20,false],[18,false],[10,true],[18,true],[20,false]]){
       company.begin();
       for(const [i,[id]] of riders.entries())draw(id,i,mode,distance,1);
       company.end();
       for(const [i,[id,helmet]] of riders.entries()){
         const {actor}=company.records.get('p'+i);
-        assert.equal(actor.hero,near,id);
+        assert.equal(actor.hero,near&&!!PAIRED[id],id);
         assert.equal(!!actor.visitor.helmet,helmet,id);
         const joints=actor.props.geometry.getAttribute('joint');
         const headVertices=joints.array.filter(joint=>joint===2).length;
         assert.equal(headVertices>0,helmet,id+' accessory geometry');
+      }
+    }
+  }
+  // All 13 identities keep the same person at 20 -> 10 -> 20 m: the paired
+  // profiles switch to their own close model, everyone else keeps one mesh.
+  const people=CHARACTERS.map(ch=>ch.id);
+  const meshes=new Map();
+  for(const distance of [20,10,20]){
+    company.begin();
+    for(const [i,id] of people.entries())draw(id,100+i,'walk',distance,2);
+    company.end();
+    for(const [i,id] of people.entries()){
+      const {actor}=company.records.get('p'+(100+i));
+      const near=distance<HERO_LOD_ENTER&&!!PAIRED[id];
+      assert.equal(actor.hero,near,`${id} at ${distance} m`);
+      if(near)assert.equal(actor.mesh.geometry,heroes.get(PAIRED[id]).geometry,`${id} close mesh`);
+      if(!PAIRED[id]){
+        if(!meshes.has(id))meshes.set(id,actor.mesh.geometry);
+        assert.equal(actor.mesh.geometry,meshes.get(id),`${id} keeps the same person at ${distance} m`);
+        const source=actor.visitor?.asset?.id??actor.crowdSource?.id;
+        if(source)assert.equal(source,id,`${id} source model`);
       }
     }
   }
