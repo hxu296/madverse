@@ -6,7 +6,7 @@ import {fileURLToPath} from 'node:url';
 
 const suites={
   perf:{node:'perf-probe perf-otel'},
-  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link',browser:'voice-rtc'},
+  rooms:{node:'rooms friend-cars shared-cars hunt-props friends world-avatars room-profiles player-profile presence room-activities room-snack room-dropout voice-spatial voice-consent voice-range voice-keys voice-link team-voice',browser:'voice-rtc'},
   terrainWorker:{node:'terrain-worker terrain-lod terrain-transition'},
   rayCover:{node:'ray-kernel',browser:'ray-cover native-ray-kernel native-ray-receivers'},
   chat:{browser:'chat-bubbles'},
