@@ -786,7 +786,8 @@ export class People{
     const batch=accessories?(actor.recumbent?2304:actor.visitor.pack?768:1536):0;
     const variant=(style*2+Number(ride))*3+detail+(coffee?192:0)+(seated?384:0)+batch;
     // Webbing is fitted to the individual coat, including the shore cast.
-    const key=accessories?actor.source.id+'-'+variant:variant;
+    // Profiles can share a detailed body and style while only one wears a helmet.
+    const key=accessories?actor.source.id+'-'+variant+(actor.visitor.helmet?'-helmet':''):variant;
     let model=this.geometry.get(key);
     if(model)this.geometry.delete(key); // Refresh its position in LRU order.
     else{

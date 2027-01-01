@@ -136,7 +136,7 @@ export function headwear(m,color,style,ride,high,fit=null){
       [.26,.085,.109,-.022,1.079],[.277,.061,.079,-.02,1.028],
       [.288,.033,.048,-.017,1.038],[.291,.009,.01,-.015,1.018]
     ];
-    const point=(x,y,z)=>fit?[x*fit.width,.95*y+fit.height,z*fit.depth+.031]:[x,y,z];
+    const point=(x,y,z)=>fit?[x*fit.width,(fit.vertical??.95)*y+fit.height,z*fit.depth+(fit.forward??.031)]:[x,y,z];
     surface(m,profile.length,n,(i,u)=>{
       const [h,x,z,d,k]=profile[i],c=Math.cos(u);
       const tilt=.021*c*(1.-i/9);
@@ -145,10 +145,11 @@ export function headwear(m,color,style,ride,high,fit=null){
     if(fit){
       // Route the webbing around the ear and meet under the chin.
       m.oval(...point(0,.174,.083),.09,.006,.072,0x343835,n,3,rubber);
+      const offset=fit.strapOffset??0;
       if(high)for(const s of sides){
-        const ear=[s*fit.ear,.042,.027];
-        cord(m,[point(s*.099,.179,.048),ear,[s*.067,.004,.054],
-          [s*.036,fit.chin+.007,.072],[0,fit.chin,.076]],.0049,0x22282c,cloth,4);
+        const ear=[s*fit.ear,.042,.027+offset];
+        cord(m,[point(s*.099,.179,.048),ear,[s*.067,.004,.054+offset],
+          [s*.036,fit.chin+.007,.072+offset],[0,fit.chin,.076+offset]],.0049,0x22282c,cloth,4);
         cord(m,[point(s*.092,.166,-.066),ear],.0046,0x22282c,cloth,4);
         m.oval(...ear,.007,.009,.012,0x292f34,6,3,rubber)
       }

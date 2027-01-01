@@ -25,6 +25,12 @@ const guests={3:'f04',6:'f07',10:'m17',12:'m20',14:'m09',17:'f05'};
 const regular={width:.966,height:-.016,depth:.98,ear:.089,chin:-.03};
 const helmets={m07:regular,m11:regular,m16:regular,m20:regular,
   f09:{width:.932,height:-.025,depth:.96,ear:.081,chin:-.029}};
+// Shell and strap offsets are relative to the head joint shared by both LODs.
+const madisonHelmet={width:1.04,height:.036,vertical:1.08,depth:1.1,forward:.092,ear:.1,chin:.014,strapOffset:.063};
+const heroHelmets={
+  'hero-m':madisonHelmet,m16:madisonHelmet,
+  'hero-f':{width:1.07,height:.007,vertical:1.04,depth:1.12,forward:-.038,ear:.111,chin:-.031,strapOffset:-.05}
+};
 // Alternative thread colours for duplicate outfits. Each row of these
 // small transforms sums close to one so cream screen prints, topstitching
 // and hardware keep their value. The skin mask is applied separately.
@@ -344,7 +350,11 @@ export function placeLimb(target,bind,a,b,length,across){
 export class Visitor{
   constructor(asset,actor){
     this.asset=asset;
-    if(actor.ride||actor.recumbent)this.helmet=helmets[asset.id];
+    if(actor.ride||actor.recumbent){
+      // Eligibility follows the original visitor when the body mesh changes.
+      const fit=helmets[actor.crowdSource?.id??actor.character??asset.id];
+      if(fit)this.helmet=(asset.hero&&heroHelmets[asset.id])||fit
+    }
     if(actor.seated)this.seating=seating[asset.id]||{lift:.004,arms:[[.045,.38,.02],[.045,.40,.025]]};
     if(actor.coffee&&(!actor.seated||asset.id==='m17'))this.cup=new V();
     const style=actor.wardrobe??actor.style;

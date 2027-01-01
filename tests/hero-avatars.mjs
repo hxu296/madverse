@@ -1,5 +1,6 @@
 import {readFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
+import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {
   parseHeroGLB,
@@ -12,6 +13,7 @@ import {
 import {CHARACTERS} from '../src/characters.js';
 import {Visitor} from '../src/life-visitor.js';
 import {People} from '../src/people.js';
+import {decodeVisitors} from '../src/visitor-library.js';
 import {Company} from '../src/room-avatars.js';
 import {writeVisitor,visitorWGSL} from '../src/native-visitors.js';
 import {sourceManifest} from '../scripts/package.mjs';
@@ -108,6 +110,7 @@ assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must
 const manifest=sourceManifest();
 assert(manifest.includes('public/art/hero-avatars/hero-f.glb'),'sourceManifest must include hero-f.glb');
 assert(manifest.includes('public/art/hero-avatars/hero-m.glb'),'sourceManifest must include hero-m.glb');
+const crowdModels=new Map();
 for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'hero-m'})){
   const path=`public/art/hero-avatars/${character}-low.glb`;
   assert(manifest.includes(path),`${character} crowd model must work offline`);
@@ -115,6 +118,7 @@ for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'her
   assert.deepEqual(low.joints,heroes.get(nearKey).joints,`${character} uses the same bind points in both levels`);
   assert(low.triangles>1500&&low.triangles<=2700,`${character} crowd triangle budget`);
   assert(low.byteLength<200*1024,`${character} crowd download budget`);
+  crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
 }
 
 // (b) Verify distinct per-character hero tint palettes across all CHARACTERS
@@ -141,55 +145,50 @@ assert.equal(selectHeroAsset(lightBase,'f09',18.0,true)?.id,'hero-f','holds hero
 assert.equal(selectHeroAsset(lightBase,'f09',HERO_LOD_EXIT+.5,true),null,'demotes to Rocketbox beyond 18.6 m');
 assert.equal(selectHeroAsset({},'f09',2.0,false),null,'graceful fallback when hero tier unloaded');
 
-// (d) Verify crowded spawn (>12 peers at 10 m) honors Company.draw's 12/6 detailed crowd budget
+// Test the actual packed visitors and both tiers of the new models.
 {
-  const crowdVisitors=new Map();
-  const makeCrowd=id=>{
-    const hero=heroes.get(heroKeyForCharacter(id));
-    const distant=new T.BoxGeometry(.4,1.7,.3);
-    return {
-      id,hero:false,geometry:hero.geometry,distant,joints:hero.joints,
-      map:new T.Texture(),detail:new T.Texture(),triangles:3000
-    };
-  };
-  for(const ch of CHARACTERS)crowdVisitors.set(ch.id,makeCrowd(ch.id));
+  const bytes=gunzipSync(readFileSync(new URL('../public/world/visitors.gz',import.meta.url)));
+  const visitors=decodeVisitors(bytes.buffer.slice(bytes.byteOffset,bytes.byteOffset+bytes.byteLength));
+  for(const [id,asset] of crowdModels)visitors.set(id,asset);
   const scene=new T.Scene();
-  const light={solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.6,.6,.5),visitors:crowdVisitors,heroVisitors:heroes};
+  const light={solid:new T.ShaderMaterial(),u:{},sun:new T.Vector3(.6,.6,.5),visitors,heroVisitors:heroes};
   const world={floor:()=>0,walls:[],street:{near:()=>[]},collide:()=>false};
   const game={scene,light,world,settings:{reduce:false},life:{people:new People(scene,world,light)}};
   const company=new Company(game,18);
-  company.begin();
-  for(let i=0;i<18;i++){
-    const ch=CHARACTERS[i%CHARACTERS.length].id;
-    const peer={id:`p${i}`,name:`Peer${i}`,seat:i,character:ch};
-    const state={mode:'walk',x:i*1.2,z:10,y:0,yaw:180,forward:0,side:0,interior:0,character:ch};
-    company.draw(peer,state,Infinity,1,.016,10,2);
-  }
-  company.end();
-  let heroCount=0,crowdCount=0,distantGeomCount=0;
-  for(const rec of company.records.values()){
-    if(rec.actor.hero)heroCount++;
-    else{
-      crowdCount++;
-      if(rec.actor.mesh.geometry===rec.actor.crowdSource.distant)distantGeomCount++;
+  const draw=(character,i,mode,d,q)=>company.draw(
+    {id:'p'+i,name:'Peer '+i,seat:i,character},
+    {mode,x:i*1.2,z:10,y:0,yaw:180,forward:0,side:0,interior:0,character},
+    Infinity,2,.016,d,q);
+  const updated=[...crowdModels.keys()];
+  for(const [q,cap] of [[2,12],[0,6]]){
+    company.begin();
+    for(let i=0;i<18;i++)draw(updated[i%updated.length],i,'walk',10,q);
+    company.end();
+    const actors=[...company.records.values()].map(record=>record.actor);
+    assert.equal(actors.filter(actor=>actor.hero).length,cap);
+    for(const [i,actor] of actors.entries()){
+      const character=updated[i%updated.length];
+      const model=i<cap?heroes.get(heroKeyForCharacter(character)):crowdModels.get(character);
+      assert.equal(actor.mesh.geometry,model.geometry);
     }
   }
-  assert.equal(heroCount,12,`high-quality crowd cap must hold hero meshes to 12 (got ${heroCount})`);
-  assert.equal(crowdCount,6,`remaining 6 peers must fall back to crowd source (got ${crowdCount})`);
-  assert.equal(distantGeomCount,6,`over-budget quality===0 peers must use distant crowd geometry (got ${distantGeomCount})`);
-
-  // Also test low-quality (q=0) budget cap of 6 detailed/hero peers
-  company.begin();
-  for(let i=0;i<12;i++){
-    const ch=CHARACTERS[i%CHARACTERS.length].id;
-    const peer={id:`p${i}`,name:`Peer${i}`,seat:i,character:ch};
-    const state={mode:'walk',x:i*1.2,z:10,y:0,yaw:180,forward:0,side:0,interior:0,character:ch};
-    company.draw(peer,state,Infinity,2,.016,10,0);
+  for(const mode of ['bike','recumbent']){
+    // Ride eligible and ineligible profiles of the same style together.
+    const riders=[['m16',true],['m04',false],['m11',true],['m06',false],['f09',true],['f04',false],['m07',true],['m20',true]];
+    for(const [distance,near] of [[20,false],[18,false],[10,true],[18,true],[20,false]]){
+      company.begin();
+      for(const [i,[id]] of riders.entries())draw(id,i,mode,distance,1);
+      company.end();
+      for(const [i,[id,helmet]] of riders.entries()){
+        const {actor}=company.records.get('p'+i);
+        assert.equal(actor.hero,near,id);
+        assert.equal(!!actor.visitor.helmet,helmet,id);
+        const joints=actor.props.geometry.getAttribute('joint');
+        const headVertices=joints.array.filter(joint=>joint===2).length;
+        assert.equal(headVertices>0,helmet,id+' accessory geometry');
+      }
+    }
   }
-  company.end();
-  let lowHeroCount=0;
-  for(let i=0;i<12;i++)if(company.records.get(`p${i}`).actor.hero)lowHeroCount++;
-  assert.equal(lowHeroCount,6,`low-quality crowd cap must hold hero meshes to 6 (got ${lowHeroCount})`);
   company.dispose();
 }
 
@@ -197,4 +196,4 @@ assert.equal(selectHeroAsset({},'f09',2.0,false),null,'graceful fallback when he
 for(const token of ['visitorCinemaShade','visitorCharlieD','visitorGGX','sssTerm','lobeTRT','heroUpper','heroSkin']){
   assert(visitorWGSL.includes(token),`Missing WGSL cinema token: ${token}`);
 }
-console.log('All hero avatar geometry, rig, offline packaging, crowd budget, palette diversity, LOD hysteresis, and Cinema shader checks passed.');
+console.log('All hero avatar geometry, rig, offline packaging, crowd budget, rider helmets, palette diversity, LOD hysteresis, and Cinema shader checks passed.');
