@@ -53,20 +53,6 @@ const walkup=(brick,trim,o={})=>({
   zones:[{wall:[B,brick],sill:trim,bays:[bay(3.5,1.75,1.35,.95),bay(2.7,1.1,1.35,.95,{c:1})],sash:W}],
   crown:{type:'coping',tint:trim,tile:S},...o});
 
-function spanFrames(m,b,plan){
-  // Three open steel frames stand over the brick front of The James.
-  const e=plan.walls.find(e=>e.index===7&&!e.ring);
-  if(!e||m.buildingLod===2)return;
-  m.at(e.x,b[3]+b[4],e.z,e.angle);
-  for(const x of [6.2,16.1,28.6]){
-    for(const u of [-2.3,2.3])for(const d of [.75,-3.1])m.box(x+u,-.35,d,.17,4.6,.17,black,ENAMEL);
-    for(const y of [-2.55,1.92]){
-      for(const d of [.75,-3.1])m.box(x,y,d,4.77,.19,.19,black,ENAMEL);
-      for(const u of [-2.3,2.3])m.box(x+u,y,-1.17,.17,.17,3.7,black,ENAMEL)
-    }
-    m.box(x,-2.62,.3,4.6,.12,1.1,black,ENAMEL)
-  }
-}
 function vColumns(edges){
   return (m,b,plan)=>{
     if(m.buildingLod===2)return;
@@ -294,18 +280,8 @@ const extension={
 };
 
 export const streetSpecs=new Map(Object.entries({
-  // The James: black podium, red brick piers above, grey panels to the north.
-  422842901:{
-    pick:e=>e.nz>.55||e.nz>.2&&Math.abs(e.nx)>.5?0:1,
-    zones:[[
-      {h:5.2,type:'shop',wall:[P,black],unit:7.4,band:1.1,shops:[{sign:black},{sign:black},{sign:black}],belt:black,beltDepth:.5},
-      {h:6.4,wall:[P,0x3a3e42],strip:[P,black],bays:[bay(4.2,2.7),bay(2.6,1.1,1.7,.7,{c:1})],belt:black,beltDepth:.3},
-      {wall:[B,0xa65a3e],strip:[P,0x33373b],pier:.16,margin:.4,bays:[bay(3.5,2.6,2,.55,{c:3}),bay(2.05,.95,1.6,.7,{c:1})],belt:black,beltDepth:.24},
-      {h:6.2,wall:[P,0x55595d],strip:[P,black],bays:[bay(3.5,2.6,2,.55,{c:3}),bay(2.05,.95,1.6,.7,{c:1})]}],[
-      {h:5.2,type:'shop',wall:[P,black],unit:7.4,band:1.1,shops:[{sign:black},{sign:black}]},
-      {h:6.4,wall:[P,0x3a3e42],strip:[P,black],bays:[bay(4.2,2.7),bay(2.6,1.1,1.7,.7,{c:1})]},
-      {wall:[P,0xa9adae],strip:[P,0x5a5f64],bays:[bay(3.6,2.1),bay(2.3,.95,1.55,.86,{c:1}),door(4,2.6,{d:1.5,w:3.4,tint:0x9da2a4,rail:'glass'})]}]],
-    crown:{type:'eave',tint:black,d:.7},plant:0x46494c,extra:spanFrames},
+  // 422842901 (The James), 103242254 (Fluno Center), 102376944 (Varsity),
+  // 875584138, 875584140, 102291502 (The Eleanor) are built by universityAveModels.
   // The Rive: warm panels to the corner, slate elsewhere, on V columns.
   1117495011:{
     pick:e=>e.nz>.25&&e.nx>.2||e.nx>.6||e.index===2?0:1,
@@ -380,11 +356,6 @@ export const streetSpecs=new Map(Object.entries({
     crown:{type:'coping',tint:0x5e5750},extra:visor(2.7,0x6d675f,0x9a5f34)},
   // The university's concrete parking ramp on Lake and Johnson streets.
   103242253:{zones:[{type:'deck',wall:[S,0xc1ab82]}],crown:{type:'coping',tint:0xb8a37d,tile:S}},
-  // Fluno Center: brick base with a precast frieze.
-  103242254:{
-    zones:[{h:4.4,wall:[B,0xa9735c],n:1,bays:[bay(6.6,4.6,2.2,1.2,{c:5,r:2,glass:0xa9b6bf})],belt:0xd5c5a4,beltHeight:1.1,beltDepth:.2},
-      {wall:[B,0xc79673],bays:[bay(6.6,4.9,2,.8,{c:5,r:2,glass:0x86a0b8}),bay(3,1.4,1.7,.9)]}],
-    crown:{type:'cornice',tint:0xd9caab,d:.5}},
   // Hub Bassett, topped out behind hoardings in the photographs.
   1531128913:{
     zones:[{h:5,type:'shop',wall:[B,0x8a5640],unit:7,shops:[{sign:black}],belt:0x9a6a52,beltTile:B},
@@ -431,8 +402,6 @@ export const streetSpecs=new Map(Object.entries({
   102371707:seventies(0x94533c,0x776657),
   102734833:seventies(0x99583c,0x78654f),
   102744376:seventies(0x8f4e39,0x6f5c4b),
-  102376944:{ // Varsity Campus Apartments
-    zones:[{h:4.2,type:'shop',wall:[B,0x77614e],shops:[shops.teal,shops.green],belt:0xc2af8d},{wall:[B,0xa48b6c],sash:W,sill:0xc9b896,bays:[bay(3.2,1.35,1.55),bay(3.2,1.35,1.55),bay(3.8,2.1,1.55)]}],crown:{type:'cornice',tint:0xb8a684,d:.45}},
   102376949:{ // Rally House
     zones:[{h:4.2,type:'shop',wall:[B,0x5f3d33],unit:9,band:.94,
       shops:[{name:'RALLY HOUSE',header:true,sign:0xc62831,awning:[0x302d2e]},
@@ -452,10 +421,6 @@ export const streetSpecs=new Map(Object.entries({
   102352927:{zones:[{h:4,wall:[S,0xe3e0d8],n:1,bays:[bay(4.4,2.4,2.5,.4,{c:3})],belt:0xd4cfc4},{wall:[S,0xe6e3da],sash:I,bays:[bay(3.2,1.3,1.6)]}],crown:{type:'coping',tint:0xd9d5ca}},
   875584144:{ // Flatiron corner with a green oriel
     zones:[{h:4,type:'shop',wall:[S,0xe4e0d5],unit:5.4,frontEdges:[1,5],shops:[{name:'CORNER CAFE',sign:0x244639,ink:cream,awning:[0x275040,cream],striped:true,header:true,display:'cafe',lamps:true,blade:{text:'CAFE',bg:0x244639,ink:0xf2d48c},sash:I}],belt:0xe9e5da,beltDepth:.3},{wall:[B,0x7e4335],n:2,sash:W,sill:0xd2bd95,lintel:0xd2bd95,bays:[bay(3.4,1.35,1.8,.7),bay(2.8,1,1.3,1.2)]}],crown:{type:'cornice',tint:0x2d4f42,d:.6},extra:turret},
-  875584138:{zones:[{h:4,type:'shop',wall:[B,0x40312b],shops:[{sign:0x2b2420,name:'HAIR FORUM'},{sign:0x1f1f20}]},{wall:[B,0x74503f],sash:W,sill:0xb7a283,bays:[bay(3.7,2,1.7,.75)]}],crown:{type:'coping',tint:0xb08a5d,h:.6}},
-  875584140:{zones:[{h:4,type:'shop',wall:[S,0xd7cdb9],shops:[{sign:0x3b2a26},{sign:0xe36f98,base:0xe06d96}]},{wall:[B,0x8a4a3b],sash:W,sill:0xcfc0a2,bays:[bay(3.5,1.5,1.75,.75)]}],crown:{type:'coping',tint:0xcdbf9f,h:.5,tile:S}},
-  102291502:{ // The Eleanor
-    zones:[{h:4.1,type:'shop',wall:[B,0x54372e],shops:[shops.black,shops.plain,shops.blue],belt:0xd8cab0},{wall:[B,0x86483a],sash:W,sill:0xd2c3a5,bays:[bay(3.8,2.2,1.7,.75,{c:3}),bay(3,1.2,1.7,.75)]}],crown:{type:'cornice',tint:0xddd1ba,d:.55}},
   733711345:{zones:[{h:3.1,wall:[B,0x8e4a3a],bays:[bay(4,1.8,.9,1.3)],belt:0xd8c49b},{wall:[S,0xdbc79c],sash:W,bays:[bay(3.7,2.2,1.4,.9,{c:3})]}],crown:{type:'coping',tint:0xcdb88d}},
 }).map(([id,spec])=>[Number(id),spec]).concat(towers,students,[...henryApartments],[...henryShops],[...regentShops],[...regentCorner],[...regentCorridor],[...mcdonalds],stateStorefrontSpecs));
 
