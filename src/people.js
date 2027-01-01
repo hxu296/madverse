@@ -12,6 +12,7 @@ import * as tailor from './life-tailor.js';
 import {portrait as faceModel,longHair,faceAnchors} from './life-portrait.js';
 import {skinVertex,skinFragment} from './life-surface.js';
 import {Visitor,visitorFor,routeWardrobe} from './life-visitor.js';
+import {selectHeroAsset} from './hero-avatars.js';
 import {headwear} from './life-hair.js';
 import {isStateRoad,streetCenter} from './state-street.js';
 
@@ -769,7 +770,8 @@ export class People{
     this.geometryBytes=0;this.geometryLimit=12*1024*1024;
     this.clearance=new Promenade(w);
     this.terrace={agents:[
-      company(34.7,7.32,1.43,4,.951,true,.68),company(36.1,7.47,-1.61,9,1.019,false,.68),
+      Object.assign(company(34.7,7.32,1.43,4,.951,true,.68),{heroEligible:true}),
+      Object.assign(company(36.1,7.47,-1.61,9,1.019,false,.68),{heroEligible:true}),
       ...guests(w,company)
     ]};
     this.shadows=new Footprints(scene,light);this.lastX=Infinity;this.lastZ=Infinity;
@@ -829,9 +831,17 @@ export class People{
     mesh.name=agent.ride?'Cyclist':agent.seated?'Seated student':'Walker';this.group.add(mesh);
     const walk=agent.ride||agent.idle?null:gait(agent);
     const actor={...agent,mesh,matrices,walk,manner:manner(agent),u,euler:new T.Euler(),close:detail>0,detail,
-      source,shader};
+      source,crowdSource:source,hero:!!source?.hero,shader};
     if(source)this.dress(actor,detail);
     return actor
+  }
+  swapSource(actor,nextSource,detail){
+    if(!nextSource||actor.source===nextSource)return;
+    actor.visitor?.shader.dispose();
+    actor.visitor=null;
+    actor.source=nextSource;
+    actor.hero=!!nextSource.hero;
+    this.dress(actor,detail)
   }
   dress(actor,detail){
     const {mesh,source,shader}=actor;
@@ -843,7 +853,7 @@ export class People{
       return
     }
     actor.visitor??=new Visitor(source,actor);
-    mesh.geometry=detail?source.geometry:source.distant||source.geometry;
+    mesh.geometry=detail||source.hero?source.geometry:source.distant||source.geometry;
     mesh.material=actor.visitor.shader;
     if(actor.visitor.pack||actor.coffee||actor.ride||actor.recumbent){
       const extras=this.model(actor,detail,true);
@@ -853,6 +863,8 @@ export class People{
       }
       actor.props.geometry=extras;
       actor.props.visible=true
+    }else if(actor.props){
+      actor.props.visible=false
     }
   }
   // moto is the visitor's motorcycle, if they ride it: place, heading, speed and how far a point is
@@ -968,6 +980,12 @@ export class People{
       if(!actor){
         actor=this.outfit(agent,detail);
         this.active.set(agent,actor)
+      }
+      if(agent.heroEligible&&actor.crowdSource){
+        const heroAsset=selectHeroAsset(this.light,actor.crowdSource.id,d,actor.hero);
+        const targetSource=heroAsset||actor.crowdSource;
+        if(actor.source!==targetSource)this.swapSource(actor,targetSource,detail);
+        else if(actor.detail!==detail)this.dress(actor,detail)
       }else if(actor.detail!==detail){
         this.dress(actor,detail)
       }

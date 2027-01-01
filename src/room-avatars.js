@@ -11,6 +11,7 @@ import {SharedSnacks,finishSnack,dropSnack} from './room-snack.js';
 import {Controller} from './drone-controller.js';
 import {bridgeFloor} from './park-bridge.js';
 import {visitorFor} from './life-visitor.js';
+import {selectHeroAsset} from './hero-avatars.js';
 import {characterStyle,defaultCharacter} from './characters.js';
 import {seatOf} from './car-shape.js';
 import {danceBeat,dancePose} from './room-dance.js';
@@ -183,7 +184,12 @@ export class Company{
       actor.mesh.visible=false;parts.root.visible=false;
       return
     }
-    if(actor.detail!==quality){
+    const heroAsset=!s.ownEyes?selectHeroAsset(this.game.light,character,d,!!r.actor.hero):null;
+    const targetSource=heroAsset||actor.crowdSource;
+    if(targetSource&&actor.source!==targetSource){
+      this.people.swapSource(actor,targetSource,quality);
+      if(this.game.interior)indoorVisitor(actor)
+    }else if(actor.detail!==quality){
       this.people.dress(actor,quality);
       if(this.game.interior)indoorVisitor(actor)
     }

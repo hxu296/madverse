@@ -85,6 +85,7 @@ export function routeWardrobe(agents){
 }
 
 function palette(asset,actor){
+  if(asset.hero)return new T.Matrix3();
   const style=actor.wardrobe??actor.style;
   const dye=actor.shoreSlot!=null?shoreDyes[actor.shoreSlot]:
     cast[style]===asset.id?dyes[style]:null;
@@ -343,7 +344,7 @@ export class Visitor{
   constructor(asset,actor){
     this.asset=asset;
     if(actor.ride||actor.recumbent)this.helmet=helmets[asset.id];
-    if(actor.seated)this.seating=seating[asset.id];
+    if(actor.seated)this.seating=seating[asset.id]||{lift:.004,arms:[[.045,.38,.02],[.045,.40,.025]]};
     if(actor.coffee&&(!actor.seated||asset.id==='m17'))this.cup=new V();
     const style=actor.wardrobe??actor.style;
     const inv=this.bind=[],pose=this.pose=Array.from({length:15},()=>new M());

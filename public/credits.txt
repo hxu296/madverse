@@ -460,3 +460,12 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+
+------------------------------------------------------------------------
+Hero Avatar Prototype Assets (MPFB2 / MakeHuman Community)
+------------------------------------------------------------------------
+Hero human base anatomy, eyes, hair cards, eyebrows, eyelashes, garments,
+and footwear are derived from MPFB2 (MakeHuman Plugin For Blender) and
+MakeHuman community assets released under CC0 1.0 Universal (Public Domain
+Dedication), customized with original UW-Madison campus artwork and PBR
+surface maps.

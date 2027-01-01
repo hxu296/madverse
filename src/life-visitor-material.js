@@ -43,6 +43,8 @@ void main(){
   if(weights.w>0.)bones+=skin[j.w]*weights.w;
   #ifdef FAR_VISITOR
     const float closeDetail=0.;
+  #elif defined(HERO_VISITOR)
+    float closeDetail=1.-smoothstep(13.5,19.5,range);
   #else
     float closeDetail=1.-smoothstep(5.81,10.84,range);
   #endif
@@ -100,6 +102,12 @@ void main(){
       #else
         trim.a=mimic.x;
         exposed=min(1.,mimic.w*2.65625);
+        #ifdef HERO_VISITOR
+          // Preserve body sub-material class cleanly in trim.gb for Cinema GLSL fallback:
+          // trim.g = Charlie cloth microfiber sheen, trim.b = athletic sneaker/leather flag.
+          trim.g=mimic.y*(1.-exposed);
+          trim.b=mimic.z*(1.-exposed);
+        #endif
       #endif
     }
     if(closeDetail>0.&&p.y>hipY+.113&&abs(p.x)<.28&&j.x!=2){
@@ -128,7 +136,11 @@ void main(){
       vec3 center=vec3(irisSign*eye.x,eye.yz),delta=p-center;
       // Let the upper lid follow the glance. Unlike the skin around the
       // eye, the entire corneal island is rigid and rotates as one piece.
-      float restLid=clamp(.122-.315*focus.y+.047*expression.y+.017*motion.z,.052,.253);
+      #ifdef HERO_VISITOR
+        float restLid=clamp(.015-.09*focus.y+.02*expression.y,0.,.06);
+      #else
+        float restLid=clamp(.122-.315*focus.y+.047*expression.y+.017*motion.z,.052,.253);
+      #endif
       float blink=mix(restLid,1.,expression.x)*closeDetail;
       #ifdef LEGACY_VISITOR
         // Earlier archives have no cornea flag. In their atlas both eye
@@ -167,7 +179,12 @@ void main(){
       vec3 mass=normalize((p-crown)*vec3(1.,.776,1.));
       // Blending toward the underlying volume avoids hard rectangular
       // glints without completely flattening a strand at the silhouette.
-      nn=normalize(mass+normal*(dot(normal,mass)<0.?-.163:.163));
+      #ifdef HERO_VISITOR
+        float cardKeep=.36;
+      #else
+        float cardKeep=.163;
+      #endif
+      nn=normalize(mass+normal*(dot(normal,mass)<0.?-cardKeep:cardKeep));
       float tip=smoothstep(.064,.142,length((p-crown)*vec3(.44,1.,.47)));
       p.x+=tip*closeDetail*(motion.y*.00107+motion.z*.00079);
     }
@@ -342,7 +359,11 @@ void main(){
   vec4 albedo=texture2D(wardrobe,st);
   vec3 n=normalize(normalAt);
   float head=step(.5,piece),cutout=step(1.5,piece);
-  float coverage=mix(1.,maskEdge(albedo.a,.426),cutout);
+  #ifdef HERO_VISITOR
+    float coverage=mix(1.,maskEdge(albedo.a,.38),cutout);
+  #else
+    float coverage=mix(1.,maskEdge(albedo.a,.426),cutout);
+  #endif
   if(coverage<.012)discard;
   if(alpha<.998&&hash12(gl_FragCoord.xy)>alpha)discard;
   float face=head-cutout;
@@ -392,19 +413,32 @@ void main(){
       #endif
     #endif
   #else
-  float fade=1.-smoothstep(1.73,10.813,range);
-  float pigment=smoothstep(.024,.124,base.r-base.b)*smoothstep(-.014,.032,base.g-base.b);
-  float cheek=face*(1.-cornea)*smoothstep(eye.z-.108,eye.z-.042,rest.z);
-  float skin=max(cheek,exposed)*pigment*smoothstep(.124,.291,base.r);
-  float fringe=smoothstep(eye.y+.047,eye.y+.084,rest.y);
-  float hair=max(cutout,face*max(fringe,(1.-pigment)*(1.-cheek)*(1.-cornea)));
-  float gloss=mix(.062+.064*face,.154,skin);
-  vec3 info=texture2D(detailMap,st).rgb;
-  if(piece<-.5)layer(base,info,gloss,fade);
-  #ifdef INDOOR_VISITOR
-    info=mix(info,vec3(.5,.5,.837),apronCover*.814);
+  #ifdef HERO_VISITOR
+    float fade=1.-smoothstep(4.5,19.5,range);
+    float skin=max(face*(1.-cornea),exposed);
+    float hair=cutout;
+    vec4 info4=texture2D(detailMap,st);
+    vec3 info=info4.rgb;
+    float bakedAO=mix(1.,info4.a,fade);
+    vec3 geoN=n;
+    float nStr=mix(.241,.839,fade)*(1.-.72*cutout)*(1.-cornea)*(1.-.52*face*(1.-cornea));
+    n=texturedNormal(world,n,st,info.rg,nStr);
+    float gloss=mix(.062+.064*face,.154,skin);
+  #else
+    float fade=1.-smoothstep(1.73,10.813,range);
+    float pigment=smoothstep(.024,.124,base.r-base.b)*smoothstep(-.014,.032,base.g-base.b);
+    float cheek=face*(1.-cornea)*smoothstep(eye.z-.108,eye.z-.042,rest.z);
+    float skin=max(cheek,exposed)*pigment*smoothstep(.124,.291,base.r);
+    float fringe=smoothstep(eye.y+.047,eye.y+.084,rest.y);
+    float hair=max(cutout,face*max(fringe,(1.-pigment)*(1.-cheek)*(1.-cornea)));
+    float gloss=mix(.062+.064*face,.154,skin);
+    vec3 info=texture2D(detailMap,st).rgb;
+    if(piece<-.5)layer(base,info,gloss,fade);
+    #ifdef INDOOR_VISITOR
+      info=mix(info,vec3(.5,.5,.837),apronCover*.814);
+    #endif
+    n=texturedNormal(world,n,st,info.rg,mix(.241,.839,fade)*(1.-.91*cutout)*(1.-cornea));
   #endif
-  n=texturedNormal(world,n,st,info.rg,mix(.241,.839,fade)*(1.-.91*cutout)*(1.-cornea));
   vec3 view=normalize(EYE-world);
   float rim=1.-max(.0,dot(n,view));
   rim*=rim*rim;
@@ -438,33 +472,99 @@ void main(){
     gl_FragColor=vec4(color,coverage);
   #else
     float sh=walkingShadow(world,n)*contact.x;
+    #ifdef HERO_VISITOR
+      shadow*=bakedAO;
+    #endif
     vec3 color=daylight(base,n,world,sh,max(.316,info.b),.962,gloss)*shadow;
     float facing=dot(n,sun);
     float front=max(0.,facing);
     float opposite=max(0.,-facing);
     float soft=1.-sh*smoothstep(-.203,.597,facing);
-    // Preserve the hue of irradiance under the trees while warming the
-    // thin parts of the skin and softening the hard light boundary.
-    vec3 bounce=mix(vec3(.159,.139,.121),vec3(.09,.074,.063),head);
-    color+=skin*soft*(base*bounce*(.928-.122*n.y)+vec3(.005+.011*skylight));
-    color+=base*vec3(.161,.136,.111)*faceLight*(1.-sh)*(.46+.54*rim);
-    color+=base*vec3(.159,.091,.061)*faceLight*sh*(1.-front)*(.526+.474*rim);
-    color+=vec3(.061,.023,.012)*skin*opposite*sh*rim;
-    // Cloth fibres and hair catch the grazing light more strongly than
-    // leather and skin. The overlaid hair cards share a single soft sheen.
-    float edge=(.017*coatWeight+.068*hair)*rim;
-    color+=vec3(1.,.817,.61)*edge*(.44+.51*sh);
-    if(head>.5){
-      float sheen=pow(max(0.,dot(reflection,sun)),13.);
-      color+=base*hair*(.131*sheen*sh+.053*skylight);
-      if(eyeWet>.0){
-        float horizon=max(0.,dot(reflection,normalize(vec3(-.26,.69,-.54))));
-        color*=1.-.251*eyeWet*irisShade;
-        color+=eyeWet*(vec3(.597,.539,.467)*pow(sheen,4.)*sh+
-          vec3(.124,.153,.186)*pow(horizon,36.)+vec3(.082,.103,.12)*skylight+
-          vec3(.223,.236,.239)*pow(window,44.)*soft);
+    #ifdef HERO_VISITOR
+      // WebGL 2 Cinema Human Shader parity (Dual-lobe Skin SSS + Dual Specular,
+      // Glossy Cornea + Iris Caustic + Eye AO, Anisotropic Marschner Hair, Charlie Cloth Sheen).
+      vec3 hVec=normalize(view+sun);
+      float nvH=max(0.,dot(n,view));
+      float ndhH=max(0.,dot(n,hVec));
+      if(skin>.5){
+        vec3 nSoft=normalize(mix(geoN,n,.35));
+        float ndlS=dot(nSoft,sun);
+        float termBell=exp(-pow((ndlS-.08)/.34,2.))*sh;
+        float backScat=pow(max(0.,dot(view,-sun+geoN*.32)),3.2)*sh;
+        // Pre-integrated RGB terminator scatter + thin-tissue backlight
+        color+=base*vec3(.24,.075,.028)*termBell+base*vec3(.28,.080,.030)*backScat*(.4+.6*rim);
+        // Secondary tight epidermal micro-oil GGX lobe + vellus peach-fuzz rim
+        float r2=max(.14,clamp(info.b,.36,.56)*.40);
+        float a2=r2*r2*r2*r2;
+        float dn=ndhH*ndhH*(a2-1.)+1.;
+        float tightSpec=(a2/(3.14159*dn*dn))/(.24+3.6*max(front,nvH));
+        color+=vec3(1.,.95,.88)*min(.38,tightSpec*.028*.24*front*sh);
+        color+=vec3(.12,.095,.075)*pow(1.-nvH,4.)*(.35+.65*sh)*shadow;
+      }else if(eyeWet>0.){
+        float lumE=dot(base,vec3(.299,.587,.114));
+        float isIris=1.-smoothstep(.42,.66,lumE);
+        vec3 eC=vec3(sign(rest.x)*eye.x,eye.yz);
+        vec3 lDir=normalize(rest-eC);
+        vec3 cN=normalize(mix(geoN,normalize(vec3(-lDir.x,-lDir.y,max(.25,lDir.z))),.55*isIris));
+        float irisCaustic=max(0.,dot(cN,sun));
+        color*=1.-.34*eyeWet*irisShade;
+        color+=base*isIris*vec3(.42,.30,.16)*irisCaustic*sh;
+        float ndhE=max(0.,dot(geoN,hVec));
+        float catchSun=pow(ndhE,160.)*.95*sh;
+        float horizon=max(0.,dot(reflect(-view,geoN),normalize(vec3(-.28,.64,.71))));
+        color+=eyeWet*(vec3(1.,.96,.90)*catchSun+vec3(.22,.25,.28)*pow(horizon,48.)+vec3(.10,.12,.14)*skylight);
+      }else if(hair>.5){
+        // Reconstruct hair strand tangent T along UV V for dual-lobe Marschner/Kajiya-Kay sheen
+        vec3 dp1=dFdx(world),dp2=dFdy(world);
+        vec2 duv1=dFdx(st),duv2=dFdy(st);
+        float det=duv1.x*duv2.y-duv1.y*duv2.x;
+        vec3 rawT=abs(det)>1e-10?(dp2*duv1.x-dp1*duv2.x)*sign(det):vec3(0.,-1.,0.);
+        vec3 baseT=length(rawT)>1e-5?normalize(rawT):vec3(0.,-1.,0.);
+        vec3 T=normalize(baseT-n*dot(baseT,n));
+        float shf=(info.g-.5)*.22;
+        vec3 T1=normalize(T+n*(-.07+shf));
+        vec3 T2=normalize(T+n*(.13+shf*1.2));
+        float s1=sqrt(max(0.,1.-pow(dot(T1,hVec),2.)));
+        float s2=sqrt(max(0.,1.-pow(dot(T2,hVec),2.)));
+        float hAtt=smoothstep(-.15,.28,facing)*sh;
+        color+=vec3(.14,.13,.12)*pow(s1,116.)*hAtt;
+        color+=(base*1.8+vec3(.055,.034,.022))*pow(s2,26.)*.36*hAtt;
+        float bHair=pow(1.-nvH,3.0)*(.22+.78*pow(max(0.,dot(view,-sun)*.5+.5),2.))*sh;
+        color+=(base*1.2+vec3(.06,.040,.024))*bHair*.36;
+      }else if(trim.g>.02){
+        // Charlie microfiber cloth sheen (Estevez & Kulla 2017)
+        float invR=1./mix(.78,.56,trim.g);
+        float sin2h=max(1.-ndhH*ndhH,.0078125);
+        float charlieD=(2.+invR)*pow(sin2h,invR*.5)*.15915494;
+        float vis=1./max(.15,4.*(front+nvH-front*nvH));
+        vec3 sTint=mix(vec3(.75),base*1.15,.65);
+        color+=sTint*min(.28,charlieD*vis*front*sh*.20*trim.g);
+        color+=sTint*pow(1.-nvH,3.2)*(.11*trim.g)*(.4+.6*sh);
       }
-    }
+    #else
+      // Preserve the hue of irradiance under the trees while warming the
+      // thin parts of the skin and softening the hard light boundary.
+      vec3 bounce=mix(vec3(.159,.139,.121),vec3(.09,.074,.063),head);
+      color+=skin*soft*(base*bounce*(.928-.122*n.y)+vec3(.005+.011*skylight));
+      color+=base*vec3(.161,.136,.111)*faceLight*(1.-sh)*(.46+.54*rim);
+      color+=base*vec3(.159,.091,.061)*faceLight*sh*(1.-front)*(.526+.474*rim);
+      color+=vec3(.061,.023,.012)*skin*opposite*sh*rim;
+      // Cloth fibres and hair catch the grazing light more strongly than
+      // leather and skin. The overlaid hair cards share a single soft sheen.
+      float edge=(.017*coatWeight+.068*hair)*rim;
+      color+=vec3(1.,.817,.61)*edge*(.44+.51*sh);
+      if(head>.5){
+        float sheen=pow(max(0.,dot(reflection,sun)),13.);
+        color+=base*hair*(.131*sheen*sh+.053*skylight);
+        if(eyeWet>.0){
+          float horizon=max(0.,dot(reflection,normalize(vec3(-.26,.69,-.54))));
+          color*=1.-.251*eyeWet*irisShade;
+          color+=eyeWet*(vec3(.597,.539,.467)*pow(sheen,4.)*sh+
+            vec3(.124,.153,.186)*pow(horizon,36.)+vec3(.082,.103,.12)*skylight+
+            vec3(.223,.236,.239)*pow(window,44.)*soft);
+        }
+      }
+    #endif
     #ifdef COCKPIT_VISITOR
       gl_FragColor=vec4(climateLit(color,world),coverage);
     #else
@@ -515,7 +615,9 @@ export function visitorMaterial(asset,rig,actor,coat,{cup,helmet,fit,bind}){
   // upper garment has no fabric mask. Select that fallback once so
   // current meshes avoid a per-vertex cuff test and extra uniform.
   const attrs=asset.geometry?.attributes;
-  if(attrs?.region?.getX(0)===0&&attrs.mimic?.getZ(0)===0){
+  if(asset.hero){
+    shader.defines.HERO_VISITOR=1;
+  }else if(attrs?.region?.getX(0)===0&&attrs.mimic?.getZ(0)===0){
     shader.defines.LEGACY_VISITOR=1;
     shader.uniforms.cuff={value:new T.Vector2(...(cuffs[asset.id]||[0,0]))}
   }
@@ -529,7 +631,7 @@ export function visitorMaterial(asset,rig,actor,coat,{cup,helmet,fit,bind}){
     const x=m[12]-c[12],y=m[13]-c[13],z=m[14]-c[14];
     const lens=T.MathUtils.clamp(1.52/camera.projectionMatrix.elements[5],.113,1.24);
     range.value=Math.sqrt(x*x+y*y+z*z)*lens;
-    const distant=range.value>10.84;
+    const distant=!asset.hero&&range.value>10.84;
     if(distant!==!!shader.defines.FAR_VISITOR){
       if(distant)shader.defines.FAR_VISITOR=1;
       else delete shader.defines.FAR_VISITOR;

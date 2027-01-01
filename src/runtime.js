@@ -29,6 +29,7 @@ import {Roadside} from './roadside.js';
 import {ParkBridge} from './park-bridge.js';
 import {Wayfinding} from './wayfinding.js';
 import {loadVisitors} from './visitor-library.js';
+import {loadHeroAvatars} from './hero-avatars.js';
 import {CampusLife} from './life.js';
 import {RayWorld} from './ray-world.js';
 import {Optics} from './optics.js';
@@ -139,15 +140,16 @@ export class Runtime{
     // build the campus. No material is drawn until both are complete.
     const geometry=Promise.all([readCampus(),unpack(afternoon?'afternoon':'light')])
       .then(([world,bounce])=>this.build(world,bounce,afternoon,threaded,inside));
-    const [,palette,visitors,crowns,outside]=await Promise.all([
+    const [,palette,visitors,heroVisitors,crowns,outside]=await Promise.all([
       geometry,loadPalette(compact,afternoon,this.textureWorker,inside&&!this.native),
-      loadVisitors(compact),getImage(afternoon?'treeline-late':'treeline',compact),
+      loadVisitors(compact),loadHeroAvatars(compact),getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
     const {light}=this;
     if(this.software)palette.anisotropy=2;
     light.install(palette);
     light.visitors=visitors;
+    light.heroVisitors=heroVisitors;
     light.crowns=loadCrowns(light,crowns);
     if(this.outlook)light.setScene(this.outlook);
     if(outside)await this.finishOutside(outside);
