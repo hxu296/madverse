@@ -2,7 +2,6 @@ package main
 
 import (
 	"cmp"
-	"encoding/json"
 	"slices"
 	"strconv"
 	"sync"
@@ -52,6 +51,7 @@ type view struct {
 type player struct {
 	stamp
 	x, z, y, interior int
+	pose              poseData
 	row               []byte // [id, frame], encoded once for all observers
 	out               chan []byte
 	chat              chan []byte
@@ -63,6 +63,16 @@ type player struct {
 	team              *team
 	voiceScope        string
 	nextTeamInvite    time.Time
+	binEnabled        bool
+	binNeedFull       bool
+	binLen            int
+	binOnline         int
+	binHotdog         hotdogState
+	binHunt           *huntPacket
+	binCar            *carClaim
+	binList           [nearbyLimit]binPeerState
+	binMark           uint64
+	binIdx            int16
 	poseUntil         time.Time
 	onFoot            bool
 	nextChat          time.Time
@@ -78,13 +88,27 @@ type world struct {
 	mu              sync.Mutex
 	nextID          int
 	nextTeamID      int
+	nearbyMax       int
+	tickSeq         uint64
+	visitSeq        uint64
 	players         map[*player]struct{}
+	grid            map[cell][]*player
+	scratch         []candidate
+	pktBuf          []byte
+	ctrlBuf         []byte
 	voiceGrid       map[cell][]*player
 	teamInvites     []*teamInvite
 	chatWindow      [10]time.Time // expiration times for the last ten messages
 	hotdogDriver    *player
 	hotdog          hotdogState
 	hotdogIdleSince time.Time
+}
+
+func (w *world) nearbyCap() int {
+	if w.nearbyMax > 0 && w.nearbyMax < nearbyLimit {
+		return w.nearbyMax
+	}
+	return nearbyLimit
 }
 
 func (w *world) join(limit int) *player {
@@ -113,6 +137,10 @@ func (w *world) leave(p *player) {
 		w.hotdogIdleSince = time.Now()
 	}
 	p.car = nil
+	p.binCar = nil
+	p.binHunt = nil
+	clear(p.binList[:p.binLen])
+	p.binLen = 0
 	w.hunt.remove(p)
 	w.leaveTeamLocked(p)
 	w.removeVoiceGrid(p)
@@ -153,6 +181,7 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hotdogIdleSince = now
 	}
 	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
+	p.pose = packPose(frame)
 	w.updateVoiceGrid(p)
 	p.onFoot = frame[5] == 0 && frame[8] == 0 && frame[12] == 0
 	if w.hunt.includes(p) && !w.hunt.eligible(p, now) {
@@ -167,7 +196,7 @@ func (w *world) move(p *player, frame []int) bool {
 	if p.activity > p.allowed {
 		p.activity = 0
 	}
-	p.row, _ = json.Marshal([2]any{p.id, frame})
+	p.row = encodeRow(p.id, frame)
 	return true
 }
 
@@ -183,7 +212,7 @@ type candidate struct {
 
 // Reuse one list for the entire tick. Sorting once avoids shifting up to
 // 100 entries per insertion at crowded starts. Break ties by session ID.
-func (p *player) nearest(grid map[cell][]*player, scratch []candidate, h *huntRound) []candidate {
+func (p *player) nearest(grid map[cell][]*player, scratch []candidate, h *huntRound, limit int) []candidate {
 	playing := h.includes(p)
 	nearby := scratch[:0]
 	c := p.cell()
@@ -222,7 +251,7 @@ func (p *player) nearest(grid map[cell][]*player, scratch []candidate, h *huntRo
 		}
 		return cmp.Compare(a.peer.id, b.peer.id)
 	})
-	return nearby[:min(len(nearby), nearbyLimit)]
+	return nearby[:min(len(nearby), limit)]
 }
 
 // A peer normally stays in the same slot. If distance sorting changes,
@@ -293,7 +322,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	}
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
-		size += len(`,"voice":true,"team":true`)
+		size += len(`,"voice":true,"team":true,"bin":true`)
 	}
 	b := append(make([]byte, 0, size), `{"self":`...)
 	b = strconv.AppendInt(b, int64(p.id), 10)
@@ -361,7 +390,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 		b = append(b, '}')
 	}
 	if advertiseVoice {
-		b = append(b, `,"voice":true,"team":true`...)
+		b = append(b, `,"voice":true,"team":true,"bin":true`...)
 	}
 	// A slow socket never blocks the simulation or grows an unbounded queue.
 	// Commit all stamps only when queued in socket order.
@@ -374,7 +403,19 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 
 func (w *world) broadcast(now time.Time) {
 	w.mu.Lock()
-	grid := make(map[cell][]*player)
+	w.tickSeq++
+	if w.grid == nil {
+		w.grid = make(map[cell][]*player)
+	} else {
+		for c, list := range w.grid {
+			if len(list) == 0 {
+				delete(w.grid, c)
+			} else {
+				clear(list)
+				w.grid[c] = list[:0]
+			}
+		}
+	}
 	online := 0
 	for p := range w.players {
 		if p.seq == 0 {
@@ -387,19 +428,31 @@ func (w *world) broadcast(now time.Time) {
 			p.activity = 0
 		}
 		c := p.cell()
-		grid[c] = append(grid[c], p)
+		w.grid[c] = append(w.grid[c], p)
 		online++
 	}
 	w.ensureHotdog(now)
 	w.pruneTeamInvitesLocked(now, true)
 	w.hunt.advance(now)
 	hd := w.hotdog
-	scratch := make([]candidate, 0, online)
+	if cap(w.scratch) < online {
+		w.scratch = make([]candidate, 0, online)
+	}
+	limit := w.nearbyCap()
 	for p := range w.players {
-		if p.seq != 0 {
-			p.publish(now, online, p.nearest(grid, scratch, &w.hunt), hd, w.hunt.view(p, now))
+		if p.seq == 0 {
+			continue
+		}
+		near := p.nearest(w.grid, w.scratch, &w.hunt, limit)
+		hunt := w.hunt.view(p, now)
+		if p.binEnabled {
+			p.publishBin(w, now, online, near, hd, hunt)
+		} else {
+			p.publish(now, online, near, hd, hunt)
 		}
 	}
+	clear(w.scratch[:cap(w.scratch)])
+	w.scratch = w.scratch[:0]
 	w.mu.Unlock()
 	w.diag.tick(time.Now(), online)
 }

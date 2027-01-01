@@ -42,6 +42,14 @@ func main() {
 		limit = n
 	}
 	w := &world{players: make(map[*player]struct{})}
+	if s := os.Getenv("NEARBY_LIMIT"); s != "" {
+		n, err := strconv.Atoi(s)
+		if err != nil || n < 1 || n > nearbyLimit {
+			slog.Error("NEARBY_LIMIT must be an integer between 1 and 100")
+			os.Exit(1)
+		}
+		w.nearbyMax = n
+	}
 	server := &http.Server{
 		Addr:              ":" + port,
 		Handler:           w.handler(limit, os.Getenv("ALLOWED_ORIGINS")),
@@ -164,11 +172,17 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 		kind := websocket.TextMessage
 		select {
 		case message = <-p.out:
+			if len(message) > 0 && message[0] == worldBinVersion {
+				kind = websocket.BinaryMessage
+			}
 		default:
 			select {
 			case <-done:
 				return nil
 			case message = <-p.out:
+				if len(message) > 0 && message[0] == worldBinVersion {
+					kind = websocket.BinaryMessage
+				}
 			case message = <-chat:
 			case message = <-voice:
 				kind = websocket.BinaryMessage
@@ -216,7 +230,7 @@ func (w *world) readLoop(conn *websocket.Conn, p *player) string {
 			return "rate_limit"
 		}
 		if bytes.HasPrefix(bytes.TrimSpace(data), []byte("{")) {
-			if !w.handleProfile(p, data) && !w.handleActivity(p, data, now) && !w.handleVoiceOpt(p, data) && !w.handleTeam(p, data, now) && !w.handleCar(p, data, now) && !w.handleHunt(p, data, now) {
+			if !w.handleProfile(p, data) && !w.handleActivity(p, data, now) && !w.handleVoiceOpt(p, data) && !w.handleTeam(p, data, now) && !w.handleBinOpt(p, data) && !w.handleCar(p, data, now) && !w.handleHunt(p, data, now) {
 				w.chat(p, data, now)
 			}
 			continue

@@ -426,6 +426,10 @@ When configured, the opening screen checks `GET /healthz` with a four-second tim
 
 The server assigns temporary IDs, validates movement against the limits in `src/room-wire.js`, and keeps the newest pose per socket in memory. Movement is client-reported. The server controls visibility and membership. Every 100 ms it searches nearby grid cells for the closest players, favoring visible avatars over those on another floor in Red Gym or overlapping the camera. Unchanged views get a heartbeat every five seconds. Slow connections can queue only one snapshot. Silent players expire after 30 seconds. A restart clears the campus and connected browsers retry with fresh IDs.
 
+Public Campus starts in JSON. If the server advertises `"bin":true` and the browser opts in, movement switches to binary v2 deltas. Older browsers and servers continue using JSON. This does not change Friend Rooms. Deploy the Go service separately to enable the new format.
+
+The closest 20 players within 40 m, fast vehicles and participants in the same Prop Hunt round can update every 100 ms. Other moving players normally update every 200 ms, or every 500 ms for distant players and those lower in the distance ranking. Stops, starts and sharp turns can arrive sooner. These intervals describe server scheduling. Network delays and interpolation affect when motion appears on screen.
+
 The first public snapshot advertises profile support with a `profiles` map. Updated clients send their optional nickname and character separately from movement. Changes and resets are sent to nearby players, including stationary ones. The public server holds the latest choice only for the life of that connection. Private room overrides expire with the seat. Apply `drizzle/0001_room_profiles.sql` before switching to the new room worker.
 
 Support for shared food is negotiated separately through an optional `activities` map. The public server only receives changes to the activity code. Private room updates include the code when the activity changes. Apply `drizzle/0002_room_activities.sql` after the profile migration before updating the room worker. Clients on older servers still support the previous features. Release the public Go service manually during a quiet period. Replacing it disconnects active players.
@@ -439,6 +443,15 @@ go test -race ./...
 go run ./cmd/load -players 20 -chat
 go run ./cmd/load -chat
 go run ./cmd/load -dense -chat
+```
+
+To compare JSON and binary v2 on the updated service, run each pair twice in opposite order. Check the chat count, failed players and bandwidth. Compare visible pose age on the all-moving runs, since stationary players send less frequent heartbeats.
+
+```sh
+go run ./cmd/load -players 100 -chat
+go run ./cmd/load -players 100 -chat -binary
+go run ./cmd/load -players 100 -chat -stationary 50
+go run ./cmd/load -players 100 -chat -stationary 50 -binary
 ```
 
 #### Server health and logs
