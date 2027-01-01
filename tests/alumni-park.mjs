@@ -78,10 +78,10 @@ for(const mesh of [park.solidMesh,park.signMesh]){
 assert(box.min.x>muMaxX+1.2,`Alumni Park (${box.min.x.toFixed(2)}) overlaps Memorial Union (${muMaxX.toFixed(2)})`);
 assert(box.max.x<rgMinX-9.0,`Alumni Park (${box.max.x.toFixed(2)}) overlaps Red Gym (${rgMinX.toFixed(2)})`);
 
-// Keep geometry budget tight (< 12,000 triangles total across both meshes).
+// Keep geometry budget tight (< 13,000 triangles total across both meshes).
 const solidTris=park.solidMesh.geometry.index.count/3;
 const signTris=park.signMesh.geometry.index.count/3;
-assert(solidTris<10500&&signTris<800,`Triangle budget exceeded: solid=${solidTris}, sign=${signTris}`);
+assert(solidTris<12500&&signTris<800,`Triangle budget exceeded: solid=${solidTris}, sign=${signTris}`);
 
 // Verify fountain water tiles (-58) and signage/exhibit tiles (-59, -60) are present.
 const solidTiles=new Set(park.solidMesh.geometry.attributes.tile.array);
@@ -133,39 +133,26 @@ assert.equal(solidClass.skip,undefined);
 assert.equal(signClass.kind,13);
 assert.equal(signClass.skip,undefined);
 
-// 6. Welcome Plaza GPU spray: active in clear weather, frozen on reduced-motion,
-//    disabled cleanly in winter / snow, and culled at distance.
+// 6. Welcome Plaza fountain uses calm sheet-flow over carved granite (NO vertical spray arcs).
+//    Verify Hagenah spray remains untouched and no spray points exist at Alumni Park.
 const camera=new T.PerspectiveCamera();
 const spray=createSpray(scene,light);
-const alumniSpray=spray.alumniPoints;
-assert.equal(scene.getObjectByName('Alumni Park fountain spray'),alumniSpray);
-camera.position.set(fx,4.5,fz+5);
-spray.update(camera,6.5,720,false);
-assert.equal(alumniSpray.visible,true);
-assert.equal(alumniSpray.geometry.drawRange.count,1400);
-assert.equal(alumniSpray.material.uniforms.t.value,6.5);
-assert.ok(alumniSpray.material.uniforms.plantWind.value.length()>0);
-
-// Reduced motion freezes time and wind cleanly.
-spray.update(camera,9.2,720,true);
-assert.equal(alumniSpray.visible,true);
-assert.equal(alumniSpray.material.uniforms.t.value,0);
-assert.equal(alumniSpray.material.uniforms.plantWind.value.length(),0);
-
-// Winter snow / bare-winter season shuts fountain spray off cleanly.
-light.u.climate.value.z=.35;
-spray.update(camera,10,720,false);
-assert.equal(alumniSpray.visible,false,'Spray must turn off in snow');
-light.u.climate.value.z=0;
-light.u.foliageYear.value.x=.8;
-spray.update(camera,10,720,false);
-assert.equal(alumniSpray.visible,false,'Spray must turn off in winter');
-
-// Restores in fall/summer and culls beyond range.
-light.u.foliageYear.value.x=0;
-camera.position.set(fx,4.5,fz+95);
-spray.update(camera,11,720,false);
-assert.equal(alumniSpray.visible,false,'Spray must cull when distant');
+assert.equal(scene.getObjectByName('Alumni Park fountain spray'),undefined,'Welcome Plaza fountain must not have shooting spray jets');
+assert.equal(spray.alumniPoints,undefined);
+assert.equal(scene.getObjectByName('Hagenah fountain spray'),spray.points);
+// Verify low, wide sculpted silhouette height above the plaza (<= 0.48 m at center crest).
+const fPos=park.solidMesh.geometry.attributes.position;
+const fTile=park.solidMesh.geometry.attributes.tile;
+let maxFountainY=-Infinity,minFountainY=Infinity;
+for(let i=0;i<fTile.count;i++){
+  if(fTile.getX(i)===welcomeFountain.tile){
+    const y=fPos.getY(i);
+    maxFountainY=Math.max(maxFountainY,y);
+    minFountainY=Math.min(minFountainY,y);
+  }
+}
+assert(maxFountainY-fy>.38&&maxFountainY-fy<.48,'Fountain crown height out of range: '+(maxFountainY-fy));
+assert(minFountainY-fy<.06,'Fountain outer edge should taper flush with plaza: '+(minFountainY-fy));
 
 console.log('Alumni Park verified:',{
   solidTris,signTris,

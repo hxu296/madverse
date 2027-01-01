@@ -10,12 +10,14 @@ export const ALUMNI_GLOW_TILE=-60;
 
 export const ALUMNI_CENTER={x:81.5,z:86.0,cullRadius:168};
 
-// Welcome Plaza circular carved dark-granite ripple fountain (OSM area 805).
+// Welcome Plaza circular carved 30,000-lb single-block dark-granite ripple fountain
+// (OSM area 805): low, wide sculptural ripple profile with a large flush glossy black
+// UW Crest medallion and thin sheet-flow water (no vertical spray jets).
 export const welcomeFountain={
   x:77.70,z:112.05,y:2.87,
-  apron:2.48,radius:1.98,
-  rimTop:.38,crownTop:.59,crownRadius:.56,
-  nozzleRadius:.62,nozzle:.615,water:.36,
+  apron:2.58,radius:2.20,
+  crownTop:.43,crownRadius:.70,
+  bezelOuter:.745,
   tile:-58
 };
 
@@ -96,7 +98,7 @@ export const ALUMNI_BENCHES=[
 // Warm architectural night illumination points for lamp-field baking & soft night glow.
 export const ALUMNI_NIGHT_LIGHTS=[
   {x:welcomeFountain.x,z:welcomeFountain.z,height:1.15,power:.48,glow:.85},
-  {x:82.25,z:105.45,height:1.45,power:.55,glow:.90},
+  {x:82.25,z:105.35,height:1.35,power:1.05,glow:1.10},
   {x:ALUMNI_KIOSK.x,z:ALUMNI_KIOSK.z,height:2.80,power:.38,glow:.72},
   {x:ALUMNI_PYLONS[0].x,z:ALUMNI_PYLONS[0].z,height:2.15,power:.42,glow:.75},
   {x:ALUMNI_PYLONS[1].x,z:ALUMNI_PYLONS[1].z,height:2.15,power:.42,glow:.75},
@@ -200,8 +202,8 @@ export function gradeWelcomePlaza(w){
     for(let j=Math.floor((z-b-6)/2);j<=(z-b+6)/2;j++){
       for(let i=Math.floor((x-a-6)/2);i<=(x-a+6)/2;i++){
         const radius=Math.hypot(a+2*i-x,b+2*j-z);
-        if(radius>=5.4)continue;
-        const t=clamp((radius-2.8)/2.6),k=j*w.cols+i;
+        if(radius>=5.8)continue;
+        const t=clamp((radius-3.1)/2.7),k=j*w.cols+i;
         w.elevation[k]=Math.round(y*100+(w.elevation[k]-y*100)*t*t*(3-2*t))
       }
     }

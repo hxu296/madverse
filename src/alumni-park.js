@@ -16,13 +16,13 @@ import {
 
 export {ALUMNI_SIGN_TILE,ALUMNI_GLOW_TILE};
 
-const LIMESTONE=0xded3be;
-const LIMESTONE_WARM=0xd6c9b0;
-const COPING=0xede4d3;
-const COPING_EDGE=0xd9cdb8;
-const GRANITE_LIGHT=0xc5c2bc;
-const GRANITE_DARK=0x1e2124;
-const GRANITE_GROOVE=0x121417;
+const LIMESTONE=0xf0e6d2;
+const LIMESTONE_WARM=0xe7dac2;
+const COPING=0xf7efe0;
+const COPING_EDGE=0xebe0cb;
+const GRANITE_LIGHT=0xd2cec6;
+const GRANITE_DARK=0x1b1e21;
+const GRANITE_GROOVE=0x0f1114;
 const STEEL=0xcfd4d4;
 const DARK_STEEL=0x2d3136;
 const BRONZE=0x6e5942;
@@ -129,33 +129,6 @@ function uvOf(rect){
   return [px/ATLAS_W,1-(py+ph)/ATLAS_H,pw/ATLAS_W,ph/ATLAS_H]
 }
 
-function drawStoneGrain(g,x,y,w,h,seed){
-  const r=random(seed);
-  const grad=g.createLinearGradient(x,y,x,y+h);
-  grad.addColorStop(0,'#e2d8c5');
-  grad.addColorStop(.5,'#dad0bc');
-  grad.addColorStop(1,'#cec3ae');
-  g.fillStyle=grad;
-  g.fillRect(x,y,w,h);
-  // Subtle horizontal & vertical honed ashlar limestone joints
-  g.strokeStyle='rgba(128,118,100,0.22)';
-  g.lineWidth=2;
-  for(let row=1;row<=2;row++){
-    const yy=y+row*(h/3);
-    g.beginPath();g.moveTo(x,yy);g.lineTo(x+w,yy);g.stroke();
-  }
-  for(let col=1;col<6;col++){
-    const xx=x+col*(w/6);
-    g.beginPath();g.moveTo(xx,y);g.lineTo(xx,y+h);g.stroke();
-  }
-  // Fine mineral grain speckles
-  for(let i=0;i<900;i++){
-    const gx=x+r()*w,gy=y+r()*h,sz=1+r()*3;
-    g.fillStyle=r()>.5?'rgba(255,250,240,0.12)':'rgba(105,94,76,0.10)';
-    g.fillRect(gx,gy,sz,sz)
-  }
-}
-
 function drawMotif(g,cx,cy,r,motif,accent){
   g.save();
   g.translate(cx,cy);
@@ -221,38 +194,38 @@ function createAlumniAtlas(){
   const g=c.getContext('2d');
   g.clearRect(0,0,ATLAS_W,ATLAS_H);
 
-  // 1. East Limestone Entrance Sign Wall: UW Crest + "ALUMNI PARK"
+  // 1. East Limestone Entrance Sign Wall: Transparent alpha cutout so ONLY the
+  // dimensional UW Crest medallion, crimson "ALUMNI", and charcoal "PARK" letters
+  // sit directly on the bare warm Indiana limestone wall (no rectangular backing box!).
   {
     const [x,y,w,h]=RECT.signWall;
-    drawStoneGrain(g,x,y,w,h,11801);
-    // Warm architectural uplight gradient subtly baked into lower edge
-    const wash=g.createLinearGradient(x,y+h,x,y);
-    wash.addColorStop(0,'rgba(255,244,224,0.12)');
-    wash.addColorStop(1,'rgba(0,0,0,0.03)');
-    g.fillStyle=wash;g.fillRect(x,y,w,h);
-    // Left UW Crest medallion on recessed dark bronze disc
-    const cx=x+172,cy=y+h*.50,cr=86;
-    g.fillStyle='rgba(24,20,16,0.22)';
-    g.beginPath();g.arc(cx+5,cy+6,cr+8,0,TAU);g.fill();
-    g.fillStyle='#2a2724';
-    g.beginPath();g.arc(cx,cy,cr+5,0,TAU);g.fill();
-    g.strokeStyle='#b69b65';g.lineWidth=4;g.stroke();
-    drawUWCrest(g,cx,cy,cr*.90);
+    // Keep background completely transparent (alpha = 0).
+    // Left UW Crest shield medallion directly on the stone wall
+    const cx=x+176,cy=y+h*.50,cr=88;
+    // Crisp dark metallic shield backing rim for subtle 3D dimensional depth
+    g.fillStyle='#2a241d';
+    g.beginPath();g.arc(cx+5,cy+6,cr*.94,0,TAU);g.fill();
+    g.fillStyle='#24211e';
+    g.beginPath();g.arc(cx,cy,cr*.92,0,TAU);g.fill();
+    g.strokeStyle='#c9ad68';g.lineWidth=4;g.stroke();
+    drawUWCrest(g,cx,cy,cr*.88);
 
-    // Bold architectural raised lettering: "ALUMNI" (Badger Crimson) + "PARK" (Dark Charcoal)
+    // Dimensional architectural lettering directly on the limestone:
+    // "ALUMNI" (Badger Crimson) + "PARK" (Deep Architectural Charcoal)
     g.textBaseline='middle';g.textAlign='left';
-    g.font='800 132px "Helvetica Neue", "Arial Narrow", "Liberation Sans", sans-serif';
-    const baseY=y+h*.52,startX=x+314;
-    // Drop shadow for physical raised-letter depth
-    g.fillStyle='rgba(38,30,22,0.34)';
-    g.fillText('ALUMNI',startX+5,baseY+6);
+    g.font='800 138px "Helvetica Neue", "Arial Narrow", "Liberation Sans", sans-serif';
+    const baseY=y+h*.52,startX=x+306;
     const alumniW=g.measureText('ALUMNI').width;
-    g.fillText('PARK',startX+alumniW+34+5,baseY+6);
+    // Crisp solid dark edge-bevel behind letters (alpha=1 so it survives alpha cutoff cleanly)
+    g.fillStyle='#3b2c24';
+    g.fillText('ALUMNI',startX+4,baseY+5);
+    g.fillStyle='#121315';
+    g.fillText('PARK',startX+alumniW+30+4,baseY+5);
 
     g.fillStyle='#b30c18';
     g.fillText('ALUMNI',startX,baseY);
-    g.fillStyle='#212326';
-    g.fillText('PARK',startX+alumniW+34,baseY);
+    g.fillStyle='#1e2023';
+    g.fillText('PARK',startX+alumniW+30,baseY);
   }
 
   // 2. Welcome Plaza Fountain Central Circular UW Crest Medallion
@@ -406,34 +379,41 @@ function addBoardQuad(m,a,b,c,d,rect,tile){
   m.quad(a,b,c,d,0xffffff,tile,uw,vh,u,v)
 }
 
-// 1. Welcome Plaza Circular Carved Dark-Granite Ripple Fountain (OSM area 805).
+// 1. Welcome Plaza Circular Carved 30,000-lb Single-Block Granite Ripple Sculpture.
+// Low, wide, sleek profile (height 0.43 m across 4.4 m diameter) with 4 sharp
+// concentric carved ripple ridges, a large flush glossy black UW Crest medallion,
+// brushed stainless-steel inner collar ring, recessed perimeter drain slot, and
+// calm sheet-flow water (ZERO vertical jets or raised nozzles).
 function buildWelcomeFountain(solid,signs){
-  const {x,y,z,apron,radius,crownRadius,crownTop,nozzleRadius,tile}=welcomeFountain;
+  const {x,y,z,apron,radius,crownRadius,crownTop,bezelOuter,tile}=welcomeFountain;
   solid.at(x,y,z);
-  const seg=56;
+  const seg=64;
   const pt=(i,r,h)=>[Math.sin(TAU*i/seg)*r,h,Math.cos(TAU*i/seg)*r];
+  const drainOuter=radius+.075;
 
-  // Flush light-granite circular plaza apron ring & bevel
+  // Flush light-granite/concrete outer apron & crisp recessed dark perimeter drain slot
   for(let i=0;i<seg;i++){
-    const c=i%4<2?GRANITE_LIGHT:shade(GRANITE_LIGHT,.96);
-    solid.quad(pt(i,apron,.012),pt(i+1,apron,.012),pt(i+1,radius,.016),pt(i,radius,.016),c,37,.4,.4,i*.25,0,[0,1,0]);
-    solid.quad(pt(i,apron,-.08),pt(i+1,apron,-.08),pt(i+1,apron,.012),pt(i,apron,.012),0x98948c,37,.4,.15);
-    // Recessed dark perimeter catch-basin drain groove
-    solid.quad(pt(i,radius,.016),pt(i+1,radius,.016),pt(i+1,radius-.08,.075),pt(i,radius-.08,.075),GRANITE_GROOVE,0);
+    const c=i%4<2?GRANITE_LIGHT:shade(GRANITE_LIGHT,.97);
+    solid.quad(pt(i,apron,.008),pt(i+1,apron,.008),pt(i+1,drainOuter,.010),pt(i,drainOuter,.010),c,37,.4,.4,i*.25,0,[0,1,0]);
+    solid.quad(pt(i,apron,-.08),pt(i+1,apron,-.08),pt(i+1,apron,.008),pt(i,apron,.008),0x9e9a92,37,.4,.15);
+    // Clean recessed perimeter drain slot around the outer edge of the granite block
+    solid.quad(pt(i,drainOuter,.010),pt(i+1,drainOuter,.010),pt(i+1,radius,-.015),pt(i,radius,-.015),GRANITE_GROOVE,0);
+    solid.quad(pt(i,radius,-.015),pt(i+1,radius,-.015),pt(i+1,radius,.034),pt(i,radius,.034),GRANITE_DARK,0);
   }
 
-  // Sculpted concentric 5-ripple carved dark charcoal-black granite body.
-  // Tagged with welcomeFountain.tile (-58) so the WebGL 2 & WebGPU ripple-water
-  // shaders coat the carved granite rings with animated flowing water & reflections.
-  const rings=26;
+  // Low, wide sculpted concentric 4-ripple carved dark-granite body.
+  // Tagged with welcomeFountain.tile (-58) so the WebGL 2 & WebGPU dual-finish
+  // shaders render alternating mirror-black wet troughs and honed speckled grey crests.
+  const rings=36;
   const profile=[];
   for(let k=0;k<=rings;k++){
-    const t=k/rings; // 0 = outer rim, 1 = inner crown bezel
-    const r=radius-.08+(crownRadius+.07-(radius-.08))*t;
-    const baseH=.075+.505*Math.pow(t,.72);
-    // 5 sculptural concentric carved granite ripple crests (fading smoothly at ends)
+    const t=k/rings; // 0 = inner stainless collar (bezelOuter), 1 = outer granite rim (radius)
+    const r=bezelOuter+(radius-bezelOuter)*t;
+    // Sleek low broad cone tapering cleanly to flush at the outer perimeter
+    const baseH=crownTop*(1-t)*(1-.12*t)+.032*t;
+    // 4 crisp broad concentric carved ripple waves radiating outward from the medallion
     const env=Math.sin(t*PI);
-    const wave=.019*env*Math.cos(t*5*TAU);
+    const wave=.021*env*Math.cos(t*4*TAU-.55);
     profile.push([r,baseH+wave])
   }
   const start=solid.tile.length;
@@ -441,14 +421,13 @@ function buildWelcomeFountain(solid,signs){
     const [r,h]=profile[k];
     const [r0,h0]=profile[Math.max(0,k-1)],[r1,h1]=profile[Math.min(rings,k+1)];
     const dr=r1-r0,dh=h1-h0;
-    // Outward-upward normal of the carved ripple ring
-    const nr=dh,ny=-dr;
+    // Outward-upward normal of each sculpted concentric granite ripple ring
+    const nr=-dh,ny=dr;
     const inv=1/Math.hypot(nr,ny)||1;
     for(let i=0;i<=seg;i++){
       const ang=TAU*i/seg,sa=Math.sin(ang),ca=Math.cos(ang);
       const n=[sa*nr*inv,ny*inv,ca*nr*inv];
-      const shadeRing=.88+.14*Math.sin(k/rings*5*TAU);
-      solid.v([sa*r,h,ca*r],n,shade(GRANITE_DARK,shadeRing),i/seg,k/rings,tile);
+      solid.v([sa*r,h,ca*r],n,[1,1,1],i/seg,k/rings,tile);
       if(k&&i){
         const idx=start+k*(seg+1)+i;
         solid.idx.push(idx-seg-2,idx-1,idx,idx-seg-2,idx,idx-seg-1)
@@ -456,26 +435,21 @@ function buildWelcomeFountain(solid,signs){
     }
   }
 
-  // Brushed stainless-steel central crown bezel ring + 12 radial bronze jet nozzles
-  solid.cyl(0,crownTop-.012,0,crownRadius+.075,.046,STEEL,40,crownRadius+.065,0,true);
-  solid.cyl(0,crownTop-.002,0,crownRadius+.025,.032,0x8d9396,40,crownRadius+.015,0,true);
-  for(let j=0;j<12;j++){
-    const ang=TAU*j/12;
-    solid.cyl(Math.sin(ang)*nozzleRadius,crownTop+.012,Math.cos(ang)*nozzleRadius,.018,.026,BRONZE,6,.014)
-  }
+  // Sleek thin brushed stainless-steel ring encircling the flush central UW Crest medallion
+  solid.ring(0,crownTop+.012,0,crownRadius+.024,.020,STEEL,52,8,'xz');
+  solid.cyl(0,crownTop-.006,0,bezelOuter+.012,.038,0x494e52,48,bezelOuter,0,true);
   solid.at();
 
-  // Central circular UW-Madison Crest Medallion (in signage Batch, facing straight up,
-  // oriented so the "W" faces south toward Langdon Street visitors!).
-  signs.at(x,y+crownTop+.017,z);
+  // Large flush glossy black circular UW-Madison Crest Medallion (radius 0.70 m,
+  // facing straight up with the crimson & gold "W" shield oriented toward Langdon St).
+  signs.at(x,y+crownTop+.015,z);
   const [u0,v0,uw,vh]=uvOf(RECT.crestDisc);
   const base=signs.tile.length;
   signs.v([0,0,0],[0,1,0],[1,1,1],u0+uw*.5,v0+vh*.5,ALUMNI_SIGN_TILE);
-  const discSeg=36;
+  const discSeg=44;
   for(let i=0;i<=discSeg;i++){
     const ang=TAU*i/discSeg;
     const dx=Math.cos(ang),dz=Math.sin(ang);
-    // North (-Z) maps to top of crest rect (v0+vh), South (+Z) to bottom (v0).
     const u=u0+uw*(.5+.47*dx);
     const v=v0+vh*(.5-.47*dz);
     signs.v([dx*crownRadius,0,dz*crownRadius],[0,1,0],[1,1,1],u,v,ALUMNI_SIGN_TILE);
@@ -550,24 +524,29 @@ function addPlanterFoliage(solid,corners,soilY,seed,skipPoint){
     if(skipPoint&&Math.hypot(x-skipPoint[0],z-skipPoint[1])<.95)continue;
     const kind=i%3;
     if(kind===0){
-      // Sculptural autumn ornamental bush (crimson / russet / deep green mounds)
-      const col=[0x7d2922,0x3f5b2d,0x9e3528,0x4c6835][Math.floor(r()*4)];
-      const rx=.28+r()*.22,ry=.26+r()*.22,rz=.28+r()*.22;
-      solid.oval(x,soilY+ry*.65,z,rx,ry,rz,shade(col,.88+.24*r()),8,5,41);
-    }else if(kind===1){
-      // Ornamental tawny switchgrass fan blades
-      const blades=5,h=.42+r()*.36;
-      const grassCol=r()>.4?0xb5965d:0x6d7d44;
+      // Airy autumn ornamental grasses & tawny switchgrass plumes
+      const blades=6,h=.46+r()*.36;
+      const grassCol=r()>.35?0xbda16a:0x76854d;
       for(let k=0;k<blades;k++){
-        const a=r()*TAU,lean=.18+r()*.24,w=.048;
+        const a=r()*TAU,lean=.22+r()*.26,w=.042;
         const dx=Math.cos(a),dz=Math.sin(a),px=-dz*w,pz=dx*w;
         const tip=[x+dx*lean,soilY+h,z+dz*lean];
-        solid.tri([x-px,soilY,z-pz],[x+px,soilY,z+pz],tip,shade(grassCol,.85+.3*r()),0)
+        solid.tri([x-px,soilY,z-pz],[x+px,soilY,z+pz],tip,shade(grassCol,.88+.24*r()),0)
       }
+    }else if(kind===1){
+      // Low ornamental shrub with warm autumn foliage / crimson rose accents
+      const col=[0x4d6b38,0x8b2c2a,0x587241,0xa83634][Math.floor(r()*4)];
+      const rx=.24+r()*.18,ry=.22+r()*.18,rz=.24+r()*.18;
+      solid.oval(x,soilY+ry*.62,z,rx,ry,rz,shade(col,.92+.20*r()),7,4,41);
     }else{
-      // Compact dark boxwood / flowering accent tuft
-      const col=r()>.45?0x3b592c:0xb2303c;
-      solid.oval(x,soilY+.18,z,.24+r()*.14,.20+r()*.12,.24+r()*.14,shade(col,.9+.2*r()),7,4,41)
+      // Fine ornamental fountain-grass cluster
+      const blades=5,h=.34+r()*.26;
+      const grassCol=r()>.4?0xc4a975:0x667942;
+      for(let k=0;k<blades;k++){
+        const a=r()*TAU,lean=.18+r()*.22,w=.038;
+        const dx=Math.cos(a),dz=Math.sin(a),px=-dz*w,pz=dx*w;
+        solid.tri([x-px,soilY,z-pz],[x+px,soilY,z+pz],[x+dx*lean,soilY+h,z+dz*lean],shade(grassCol,.9+.2*r()),0)
+      }
     }
   }
 }
