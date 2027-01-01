@@ -29,6 +29,26 @@ const programs=new Map([
   [868538168,(x,y,z)=>y<11.8?4:0], // Badger Books / Gilman Corner
   [420979672,(x,y,z)=>z<252&&y<11.8?(x<579?4:14):0], // State St Bookshop / Artisan Roasters
   [875584144,(x,y,z)=>z<254&&y<11.8?14:0], // Corner Cafe (State & Gorham)
+  // University Avenue corridor retail & dining ground-floor interiors
+  [153063316,(_,y,z,base)=>y<base+4.3?13:y<base+11.7?7:0], // University Square arcade + SAC
+  [102376944,(_,y,z,base)=>y<base+5.2?11:0], // Varsity Campus Apartments
+  [1428213579,(_,y,z,base)=>y<base+5.2?13:0], // 650 University Ave
+  [102376950,(_,y,z,base)=>y<base+5.3?14:0], // 636 University Ave / Liquid
+  [875584141,()=>14], // Estacion Inka
+  [875584140,(_,y,z,base)=>y<base+4.3?14:0], // 612 University Ave (Sushi Express)
+  [875584139,()=>14], // A8 China
+  [875584138,(_,y,z,base)=>y<base+4.3?14:0], // 604 University Ave
+  [875584137,(_,y,z,base)=>y<base+4.3?14:0], // Wando's Bar & Grill
+  [103242254,(_,y,z,base)=>y<base+4.5?7:0], // Fluno Center lobby & Smitty's
+  [102744374,()=>14], // Vintage Spirits & Grill
+  [102291502,(_,y,z,base)=>y<base+4.4?11:0], // The Eleanor (Poke It Up / cafes)
+  [682541526,(_,y,z,base)=>y<base+4.0?11:0], // 528 University Ave prow
+  [682541525,(_,y,z,base)=>y<base+4.2?14:0], // 522 University Ave noodle house
+  [102381301,(_,y,z,base)=>y<base+4.5?13:0], // Gilman Plaza
+  [102381303,(_,y,z,base)=>y<base+4.2?14:0], // Cheba Hut
+  [422842901,(_,y,z,base)=>y<base+5.2?11:0], // The James retail podium
+  [159531184,(_,y,z,base)=>y<base+4.0?7:0], // The Crossing
+  [153640715,()=>7], // St. Francis House chapel
 ]);
 export function dressWindows(m,id,start,base){
   const select=programs.get(id);
