@@ -35,6 +35,8 @@ struct BuckySample {
   color: vec3f,
   normal: vec3f,
   rough: f32,
+  gloss: f32,
+  ao: f32,
   sheen: vec2f,
 }
 
@@ -50,7 +52,7 @@ fn buckyMicroPlush(p: vec3f, scale: f32, fade: f32) -> vec2f {
 fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
   // Overhead 3D crimson-and-white Wisconsin Motion "W" sign shares specialized pipeline 66.
   if (obj.extra.y > 0.5) {
-    return BuckySample(i.tint, nIn, 0.44, vec2f(0.08, 0.0));
+    return BuckySample(i.tint, nIn, 0.44, 0.36, 1.0, vec2f(0.08, 0.0));
   }
   var n = nIn;
   let fade = 1.0 - smoothstep(3.5, 26.0, dist);
@@ -61,6 +63,7 @@ fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
   let rz = i.local.z;
 
   var rough = 0.93;
+  var gloss = 0.07;
   var fuzz = 0.32;
   var softWrap = 0.16;
   var bumpStrength = 0.0046;
@@ -72,19 +75,21 @@ fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
   let isSweater = ry >= 0.72 && ry <= 1.34;
 
   if (isNose) {
-    rough = 0.28; fuzz = 0.03; softWrap = 0.02; bumpStrength = 0.0012;
+    rough = 0.28; gloss = 0.85; fuzz = 0.03; softWrap = 0.02; bumpStrength = 0.0012;
   } else if (isEye) {
     let blink = obj.extra.x;
     let lid = smoothstep(1.69 - blink * 0.06, 1.71 - blink * 0.06, ry);
     base = mix(base, vec3f(0.19, 0.10, 0.05), lid * blink);
     rough = mix(0.22, 0.88, lid * blink);
+    gloss = mix(0.92, 0.10, lid * blink);
     fuzz = 0.0; softWrap = 0.0; bumpStrength = 0.0;
   } else if (isShoe) {
-    rough = 0.56; fuzz = 0.05; softWrap = 0.04; bumpStrength = 0.0020; bumpScale = 2.0;
+    rough = 0.56; gloss = 0.36; fuzz = 0.05; softWrap = 0.04; bumpStrength = 0.0020; bumpScale = 2.0;
   } else if (isSweater) {
-    rough = 0.88; fuzz = 0.22; softWrap = 0.10; bumpStrength = 0.0032; bumpScale = 1.75;
+    rough = 0.88; gloss = 0.11; fuzz = 0.22; softWrap = 0.10; bumpStrength = 0.0032; bumpScale = 1.75;
   }
 
+  var ao = 1.0;
   let mp = buckyMicroPlush(i.local, bumpScale, fade);
   let dp = dpdx(i.world);
   let dq = dpdy(i.world);
@@ -98,24 +103,23 @@ fn buckySurface(i: Vary, nIn: vec3f, dist: f32) -> BuckySample {
       let slope = (a * dhx + b * dhy) / det;
       n = normalize(n - clamp(slope * (bumpStrength * fade), vec3f(-0.22), vec3f(0.22)));
     }
-    base *= 0.94 + 0.08 * saturate(mp.x + 0.5);
+    ao *= 0.94 + 0.08 * saturate(mp.x + 0.5);
   }
-  return BuckySample(base, n, rough, vec2f(softWrap, fuzz));
+  return BuckySample(base, n, rough, gloss, ao, vec2f(softWrap, fuzz));
 }
 
-fn buckyVelvet(lin: vec3f, n: vec3f, view: vec3f, sunDir: vec3f, sh: f32, sheen: vec2f) -> vec3f {
-  let day = 1.0 - frame.climate.w;
-  let sunScale = keyRadiance();
+fn buckyVelvetDisplay(base: vec3f, n: vec3f, view: vec3f, sunDir: vec3f, sh: f32, sheen: vec2f) -> vec3f {
+  let night = frame.climate.w;
+  let late = (1.0 - smoothstep(0.275637, 0.601815, sunDir.y)) * (1.0 - frame.weather.w) * (1.0 - frame.climate.x);
   var out = vec3f(0.0);
   if (sheen.x > 0.001) {
     let wrapN = saturate((dot(n, sunDir) + 0.45) / 1.45);
-    out += lin * sheen.x * wrapN * (0.08 + 0.12 * sh) * sunScale;
+    out += base * sheen.x * wrapN * (0.12 + 0.16 * sh) * (1.0 - 0.65 * night);
   }
-  if (sheen.y > 0.001 && day > 0.001) {
-    let late = 1.0 - smoothstep(0.275637, 0.601815, sunDir.y);
-    let fres = pow(1.0 - saturate(dot(view, n)), 2.6);
-    let rimTint = mix(vec3f(0.92, 0.86, 0.78), vec3f(1.0, 0.83, 0.62), late);
-    out += sheen.y * fres * rimTint * (0.07 + 0.16 * sh) * sunScale * day;
+  if (sheen.y > 0.001) {
+    let fres = pow(1.0 - saturate(dot(view, n)), 2.4);
+    let rimTint = mix(vec3f(0.96, 0.93, 0.88), vec3f(1.0, 0.91, 0.79), late);
+    out += sheen.y * fres * rimTint * (0.24 + 0.42 * sh) * (1.0 - 0.68 * night);
   }
   return out;
 }
@@ -179,6 +183,6 @@ fn buckyShadow(i: Vary) -> vec4f {
   let contactAlpha = (1.0 - (1.0 - occ) * (1.0 - penumbra)) * (1.0 - 0.45 * night);
   let alpha = 1.0 - (1.0 - castAlpha) * (1.0 - contactAlpha);
   if (alpha < 0.003) { discard; }
-  return vec4f(0.002, 0.002, 0.004, alpha);
+  return vec4f(0.0015, 0.0018, 0.0035, alpha * (2.0 - alpha));
 }
 `;

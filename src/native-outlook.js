@@ -69,10 +69,17 @@ fn within(p:vec3f)->bool{
   if(p.z>62.46||p.x> -33.04){return false;}
   return p.x>select(-42.42,-46.72,p.z<40.52||(p.z>51.87&&p.z<59.26));
 }
-// The authored window materials output display values. Convert before
-// storing into the native linear HDR target, just like the baked walls.
+// Invert the baked-film indoor transfer (knee 0.62 + sRGB) for Union/Red Gym
+// and use hoursWGSL develop() for College Library so display-authored window
+// scenery round-trips through post-processing with zero luminance drift.
+fn filmInv(c:vec3f)->vec3f{
+  let s=clamp(c,vec3f(0.),vec3f(.9995));
+  let v=select(pow((s+vec3f(.055))/1.055,vec3f(2.4)),s/12.92,s<=vec3f(.04045));
+  let knee=vec3f(.62);
+  return select(v,knee-(vec3f(1.)-knee)*log(max(vec3f(1e-4),(vec3f(1.)-v)/(vec3f(1.)-knee))),v>knee);
+}
 fn linear(c:vec3f)->vec4f{return vec4f(ink(c),1.);}
-fn ink(c:vec3f)->vec3f{return select(c*c,develop(c),obj.extra.w>.5);}
+fn ink(c:vec3f)->vec3f{return select(filmInv(c),develop(c),obj.extra.w>.5);}
 fn haze(color:vec3f,dist:f32,ray:vec3f)->vec3f{
   let fog=hourAir(mix(vec3f(.76,.841,.935),vec3f(.894,.791,.668),obj.extra.x),vec3f(ray.x,0.,ray.z));
   return mix(color,fog,min(.561,max(0.,dist-16.)*.00178));

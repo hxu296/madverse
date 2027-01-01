@@ -96,16 +96,16 @@ const MODE_GATED_KINDS=new Map([
 // Strict, general, zero-waiver parity bars applied uniformly across all
 // auto-discovered Tier 1 shader ops and Tier 2 full-scene viewpoints.
 const TIER1_BAR={
-  minPsnr:18.0,        // ops with >= 256 foreground pixels
-  minSmallPsnr:15.5,   // sub-256 px silhouettes (single-pixel edge sensitivity)
-  maxMae:32,
-  maxSmallMae:35,
-  minRatio:0.62,maxRatio:1.38,           // general (mean luma > 20)
-  minBrightRatio:0.75,maxBrightRatio:1.25 // bright surfaces (mean luma > 100)
+  minPsnr:20.0,        // ops with >= 256 foreground pixels
+  minSmallPsnr:16.0,   // sub-256 px silhouettes (single-pixel edge sensitivity)
+  maxMae:24,
+  maxSmallMae:32,
+  minRatio:0.72,maxRatio:1.28,           // general (mean luma > 20)
+  minBrightRatio:0.85,maxBrightRatio:1.15 // bright surfaces (mean luma > 100)
 };
 const TIER2_BAR={
-  indoor:{minPsnr:22.5,maxMae:16,minRatio:0.85,maxRatio:1.18},
-  outdoor:{minPsnr:17.5,minGeomPsnr:19.0,maxMae:26,minRatio:0.82,maxRatio:1.18,minGeomRatio:0.76,maxGeomRatio:1.20}
+  indoor:{minPsnr:25.5,maxMae:10,minRatio:0.92,maxRatio:1.08},
+  outdoor:{minPsnr:20.0,minGeomPsnr:21.0,minSkyPsnr:25.0,maxMae:14,minRatio:0.90,maxRatio:1.10,minGeomRatio:0.88,maxGeomRatio:1.12}
 };
 
 // Discovery stops for Tier 1 (outdoor stops + every registered interior in INDOORS).
@@ -117,10 +117,15 @@ for(const site of INDOORS){
   if(site.slug==='college')TIER1_INDOOR_STOPS.push({slug:'college',arrival:'second-floor',label:'college-upstairs'});
 }
 
-// Tier 2 canonical viewpoints: outdoor day/sunset/night + all auto-discovered INDOORS.
+// Tier 2 canonical viewpoints: outdoor day/sunset/night + architectural hero
+// exteriors (glass curtain walls, sandstone/rubble masonry, dappled shadows)
+// + all auto-discovered registered interiors in INDOORS.
 const TIER2_VIEWPOINTS=[
   {name:'terrace-day',kind:'outdoor',spot:place('terrace'),time:'morning'},
   {name:'bascom-day',kind:'outdoor',spot:place('bascom'),time:'morning'},
+  {name:'hslc-court',kind:'outdoor',spot:{id:'hslc-court',x:-2426.61,z:-60.82,yaw:269.3,pitch:13.1,mode:'walk'},time:'morning'},
+  {name:'nick-dayton',kind:'outdoor',spot:{id:'nick-dayton',x:94,z:683.3,yaw:248,pitch:7,mode:'walk'},time:'morning'},
+  {name:'liz-waters',kind:'outdoor',spot:{id:'liz-waters',x:-570.1,z:55.5,yaw:0,pitch:9,mode:'walk'},time:'morning'},
   {name:'terrace-sunset',kind:'outdoor',spot:place('terrace'),time:'sunset'},
   {name:'library-night',kind:'outdoor',spot:place('library'),time:'night'},
   ...INDOORS.map(site=>({name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning'}))
@@ -315,10 +320,23 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
       window.requestAnimationFrame=cb=>cb?.name==='update'?-1:origRaf(cb);
       await new Promise(r=>origRaf(()=>origRaf(r)));
 
+      const pinClocks=()=>{
+        g.time=12;
+        g.weatherTick=null;
+        const u=g.light?.u;
+        if(u){
+          if(u.time)u.time.value=12;
+          if(u.weatherTime)u.weatherTime.value=12;
+          if(u.fountainTime)u.fountainTime.value=12;
+        }
+        if(g.weather?.water?.material?.uniforms?.time)g.weather.water.material.uniforms.time.value=12;
+      };
+
       const setTime=async time=>{
         settings.time=time;
         const scene=conditions({time,weather:'clear',season:'fall'},new Date(fixedDate));
-        await g.setOutlook(scene)
+        await g.setOutlook(scene);
+        pinClocks()
       };
 
       // ---- TIER 1: Auto-discovered per-op micro-probes ----
@@ -550,16 +568,16 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         async function visitTier1(locType,loc){
           if(locType==='outdoor'){
             if(g.interior)indoors.leave();
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             await g.arrive(loc,()=>{});
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             g.render(0,{force:true,primed:true})
           }else{
             const site=findSite(loc.slug,loc.arrival);
             if(!site)throw Error('Unknown indoor site '+loc.slug);
             const ok=await indoors.enter(site,loc.arrival?-1:loc.entry);
             if(!ok)throw Error('Failed to enter indoor site '+loc.label);
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             g.render(0,{force:true})
           }
           const scene=g.interior?g.interior.scene:g.scene;
@@ -627,12 +645,12 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
 
         for(const vp of tier2Viewpoints){
           await setTime(vp.time);
-          let rgba,geomMask=null;
+          let rgba,geomMask=null,skyMask=null;
           if(vp.kind==='outdoor'){
             if(g.interior)indoors.leave();
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             await g.arrive(vp.spot,()=>{});
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             g.optics.temporal.reset();
             if(g.native){
               rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true,primed:true}))
@@ -640,8 +658,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
               g.render(0,{force:true,primed:true});
               shotCtx.drawImage(g.canvas,0,0,width,height);
               rgba=new Uint8Array(shotCtx.getImageData(0,0,width,height).data);
-              // Extract an exact non-sky (scene geometry + water) mask by
-              // rendering without the sky dome over two contrasting clears.
+              // Extract exact opaque geometry mask and pure-sky mask (excluding
+              // semi-transparent foliage fringes) by rendering without skyDome
+              // over two contrasting clears.
               const sky=g.weather?.sky,prevBg=g.scene.background,prevVis=sky?.visible;
               if(sky)sky.visible=false;
               try{
@@ -654,9 +673,19 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
                 };
                 const bg0=readBg(0x000000),bg1=readBg(0xff00ff);
                 geomMask=new Uint8Array(width*height);
+                const rawSky=new Uint8Array(width*height);
                 for(let p=0;p<geomMask.length;p++){
                   const i=p*4;
-                  if(Math.abs(bg0[i]-bg1[i])<=2&&Math.abs(bg0[i+1]-bg1[i+1])<=2&&Math.abs(bg0[i+2]-bg1[i+2])<=2)geomMask[p]=1
+                  if(Math.abs(bg0[i]-bg1[i])<=2&&Math.abs(bg0[i+1]-bg1[i+1])<=2&&Math.abs(bg0[i+2]-bg1[i+2])<=2)geomMask[p]=1;
+                  else if(bg0[i]<=12&&bg0[i+1]<=12&&bg0[i+2]<=12&&bg1[i]>=210&&bg1[i+1]<=45&&bg1[i+2]>=210)rawSky[p]=1
+                }
+                // Erode pure sky mask by 2 px so skyPsnr grades true sky & clouds
+                // without 1-2 px semi-transparent tree-leaf fringe contamination.
+                skyMask=new Uint8Array(width*height);
+                for(let y=2;y<height-2;y++)for(let x=2;x<width-2;x++){
+                  const p=y*width+x;
+                  if(rawSky[p]&&rawSky[p-1]&&rawSky[p+1]&&rawSky[p-width]&&rawSky[p+width]&&
+                     rawSky[p-2]&&rawSky[p+2]&&rawSky[p-2*width]&&rawSky[p+2*width])skyMask[p]=1
                 }
               }finally{
                 if(sky)sky.visible=prevVis;
@@ -668,7 +697,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             if(!site)throw Error('Unknown indoor site '+vp.site);
             const ok=await indoors.enter(site,vp.entry??0);
             if(!ok)throw Error('Failed to enter indoor site '+vp.site);
-            g.time=12;g.weatherTick=null;
+            pinClocks();
             g.optics.temporal.reset();
             if(g.native){
               rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true}))
@@ -681,7 +710,8 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
           tier2Results[vp.name]={
             width:g.canvas.width,height:g.canvas.height,
             rgba:toB64(rgba),
-            ...(geomMask?{geomMask:toB64(geomMask)}:{})
+            ...(geomMask?{geomMask:toB64(geomMask)}:{}) ,
+            ...(skyMask?{skyMask:toB64(skyMask)}:{})
           }
         }
       }
@@ -928,8 +958,8 @@ try{
       const small=m.count<256;
       const minPsnr=small?TIER1_BAR.minSmallPsnr:TIER1_BAR.minPsnr;
       const maxMae=small?TIER1_BAR.maxSmallMae:TIER1_BAR.maxMae;
-      const minRatio=stB.mean>100?TIER1_BAR.minBrightRatio:TIER1_BAR.minRatio;
-      const maxRatio=stB.mean>100?TIER1_BAR.maxBrightRatio:TIER1_BAR.maxRatio;
+      const minRatio=stB.mean>100&&!small?TIER1_BAR.minBrightRatio:TIER1_BAR.minRatio;
+      const maxRatio=stB.mean>100&&!small?TIER1_BAR.maxBrightRatio:TIER1_BAR.maxRatio;
       sheetItems.push({key:spec.key,a,b,mask});
 
       tier1Rows.push({
@@ -988,7 +1018,11 @@ try{
       const bar=TIER2_BAR[vp.kind];
       const m=comparePixels(a,b);
       const geomMask=rGL.geomMask?new Uint8Array(Buffer.from(rGL.geomMask,'base64')):null;
+      const skyMask=rGL.skyMask?new Uint8Array(Buffer.from(rGL.skyMask,'base64')):null;
+      let skyCount=0;
+      if(skyMask)for(let p=0;p<skyMask.length;p++)skyCount+=skyMask[p];
       const gm=geomMask?comparePixels(a,b,geomMask):null;
+      const sm=skyMask&&skyCount>=512?comparePixels(a,b,skyMask):null;
       const gStA=geomMask?lumaStats(a,geomMask):null;
       const gStB=geomMask?lumaStats(b,geomMask):null;
       const gRatio=gStB&&gStB.mean>1?gStA.mean/gStB.mean:null;
@@ -997,6 +1031,7 @@ try{
         view:vp.name,
         psnr:`${Number.isFinite(m.psnr)?m.psnr.toFixed(2):'inf'} dB`,
         geomPsnr:gm?`${Number.isFinite(gm.psnr)?gm.psnr.toFixed(2):'inf'} dB`:'—',
+        skyPsnr:sm?`${Number.isFinite(sm.psnr)?sm.psnr.toFixed(2):'inf'} dB`:'—',
         min:`${bar.minPsnr} dB`,
         mae:`${m.mae.toFixed(2)}/255`,
         p95:`${m.p95}/255`,
@@ -1022,6 +1057,9 @@ try{
       }
       if(gm&&bar.minGeomPsnr!=null&&gm.psnr<bar.minGeomPsnr){
         failures.push(`Tier 2 ${vp.name}: non-sky geomPsnr ${gm.psnr.toFixed(2)} dB < ${bar.minGeomPsnr} dB (MAE=${gm.mae.toFixed(2)}/255)`)
+      }
+      if(sm&&bar.minSkyPsnr!=null&&sm.psnr<bar.minSkyPsnr){
+        failures.push(`Tier 2 ${vp.name}: sky/clouds skyPsnr ${sm.psnr.toFixed(2)} dB < ${bar.minSkyPsnr} dB (MAE=${sm.mae.toFixed(2)}/255)`)
       }
       if(gRatio!=null&&bar.minGeomRatio!=null&&(gRatio<bar.minGeomRatio||gRatio>bar.maxGeomRatio)){
         failures.push(`Tier 2 ${vp.name}: non-sky geomRatio ${gRatio.toFixed(2)} outside [${bar.minGeomRatio}, ${bar.maxGeomRatio}]`)

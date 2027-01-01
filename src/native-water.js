@@ -150,7 +150,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
     if(ray.y< -.023||incident<=0.){discard;}
     return vec4f(n,local*fres*(1.-min(wake.z,.746)));
   }
-  let ambient=sqrt(max(vec3f(0.),skyModel(ray,true)));
+  let ambient=skyDisplay(ray,true);
   var env=ambient;
   if(frame.counts.w!=3.&&lake.state.w>.01&&d<165.&&i.mirror.w>.01){
     let tilt=lake.view*vec4f(n.x,0.,n.z,0.);
@@ -188,30 +188,34 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
   }
   basin+=vec3f(.028,.048,.055)*(wind.x+wave.y*.69);
   let night=frame.climate.w;
-  let sun=frame.sun.xyz;
+  let sun=frame.dir.xyz;
   let cloud=frame.climate.x;
-  let late=1.-smoothstep(.275637,.601815,sun.y);
-  let direct=mix(wet,smoothstep(.14,.93,wet),late)*(1.-cloud*.86);
-  let sunlight=saturate(dot(sun,ray))*smoothstep(-.04,.02,sun.y);
+  let late=skyLowSun();
+  let climateTone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),cloud)*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),cloud),night);
+  basin=mix(basin,vec3f(dot(basin,vec3f(.3,.6,.1)))*vec3f(.98,1.09,1.12),.6*cloud)*climateTone;
+  let directPower=frame.sun.w;
+  let wetVis=wet*directPower;
+  let direct=mix(wetVis,smoothstep(.14,.93,wetVis),late);
+  let sunlight=saturate(dot(sun,ray));
   let span=fwidth(ray);
   let resolved=1./(1.+late*min(6.,87.*dot(span,span)));
   let core=pow(sunlight,mix(453.,1240.,late)*resolved)*resolved;
   let veil=pow(sunlight,mix(24.,49.,late));
   let tint=mix(vec3f(1.,.949,.824),vec3f(1.,.688,.323),late);
-  basin*=mix(vec3f(1.),mix(vec3f(.71,.743,.828),vec3f(.962,.845,.749),wet),late);
-  basin*=mix(vec3f(1.),vec3f(.19,.265,.41),night);
-  var color=mix(basin,env,fres)*(.74+.26*wet);
+  basin*=mix(vec3f(1.),mix(vec3f(.71,.743,.828),vec3f(.962,.845,.749),wetVis),late);
+  var color=mix(basin,env,fres)*mix(1.,.74+.26*wetVis/max(.02,directPower),smoothstep(.02,.3,directPower));
   color+=direct*tint*(core*mix(4.3,1.47,late)+veil*mix(.245,.137,late));
   let chop=abs(.72*wave.x+.54*crossWind.y+.52*ripple.x);
   let crest=smoothstep(.206,.384,chop)*smoothstep(.12,.31,dot(slope,vec2f(.74,.67)));
   let glitter=smoothstep(.779,.999,sunlight);
   let sparkle=smoothstep(.065,.343,abs(ripple.y-.52*crossWind.x));
-  let foam=mix(vec3f(.81,.885,.936),vec3f(.927,.756,.546)*(.47+.97*saturate(dot(n,frame.dir.xyz))),late)*(1.-.75*night);
+  let foam=mix(vec3f(.81,.885,.936),vec3f(.927,.756,.546)*(.47+.97*saturate(dot(n,sun))),late)*climateTone;
   color+=direct*foam*(.249+.51*glitter)*crest*(.158+sparkle)*(.59+.41*smoothstep(.22,5.,bank))*(1.-.683*down);
-  color=mix(color*(1.-.389*wake.w),foam*(.742+.163*wet),min(wake.z,.746));
+  color=mix(color*(1.-.389*wake.w),foam*(.742+.163*wetVis),min(wake.z,.746));
   let far=mix(vec3f(.379,.532,.658),vec3f(.127,.172,.213)+ambient*.458,late);
-  color=mix(color,far*(1.-.75*night),1.-exp(-max(0.,d-85.)*.00057));
-  color=weatherTint(color);
+  let air=1.-exp(-max(0.,d-85.)*.00057-max(0.,d-7.)*frame.weather.z);
+  color=mix(color,skyAtmosphere(far,-view),air);
+  if(skyParams.weather.z<.5){color=weatherTint(color);}
   // The water already receives physical shadows. Avoid contact bands
   // from screen-space occlusion in the main outdoor pass.
   return vec4f(color*color,select(1.,.111,frame.counts.w==0.));

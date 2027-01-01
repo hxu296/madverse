@@ -236,9 +236,84 @@ fn seamMask(uv:vec2f,halfGap:vec2f)->f32{
   let a=1.-smoothstep(halfGap-footprint*.48,halfGap+footprint*.48,d);
   return max(a.x,a.y)*(1.-smoothstep(.17,.95,max(footprint.x,footprint.y)));
 }
+fn lowSunFactor()->f32{
+  let cool=select(frame.climate.x,1.,frame.weather.w>.5);
+  return (1.-smoothstep(.275637,.601815,frame.dir.y))*(1.-cool);
+}
+fn climateToneColor()->vec3f{
+  let tone=mix(vec3f(1.),vec3f(1.21,1.23,1.25),frame.climate.x);
+  return tone*mix(vec3f(1.),mix(vec3f(.5,.515,.585),vec3f(.565,.52,.485),frame.climate.x),frame.climate.w);
+}
+fn surfaceAir(clear:vec3f,ray:vec3f)->vec3f{
+  let cloud=frame.climate.x;
+  let night=frame.climate.w;
+  var air=mix(clear,vec3f(.702,.735,.768),cloud);
+  air=mix(air,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),cloud),night);
+  let duskStr=saturate((1.-frame.light.b)/.55);
+  if(duskStr>.001){
+    let sunXZ=normalize(frame.dir.xz+vec2f(.00001));
+    let side=dot(normalize(ray.xz+vec2f(.00001)),sunXZ)*.5+.5;
+    let low=exp(-max(0.,ray.y)*4.6);
+    let glow=mix(vec3f(.61,.36,.42),vec3f(1.,.56,.27),side*side);
+    air=mix(air,glow,duskStr*low*(.18+.62*side*side)*(1.-.45*night));
+  }
+  return air;
+}
 fn campusSky(r:vec3f)->vec3f {
+  let cloud=frame.climate.x;
+  let night=frame.climate.w;
+  let isFacade=i32(obj.params.x)==12;
+  let useBaySky=isFacade&&obj.extra.z==0.&&textureDimensions(roomProbe).x>1u;
+  let usePondSky=!isFacade&&frame.counts.w!=1.&&textureDimensions(pondMirror).x>1u;
+  if(useBaySky||usePondSky){
+    var sky=vec3f(0.);
+    if(night<1.){
+      if(cloud<.85){
+        let late=lowSunFactor();
+        let af=frame.dir.w>=13.&&frame.dir.w<20.;
+        let pSun=select(vec3f(.654,.602,.458),vec3f(-.827,.208,.521),af);
+        let pTurn=select(.247748,-.0781684,af);
+        let pStretch=select(1.469,.7159,af);
+        let s=frame.dir.xyz;
+        let turned=(atan2(pSun.x,-pSun.z)-atan2(s.x,-s.z))*.1591549431;
+        let stRatio=(pSun.y/max(1e-5,length(pSun.xz)))/max(1e-5,s.y/max(1e-5,length(s.xz)));
+        let skyTurn=vec2f(pTurn+turned,pStretch*clamp(stRatio,.35,2.6));
+        let u=skyTurn.x+atan2(r.x,-r.z)*.1591549431;
+        let v=clamp(atan2(max(0.,r.y)*skyTurn.y,max(.000001,length(r.xz)))*.63661977,.001,.999);
+        let drift=.0043*sin(frame.eyeTime.w*.0048)*(1.-smoothstep(.48,.941,dot(r,s)));
+        var a=select(textureSampleLevel(pondMirror,repeating,vec2f(u+drift,v),.02).rgb,
+          textureSampleLevel(roomProbe,repeating,vec2f(u+drift,v),.02).rgb,useBaySky);
+        let vivid=1.-smoothstep(.54,.89,a.r);
+        a*=mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),vivid);
+        a=mix(a,a*vec3f(1.16,1.22,1.14)+vec3f(.035,.055,.065),(1.-late)*vivid*.5);
+        if(late>.01){
+          let horizon=1.-smoothstep(.0,.36,r.y);
+          let side=saturate(dot(r,s));
+          let disc=smoothstep(.999947,.999993,side);
+          a*=mix(vec3f(.88,.76,.74),vec3f(1.16,.88,.68),horizon*(.49+.51*side));
+          a=mix(a,vec3f(1.,.88,.72),.2*pow(side,15.));
+          a+=vec3f(.64,.49,.33)*disc+vec3f(.138,.097,.044)*pow(side,487.);
+          a=mix(a,vec3f(.96,.76,.60),horizon*.32);
+        }
+        a=mix(a,mix(vec3f(.812,.864,.916),vec3f(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
+        sky=mix(a,mix(vec3f(.702,.735,.768),vec3f(.67,.696,.727),smoothstep(.01,.35,r.y)),smoothstep(0.,.85,cloud));
+      }else{
+        sky=mix(vec3f(.702,.735,.768),vec3f(.67,.696,.727),smoothstep(.01,.35,r.y));
+      }
+    }
+    if(night>.004){
+      let up=saturate(r.y);
+      let nAir=mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
+      let cCloud=mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,r.y));
+      sky=mix(sky,mix(nAir,cCloud,cloud*.94),night);
+    }
+    let duskStr=saturate((1.-frame.light.b)/.55);
+    if(duskStr>.001){sky=mix(sky,surfaceAir(sky,r),duskStr);}
+    let thick=1.-exp(-frame.weather.z*420./(max(0.,r.y)*2.4+.35));
+    return mix(sky,surfaceAir(vec3f(.79,.83,.86),r),thick);
+  }
   let daylight=mix(vec3f(.71,.79,.89),vec3f(.25,.43,.69),saturate(r.y));
-  let deck=mix(daylight,vec3f(.563,.598,.625),frame.climate.x);
+  let deck=mix(daylight,vec3f(.563,.598,.625),cloud);
   return mix(vec3f(.106,.113,.123),deck,smoothstep(-.08,.2,r.y));
 }
 // Match the seasonal pigments in climate-shader.js. Keep the original
@@ -285,7 +360,7 @@ fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{
 }
 // Match curb masks from the terrain worker. RGB selects one of eight
 // surveyed substrates and alpha encodes building / tree contact shadows.
-struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32 }
+struct TerrainSample { color:vec3f, rough:f32, pores:f32, turf:f32, ao:f32, shine:f32 }
 fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let p=i.world.xz;
   let mask=textureSample(detailSheet,clamped,i.uv);
@@ -368,60 +443,14 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
   let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
   let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
   let turf=max(bed,woodland*clearing);
-  return TerrainSample(tint*(1.+.17*detail.y)*(.56+.44*mask.a),mix(.86,.67,m.r)-.189*pores,pores,turf);
+  let dirtMask=m.b>.5;
+  let driveMask=m.g>.5&&!dirtMask;
+  let hardMask=m.r>.5&&!driveMask&&!dirtMask;
+  let shine=select(select(select(.087,.52,hardMask),.8,driveMask),.32,dirtMask);
+  return TerrainSample(tint*(1.+.17*detail.y),mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine);
 }
 
 ${windowWGSL}
-fn shopInterior(entry:vec2f,rear:vec2f,slope:vec2f,style:i32,lake:bool)->vec3f{
-  // The lakefront has wider display cases than the street cafes.
-  // Keep all lights, joinery and display glazing on the room planes.
-  let pitch=select(.89,1.53,lake);
-  let bay=abs(fract(rear.x/pitch+.5)-.5);
-  let menu=1.-smoothstep(.39,.43,max(bay,abs(rear.y-2.17)));
-  let line=smoothstep(.28,.46,abs(fract(rear.y*9.)-.5))*(1.-smoothstep(.23,.32,bay));
-  let boardLight=.79+.24*smoothstep(1.58,2.85,rear.y);
-  let wallTone=select(vec3f(.51,.453,.38),vec3f(.395,.332,.267),style==11);
-  let row=abs(fract(rear.x/select(5.34,pitch*4.,lake)+.5)-.5);
-  let panel=mix(vec3f(.221,.229,.211),vec3f(.14,.118,.09)+line*.39,smoothstep(.195,.209,row));
-  var room=mix(wallTone,panel,menu)*boardLight;
-  if(lake){
-    let rim=1.-smoothstep(.405,.433,max(bay,abs(rear.y-2.17)));
-    let screen=mix(vec3f(.146,.224,.27),vec3f(.394,.461,.476),smoothstep(1.77,2.59,rear.y));
-    let display=mix(screen,panel,smoothstep(.168,.196,row));
-    room=mix(vec3f(.581,.54,.473)*boardLight,vec3f(.186,.142,.108),rim);
-    room=mix(room,display,menu);
-  }
-  let downlight=.13*exp(-2.4*length(vec2f(row*3.1,rear.y-2.97)));
-  room+=vec3f(1.,.831,.621)*downlight;
-  let slab=(entry.y-3.58)/min(-.001,slope.y);
-  if(rear.y>3.58){
-    let tiles=vec2f((entry.x-slab*slope.x)/1.38,slab/1.22);
-    let slat=seamMask(tiles,vec2f(.026));
-    room=vec3f(.68,.631,.541)*(1.-.32*slat);
-    let strip=1.-smoothstep(.04,.08,abs(fract(tiles.y)-.62));
-    room+=select(.24,-.089,lake)*strip;
-    if(lake){room*=vec3f(.881,.925,1.)*(1.-.27*slat);}
-  }
-  let counter=entry-2.96*slope;
-  if(counter.y<1.11){
-    let edge=seamMask(counter*vec2f(select(4.,1.31,lake),.02),vec2f(.016,.001));
-    let wood=paletteAt(44,counter.yx/vec2f(1.41,.73)).g;
-    room=vec3f(.58,.48,.331)*(.66-.33*edge+.23*wood+.39*smoothstep(.92,1.08,counter.y));
-  }
-  if(style==11){
-    let machine=entry-3.24*slope;
-    let front=abs(fract(machine.x/4.41+.5)-.5)*4.41;
-    if(machine.y>1.103&&machine.y<1.525&&front<.56){
-      room=vec3f(.157,.108,.071)+vec3f(.36,.204,.081)*smoothstep(1.18,1.53,machine.y);
-      if(abs(machine.y-1.386)<.046){room+=vec3f(.137,.109,.077);}
-    }
-  }
-  if(lake&&counter.y>.97&&counter.y<1.25){
-    let glass=vec3f(.443,.503,.535)+.073*smoothstep(1.12,1.23,counter.y);
-    room=mix(glass,vec3f(.214,.166,.127),seamMask(counter*vec2f(.83,3.23),vec2f(.013,.055)));
-  }
-  return room;
-}
 
 fn paneFraction(id:i32,uv:vec2f)->f32{
   if(id== -1){return 1.;}
@@ -439,165 +468,691 @@ fn paneFraction(id:i32,uv:vec2f)->f32{
 fn paneSpecular(cosine:f32,seed:f32)->f32{
   return mix(.115+.041*seed,.793,pow(max(0.,1.-max(.16,cosine)),4.));
 }
-fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
-  // Keep the room on a common wall grid when moving across mullions.
+fn facadeReflectedTree(outdoor:vec3f,p:vec3f,ray:vec3f,horizontal:vec2f,depth:f32)->vec3f{
+  let cell=roadCell(p.xz+horizontal*depth);
+  if(outsideRoad(cell)){return outdoor;}
+  let tree=textureLoad(roomLight,cell,0);
+  if(abs(tree.w)<1.){return outdoor;}
+  let trunk=tree.xz+roadCenter(cell);
+  let delta=trunk-p.xz;
+  let along=dot(delta,horizontal);
+  if(along<=.5){return outdoor;}
+  let x=dot(delta,vec2f(-horizontal.y,horizontal.x));
+  let h=abs(tree.w);
+  let y=p.y+along*ray.y/max(.05,length(ray.xz))-tree.y;
+  var outCol=outdoor;
+  if(y<.07&&y> -1.74&&abs(x)<h*.38){
+    let shade=(1.-smoothstep(.12,h*.373,abs(x)))*smoothstep(-1.747,.019,y);
+    outCol*=1.-.496*shade;
+  }
+  let pine=tree.w<0.;
+  let uv=vec2f(x/(h*select(.89,.61,pine))+.5,y/h);
+  let edge=min(uv,1.-uv);
+  if(min(edge.x,edge.y)<.006){return outCol;}
+  let f=campusHash(floor(trunk*31.));
+  let cellX=select(floor(f*2.99),3.,pine);
+  let level=clamp(log2(max(.01,along*1.27/h)),.44,3.7);
+  let crown=textureSampleLevel(roomPrint,clamped,(vec2f(cellX%2.,1.-floor(cellX*.5))+uv)*.5,level);
+  var col=select(seasonCrown(mix(vec3f(.65,.218,.045),vec3f(.93,.66,.15),f)),vec3f(.135,.216,.17),pine);
+  col*=crown.rgb*(.48+uv.y*.73);
+  if(lowSunFactor()>.01){
+    let through=saturate(dot(ray,frame.dir.xyz));
+    col*=mix(vec3f(.932,.883,.842),vec3f(1.264,1.072,.678),through*through);
+  }
+  if(uv.y<.29&&crown.r<.52){col=vec3f(.115,.093,.075);}
+  let edgeFade=smoothstep(.006,.036,min(edge.x,edge.y));
+  let bare=select(frame.foliageYear.x,0.,pine||uv.y<.29);
+  col=mix(col,vec3f(.46,.41,.37)*(.45+.75*dot(col,vec3f(.33,.55,.12))),bare)*climateToneColor();
+  return mix(outCol,col,edgeFade*smoothstep(.052,.59,crown.a)*(1.-.72*bare));
+}
+fn facadeReflection(p:vec3f,n:vec3f,view:vec3f,detail:f32)->vec3f{
+  let ray=reflect(-view,n);
+  let horizontal=normalize(ray.xz+vec2f(.0001));
+  let h=ray.y;
+  var sky=campusSky(ray);
+  let sunFacing=max(dot(ray,frame.dir.xyz),0.);
+  let late=lowSunFactor();
+  let glow=pow(sunFacing,12.);
+  let shine=pow(sunFacing,793.);
+  if(late>.01){
+    let glint=.428*shine+1.06*smoothstep(.99948,.99996,sunFacing);
+    sky+=vec3f(1.,.744,.409)*(.116*glow+glint);
+  }else{
+    sky+=vec3f(.96,.762,.55)*(.254*glow+1.48*shine);
+  }
+  let lake=p.z<101.&&p.x> -212.&&p.x<149.&&ray.z< -.42;
+  var surf=select(vec3f(.328,.352,.253),vec3f(.226,.449,.571),lake);
+  surf=mix(surf,vec3f(.485,.435,.371),smoothstep(.038,select(.317,.114,lake),-h));
+  surf*=mix(vec3f(1.),select(vec3f(1.067,.927,.834),vec3f(1.113,.966,.944),lake),late);
+  surf*=.86+.27*paletteAt(31,ray.xz*vec2f(1.3,1.6)/(.148+abs(h))).g;
+  var outdoor=mix(surf,sky,smoothstep(.006,select(.172,.043,lake),h));
+  if(textureDimensions(roomSun).x>1u&&textureDimensions(roomLight).x>1u){
+    if(detail>.21&&h<.867&&h> -.412){outdoor=trafficWalls(outdoor,p,ray,horizontal);}
+    if(obj.extra.y==0.&&textureDimensions(roomPrint).x>1u&&detail>.08&&h<.9&&h> -.53){
+      let depthsT=array<f32,4>(26.,14.,7.,2.6);
+      for(var tIdx=0;tIdx<4;tIdx++){
+        if(detail<=.55&&(tIdx==0||tIdx==3)){continue;}
+        outdoor=facadeReflectedTree(outdoor,p,ray,horizontal,depthsT[tIdx]);
+      }
+    }
+  }
+  return outdoor;
+}
+fn behindGlassRoom(p:vec3f,n:vec3f,view:vec3f,base:vec3f,seed:f32,pane:vec2f,openingHeight:f32)->vec3f{
+  let right=vec2f(n.z,-n.x);
+  let u=dot(p.xz,right);
+  let h=openingHeight;
+  let whole=h>.046;
+  let sill=select(floor(p.y/3.966)*3.966+.778,p.y-(1.-pane.y)*h,whole);
+  var floorY=sill-select(.772,.221,h>2.773);
+  var rise=select(3.443,h+1.334,whole);
+  let unionArea=p.x> -46.&&p.x<69.&&p.z>6.&&p.z<100.;
+  if(unionArea&&p.y<9.54){
+    floorY=select(4.256,5.47,p.x< -5.);
+    if(p.z>93.&&p.x>4.&&p.x<22.){floorY=8.588;}
+    else if(p.z>92.){floorY=5.211;}
+    rise=max(3.544,sill+h+.49-floorY);
+  }
+  let slopes=-vec2f(dot(view.xz,right),view.y)/max(.138,abs(dot(view,n)));
+  let y=p.y-floorY;
+  let wallDepth=5.86+1.81*seed;
+  let reach=select(select(wallDepth,-y/slopes.y,slopes.y< -.0002),(rise-y)/slopes.y,slopes.y>.0002);
+  let t=clamp(reach,.117,wallDepth);
+  let hit=vec2f(u,y)+slopes*t;
+  if(t<wallDepth&&slopes.y>.003){
+    let soffit=vec2f(hit.x*.856,t*1.612);
+    let gap=abs(fract(soffit+.5)-.5);
+    let shadow=1.-smoothstep(.0,.026+.4*fwidth(soffit.y),min(gap.x,gap.y));
+    let fixture=vec2f(hit.x*.283,t*.441);
+    let d=abs(fract(fixture)-.5);
+    let aa=clamp(fwidth(fixture),vec2f(.002),vec2f(.115));
+    let light=vec2f(1.)-smoothstep(vec2f(.139,.041)-aa,vec2f(.174,.067)+aa,d);
+    let on=step(.262,campusHash(floor(fixture)));
+    let lit=light.x*light.y*mix(.142,1.,on)*smoothstep(.38,1.01,t);
+    var ceiling=mix(vec3f(.124,.127,.118),vec3f(.225,.211,.186),seed);
+    ceiling*=.91+.079*smoothstep(.29,2.21,t)-.11*shadow;
+    return ceiling+lit*vec3f(.614,.533,.392)*(.68+.288*seed);
+  }
+  if(t<wallDepth&&slopes.y< -.003){
+    let plank=.811+.164*campusHash(vec2f(floor(hit.x*5.05),floor(t*.39)));
+    return vec3f(.154,.112,.074)*plank;
+  }
+  let front=2.424+seed*.937;
+  let work=vec2f(u,y)+slopes*front;
+  let edge=1.-smoothstep(.393,.438,abs(fract(work.x*.334)-.5));
+  let cabinet=(1.-smoothstep(.826,.861,work.y))*edge;
+  let shelf=1.-smoothstep(.022,.055,abs(work.y-.831));
+  let grain=campusHash(floor(vec2f(hit.x*.724,hit.y*3.138)));
+  let panel=abs(fract(vec2f(hit.x*.378,hit.y*.269))-.5);
+  let post=smoothstep(.446,.467,panel.x);
+  var wall=mix(base,vec3f(.221,.188,.129),.204+.161*grain);
+  wall*=1.-.371*post;
+  if(seed<.376){
+    let books=campusHash(floor(vec2f(hit.x*13.,hit.y*3.131)));
+    let rail=1.-smoothstep(.021,.087,fract(hit.y*3.131));
+    let bay=1.-smoothstep(.293,.334,panel.x);
+    let spines=mix(vec3f(.094,.073,.061),vec3f(.156,.164,.163),books);
+    wall=mix(wall,spines*(1.-.293*rail),bay);
+  }
+  let wood=vec3f(.176,.123,.081)*(.849+.139*sin(work.x*9.3));
+  return mix(wall,wood,cabinet)+vec3f(.089,.071,.056)*shelf*edge;
+}
+fn deskMask(uv:vec2f,halfSize:vec2f,aa:f32)->f32{
+  let d=abs(uv)-halfSize;
+  return 1.-smoothstep(-aa,aa,max(d.x,d.y));
+}
+fn bayX(x:f32,pitch:f32)->f32{return (fract(x/pitch+.5)-.5)*pitch;}
+fn furnishing(q:vec2f,x:f32,y:f32,w:f32,h:f32,aa:f32)->f32{
+  return deskMask(q-vec2f(x,y),vec2f(w,h),aa);
+}
+// Exact port of src/campus-rooms.js campusRoom() for all 14 architectural window room styles.
+fn campusRoomWGSL(s:f32,pIn:vec2f,slope:vec2f,height:f32,pane:vec2f,seed:f32,range:f32)->vec3f{
+  let retail=s>=11.;let coffee=s==11.;let scoop=s==12.;let store=s==13.;let tea=s==14.;
+  let books=s==3.||s==4.||s==5.;let dorm=s==8.;let lounge=s==1.||s==7.||s==10.;
+  var base=0.;
+  if(s==1.){base=4.26;}else if(coffee){base=4.56;}else if(scoop){base=7.78;}
+  else if(store){base=3.46;}else if(tea){base=7.45;}else if(s==7.){base=8.02;}
+  var p=pIn;
+  var rise=max(3.12,height+.88);
+  if(base>0.){
+    p.y-=base;
+    rise=select(select(3.58,4.76,s==7.),3.504,s==1.);
+  }else{
+    p.y=(1.-pane.y)*height+select(.81,.19,height>2.5);
+  }
+  if(dorm){p.x+=seed*6.;}
+  let rear=select(select(select(6.16,7.7,s==2.),3.72,dorm),4.65,retail);
+  let up=clamp(p.y,.001,rise-.001);
+  let stop=min(rear,select(rise-up,up,slope.y>0.)/max(.00001,abs(slope.y)));
+  let back=p-slope*stop;
+  let aa=clamp(.0011*(range+stop)*(1.+length(slope)),.004,.103);
+  let pitch=select(select(4.18,3.46,books),3.15,retail);
+  let q=vec2f(bayX(back.x,pitch),back.y);
+  let bay=floor(back.x/pitch+.5);
+  let vSeed=campusHash(vec2f(bay,s));
+  let timber=vec3f(.346,.237,.161);
+  let iron=vec3f(.102,.113,.115);
+  let glow=vec3f(1.08,.953,.74);
+  let plaster=vec3f(.49,.451,.392);
+  var c=plaster;
+  if(stop<rear){
+    let cell=abs(vec2f(bayX(back.x,1.38),bayX(stop,1.22)));
+    if(slope.y<0.){
+      let grid=1.-smoothstep(.043-aa,.043+aa,min(cell.x,cell.y));
+      c=mix(plaster*1.03,select(plaster*.71,timber,s==1.||s==2.),grid);
+      let strip=deskMask(cell-vec2f(.345,.305),vec2f(.24,.045),aa);
+      let coffer=select(select(.062,.22,retail),0.,s==1.);
+      c+=glow*coffer*(.66*strip+.14*exp(-5.*length(cell-vec2f(.345,.305))))*(1.-smoothstep(12.,30.,range));
+    }else{
+      c=mix(timber*.88,plaster*.62,select(.25,1.,retail||s==6.));
+      c*=.56+.48*smoothstep(.02,1.1,abs(stop-1.71)+.27*abs(q.x));
+      c+=.14*exp(-stop*.83);
+    }
+  }else if(books){
+    let row=q.y*2.95;
+    let slot=vec2f(q.x*13.+floor(row)*.3,row);
+    let book=campusHash(floor(slot)+bay);
+    let spine=mix(vec3f(.153,.19,.193),vec3f(.523,.343,.215),book);
+    let cover=deskMask(fract(slot)-vec2f(.5,.44),vec2f(.43,.286+.096*book),min(.25,aa*4.));
+    var stack=mix(timber*.52,spine,cover);
+    stack+=.082*smoothstep(.85,.99,fract(row));
+    c=mix(plaster,stack,furnishing(q,0.,1.25,1.53,1.25,aa));
+    if(s==5.){c=mix(c,vec3f(.253,.354,.39),furnishing(q,0.,2.38,1.28,.48,aa));}
+  }else if(retail||s==1.){
+    c=select(select(select(plaster,vec3f(.34,.534,.437),scoop),vec3f(.644,.534,.46),tea),vec3f(.085,.32,.287),coffee);
+    if(store){
+      c=mix(c,vec3f(.52,.074,.074),furnishing(q,0.,2.38,1.54,.24,aa));
+    }else{
+      let board=vec2f(bayX(q.x,.89),q.y-2.17);
+      c=mix(c,timber,furnishing(q,0.,1.12,1.54,.51,aa));
+      var menu=deskMask(board,vec2f(.39,.46),aa);
+      let mod3=bay-3.*floor(bay/3.);
+      let mod2=bay-2.*floor(bay/2.);
+      if((s==1.&&mod3!=0.)||(retail&&mod2==0.)){
+        menu=0.;
+        c=mix(c,timber,furnishing(q,0.,2.04,1.31,.51,aa));
+        c=mix(c,mix(vec3f(.165,.254,.31),vec3f(.347,.425,.446),smoothstep(1.68,2.57,q.y)),furnishing(q,0.,2.04,1.25,.463,aa));
+      }
+      let line=deskMask(vec2f(board.x,bayX(board.y,.105)),vec2f(.28,.012),aa);
+      c=mix(c,iron+line*vec3f(.46,.398,.31),menu);
+      c+=glow*.29*furnishing(q,0.,1.58,1.51,.026,aa);
+    }
+  }else{
+    c=mix(c,timber*.81,1.-smoothstep(.96,1.01,q.y));
+    let frame=q-vec2f(.26,1.85);
+    c=mix(c,iron,deskMask(frame,vec2f(.94,.603),aa));
+    let art=mix(vec3f(.29,.38,.41),vec3f(.53,.263,.16),vSeed);
+    c=mix(c,art*(.83+.23*smoothstep(-.21,.23,frame.y+.16*sin(frame.x*7.))),deskMask(frame,vec2f(.865,.53),aa));
+    if(s==2.){
+      let brace=abs(abs(q.x)-1.98+.67*max(0.,q.y-1.22));
+      c=mix(c,iron,1.-smoothstep(.06-aa,.06+aa,brace));
+    }
+  }
+  c*=.69+.38*smoothstep(0.,1.76,back.y);
+  if(stop>3.04){
+    let f=p-slope*3.04;
+    let x=bayX(f.x,pitch);
+    let v=vec2f(x,f.y);
+    if(store){
+      let rail=furnishing(v,0.,1.96,1.52,.019,aa);
+      c=mix(c,iron,rail);
+      let shirt=vec2f(bayX(f.x,.63),f.y-1.44);
+      let code=campusHash(vec2f(floor(f.x/.63+.5),7.));
+      let cotton=select(select(vec3f(.684,.084,.097),iron,code<.2),vec3f(.65,.63,.6),code>.64);
+      let cloth=max(deskMask(shirt,vec2f(.193,.385),aa),furnishing(shirt,0.,.24,.295,.112,aa));
+      c=mix(c,cotton*(.9+.105*sin(shirt.x*54.)),cloth);
+      c+=.28*furnishing(shirt,0.,.133,.127,.042,aa);
+    }else if(retail||s==1.){
+      let top=select(1.04,1.28,scoop||tea);
+      let panel=abs(bayX(f.x,.28));
+      var front=select(timber*(.85+.24*smoothstep(.012,.04,panel)),vec3f(.69,.649,.534),scoop);
+      if(scoop){
+        let dotUV=vec2f(bayX(f.x+.42*floor(f.y*2.9),.78),bayX(f.y,.345));
+        front*=.75+.25*smoothstep(.073,.114,length(dotUV));
+      }
+      if(scoop||tea){
+        let bin=campusHash(vec2f(floor(f.x*3.),s));
+        let pastry=mix(vec3f(.68,.414,.216),vec3f(.91,.794,.599),bin);
+        front=mix(front,pastry,smoothstep(.72,.78,f.y));
+        front=mix(front,vec3f(.318,.434,.447)+.32*smoothstep(.84,1.29,f.y),smoothstep(.91,.96,f.y));
+        front+=glow*(.42*smoothstep(1.21,1.28,f.y)+.24*exp(-43.*abs(f.y-.94)));
+        front*=.48+.52*smoothstep(.012,.035,abs(bayX(f.x,1.76)));
+        if(tea&&f.y>.58){
+          let tray=vec2f(bayX(f.x,.197),bayX(f.y-.73,.22));
+          let bun=1.-smoothstep(.061-aa,.083+aa,length(tray*vec2f(.87,1.29)));
+          front=mix(vec3f(.183,.121,.09),pastry,bun)*(.86+.17*bin);
+          front+=glow*.34*smoothstep(.077,.108,abs(tray.y));
+        }
+      }else{
+        let bi=floor(f.x/pitch+.5);
+        let machine=step(.5,bi-2.*floor(bi*.5));
+        c=mix(c,select(iron,vec3f(.786,.372,.086),coffee),machine*furnishing(v,.61,1.27,.442,.212,aa));
+        c+=.37*machine*furnishing(v,.61,1.43,.411,.031,aa);
+        c=mix(c,iron,furnishing(v,-.54,1.35,.126,.31,aa));
+      }
+      c=mix(c,front,1.-smoothstep(top-aa,top+aa,f.y));
+      c+=glow*.36*(1.-smoothstep(.012,.044,abs(f.y-top)));
+    }else if(dorm){
+      let post=furnishing(abs(v),1.02,1.031,.045,1.03,aa);
+      c=mix(c,timber*1.27,max(post,furnishing(v,0.,1.39,1.06,.105,aa)));
+      c=mix(c,mix(vec3f(.192,.298,.349),vec3f(.597,.334,.213),seed),furnishing(v,0.,1.6,1.,.127,aa));
+      c=mix(c,plaster*1.44,furnishing(v,-.71,1.785,.272,.077,aa));
+    }else{
+      let fabric=select(select(vec3f(.142,.229,.247),vec3f(.56,.122,.134),s==6.),vec3f(.411,.143,.113),lounge);
+      c=mix(c,fabric,furnishing(v,0.,.59,select(.753,1.269,lounge),.443,aa));
+      c=mix(c,iron,furnishing(v,0.,.164,1.19,.068,aa));
+    }
+  }
+  if(stop>1.71){
+    let f=p-slope*1.71;
+    let v=vec2f(bayX(f.x,select(2.42,2.78,books)),f.y);
+    if(!scoop&&!tea&&s!=7.){
+      let w=select(select(select(.582,.372,coffee),.842,store),.993,books);
+      let legs=furnishing(abs(v),w*.81,.371,.039,.37,aa);
+      c=mix(c,iron,legs);
+      c=mix(c,timber*1.53,furnishing(v,0.,.774,w,.048,aa));
+      c+=.134*furnishing(v,0.,.808,w,.012,aa);
+      if(books||s==9.){
+        c=mix(c,vec3f(.651,.478,.201),furnishing(v,0.,1.038,.019,.235,aa));
+        c=mix(c,select(plaster*1.27,vec3f(.083,.413,.242),s==3.),furnishing(v,0.,1.29,.212,.073,aa));
+        c+=glow*.58*furnishing(v,0.,1.219,.206,.018,aa);
+      }else if(store){
+        for(var idx=0;idx<3;idx++){
+          let yy=.89+f32(idx)*.116;
+          c=mix(c,select(vec3f(.63,.085,.089),plaster*1.25,idx==1),furnishing(abs(v),.34,yy,.26,.05,aa));
+        }
+      }else{
+        let chair=vec2f(abs(v.x)-.713,v.y);
+        c=mix(c,iron,furnishing(chair,0.,.444,.18,.039,aa));
+        c=mix(c,select(timber,vec3f(.52,.177,.109),lounge),furnishing(chair,.148,.733,.048,.282,aa));
+        c=mix(c,iron,furnishing(chair,.12,.226,.024,.215,aa));
+      }
+    }
+    let bulb=v-vec2f(0.,rise-.94);
+    let radius=length(bulb);
+    c=mix(c,iron,furnishing(bulb,0.,.54,.013,.48,aa));
+    c+=glow*(.18*exp(-radius*5.7)+.69*(1.-smoothstep(.114-aa,.114+aa,radius)))*(1.-smoothstep(15.,35.,range));
+  }
+  return c*(.965+.111*exp(-stop*.55))*select(1.,.82,s==1.);
+}
+fn frameExposure(pos:vec3f,n:vec3f,coverage:f32,ordinary:f32)->f32{
+  if(lowSunFactor()<.01||frame.sun.w<=0.||coverage<.052||dot(n,frame.dir.xyz)<.015){return ordinary;}
+  return sliceShadow(2u,pos+n*.166,n);
+}
+struct GlassResult { col:vec3f, glow:vec3f }
+fn glassColorParts(i:Vary,n:vec3f,view:vec3f)->GlassResult {
+  // Match WebGL 2 building-glazing.js: dark room base, recessed ceiling &
+  // fixtures, real wall/tree/skyDome reflections, grazing Fresnel and edge seal.
   let horizontal=vec3f(n.z,0.,-n.x);
   let eye=vec2f(dot(view,horizontal),view.y);
-  let d=max(.16,abs(dot(view,n)));
+  let facing=saturate(abs(dot(view,n)));
+  let d=max(.122,facing);
   let coord=vec2f(dot(horizontal,i.world),i.world.y);
   let style=select(0,i32(max(0.,-floor((i.uv.x+.01)/${roomStride}.))),i.tile<0.);
   let slope=eye/d;
-  let plane=(coord-2.91*slope)/vec2f(4.73,3.24);
-  let cell=fract(plane);
-  let repeated=i.tile>=100.||(i.tile<= -51.&&i.tile>= -53.);
-  let bay=select(floor(coord/vec2f(4.73,3.24)),floor(i.uv)+floor(n.xz*73.+.5),repeated);
-  let registered=i.local.z>.01;
-  let lit=select(campusHash(bay),round(i.local.x*255.)/255.,registered);
-  let range=distance(frame.eyeTime.xyz,i.world);
   let id=i32(round(i.tile));
   let tenant=i32(round((i.tile-round(i.tile))*16.));
+  let range=distance(frame.eyeTime.xyz,i.world);
+  let detail=select(1.-smoothstep(42.,91.,range),.52*(1.-smoothstep(12.,36.,range)),frame.lawnInfo.w<.5);
+  let registered=i.local.z>.01;
+  let openingSeed=campusHash(floor(i.uv)+floor(n.xz*73.)+floor(dot(n,i.world)*.46));
+  let lit=select(select(.451,openingSeed,id>=0),round(i.local.x*255.)/255.,registered);
   let surveyed=style==1||(style>=11&&style<=14);
   let shop=surveyed||((id== -1||id== -14)&&tenant!=0);
-  // Sills, fabric shades and the reveal follow the building, with a
-  // separate depth plane for the furniture. Avoid the repeating barcode
-  // pattern formerly shared by libraries, lecture rooms and doorways.
-  let aaPane=clamp(.0017*range,.003,.064);
-  let flavor=campusHash(bay+vec2f(17.,22.));
-  let wall=mix(vec3f(.443,.417,.374),vec3f(.34,.379,.39),flavor);
-  let shade=.55+.32*smoothstep(.0,.73,cell.y);
-  var room=wall*shade;
-  let strip=(1.-smoothstep(.023,.034+aaPane,abs(cell.y-.91)))*(1.-smoothstep(.28,.32,abs(cell.x-.5)));
-  room+=vec3f(.872,.773,.611)*strip*.412;
-  if(style==4||style==5||style==3){
-    let stacks=abs(fract(plane*vec2f(4.,8.))-.5);
-    let shelves=step(.24,cell.x)*step(.142,cell.y)*step(cell.y,.716);
-    let timber=vec3f(.267,.182,.11);
-    let books=vec3f(.136,.131,.117)+.163*campusHash(floor(plane*vec2f(67.,8.)));
-    let shelf=smoothstep(.411-aaPane,.47,max(stacks.y,stacks.x));
-    room=mix(room,mix(books,timber,shelf),shelves*(1.-smoothstep(.022,.055,aaPane)));
-  }else if(style==2||style==9){
-    let pier=1.-smoothstep(.041,.093,abs(cell.x-.5));
-    room=mix(room,vec3f(.156,.112,.088),max(pier,step(.775,cell.y)));
-  }else{
-    let work=fract((coord-1.66*slope)/vec2f(4.73,3.24));
-    let desktop=1.-smoothstep(.015,.021+aaPane,abs(work.y-.26));
-    let bureau=(1.-smoothstep(.29,.32,abs(work.x-.48)))*desktop;
-    let box=max(abs(work.x-.38)-.097,abs(work.y-.361)-.067);
-    let equipment=(1.-smoothstep(-aaPane,aaPane,box))*step(.34,lit);
-    room=mix(room,vec3f(.29,.204,.139),bureau);
-    room=mix(room,mix(vec3f(.089,.107,.121),vec3f(.189,.27,.315),flavor),equipment);
-    if(style==7){room*=vec3f(1.1,1.06,.94);}
-    if(style==8){room*=vec3f(1.19,1.,.82);}
-    if(style==6||style==10){room=mix(room,vec3f(.139,.22,.19),.71*step(.38,cell.y)*step(cell.y,.74));}
-  }
+  let pane=select(vec2f(.5),clamp(vec2f(fract(i.uv.x),.5-.5*i.local.y/max(.01,i.local.z)),vec2f(0.),vec2f(1.)),registered);
+  let height=select(0.,i.local.z,registered);
 
-  if(surveyed){
+  // Subtle curved pane distortion & smudge (building-glazing.js paneNormal).
+  let smudge=paletteAt(31,coord*vec2f(.68,.213)).rgb-.5;
+  let regPane=step(.051,height);
+  var bow=(pane-.5)*vec2f(.007,-.009)*regPane;
+  bow+=.0051*smudge.rg+.0037*vec2f(lit-.5,fract(lit*4.213)-.5);
+  let glassN=normalize(n+vec3f(bow.x*horizontal.x,bow.y,bow.x*horizontal.z));
+
+  var room=mix(vec3f(.077,.088,.088),vec3f(.155,.138,.111),lit);
+  room*=.834+.185*smoothstep(.012,.31,pane.y);
+  var blindsOn=select(0.,1.,id== -13||id>=100);
+  if(detail>.147&&abs(n.y)<.267){
+    var inside=behindGlassRoom(i.world,n,view,room,lit,pane,height);
+    if(style>0&&regPane>.5){
+      if(surveyed&&textureDimensions(roomFabric,0).y>1u){
+        let plate=max(0,style-10);
+        let origin=programs[plate];
+        let entry=vec2f(dot(i.world.xz-origin.xy,horizontal.xz),coord.y-origin.z);
+        inside=furnishedBay(f32(plate),entry,slope,range);
+      }else{
+        inside=campusRoomWGSL(f32(style),coord,slope,height,pane,lit,range);
+      }
+      if(style!=8){blindsOn=0.;}
+    }
+    if(range<49.&&(id== -1||id== -14)&&(tenant!=0||obj.extra.z==3.)){
+      inside=storefront(inside,i.world,n,view,tenant,range);
+    }
+    room=sqrt(max(vec3f(0.),mix(room*room,inside*inside,.887*smoothstep(.147,.654,detail))));
+  }else if(surveyed&&textureDimensions(roomFabric,0).y>1u){
     let plate=max(0,style-10);
     let origin=programs[plate];
     let entry=vec2f(dot(i.world.xz-origin.xy,horizontal.xz),coord.y-origin.z);
-    if(textureDimensions(roomFabric,0).y>1u){
-      room=furnishedBay(f32(plate),entry,slope,range);
-    }else{
-      let rear=entry-4.65*slope;
-      let aa=min(.084,.002*range+.006);
-      // Cross-fade two fixed layouts. Interpolating bay pitch would slide
-      // all the cabinets sideways while approaching the lakeside windows.
-      let blend=select(0.,1.-smoothstep(32.,62.,range),style==1);
-      if(blend<1.){room=shopInterior(entry,rear,slope,style,false);}
-      if(blend>0.){
-        let display=shopInterior(entry,rear,slope,style,true);
-        room=mix(room,display,blend);
-      }
-      let frontPlane=entry-1.42*slope;
-      let leg=abs(fract(frontPlane.x/1.326+.25)-.5);
-      if(frontPlane.y<.818&&leg<.375){
-        if(frontPlane.y>.733){room=vec3f(.527,.383,.243);}
-        else if(leg<.032||abs(leg-.335)<.021){room=vec3f(.114,.09,.086);}
-      }
-      let fixture=entry-2.12*slope;
-      let cable=abs(fract(fixture.x/2.23+.5)-.5)*2.23;
-      if(fixture.y>2.71&&cable<.013){room*=.29;}
-      let bulb=length(vec2f(cable,fixture.y-2.71));
-      let pendant=1.-smoothstep(.093-aa,.093+aa,bulb);
-      room+=vec3f(.353,.298,.166)*exp(-bulb*4.83);
-      room+=vec3f(1.,.94,.77)*pendant;
-    }
+    room=furnishedBay(f32(plate),entry,slope,range);
   }
-  // A surveyed counter takes precedence over a generic room. The latter
-  // remains visible during streaming, on decode failure and at distance.
-  if(range<49.&&(id== -1||id== -14)&&(tenant!=0||obj.extra.z==3.)){
-    room=storefront(room,i.world,n,view,tenant,range);
-  }
-  if((id== -13||id>=100)&&registered&&lit>=.433){
-    let pane=.5-.5*i.local.y/i.local.z;
+  var blind=0.;
+  if(blindsOn>.5&&registered&&lit>=.433){
     let amount=fract(lit*9.173);
     let drop=.124+.789*amount*amount;
-    let span=clamp(.56*fwidth(pane),.0013,.096);
-    let blind=1.-smoothstep(drop-span,drop+span,pane+slope.y*(.109+.045*lit)/max(.48,i.local.z));
-    let cloth=mix(vec3f(.334,.357,.369),vec3f(.592,.562,.496),fract(lit*16.831));
-    room=mix(room,cloth,.96*blind);
-  }else if(repeated&&!registered){
-    let q=fract(i.uv);
-    let w=max(.001,fwidth(i.uv.y));
-    let resolved=1.-smoothstep(.11,.49,w);
-    let drop=.535+.55*flavor;
-    let cloth=vec3f(.404,.391,.343)*(.84+.16*lit);
-    room=mix(room,cloth,.78*smoothstep(drop-w,drop+w,q.y)*resolved);
-    room*=1.-.26*resolved*smoothstep(.62,.81,q.y);
-    room=mix(mix(vec3f(.249,.218,.173),vec3f(.169,.214,.257),lit),room,resolved);
+    let blindDepth=.109+.045*lit;
+    let behindY=pane.y+slope.y*blindDepth/max(.48,height);
+    let span=clamp(.56*fwidth(behindY),.0013,.096);
+    blind=1.-smoothstep(drop-span,drop+span,behindY);
+    let cloth=mix(vec3f(.334,.357,.369),vec3f(.592,.562,.496),fract(lit*16.831))*(.91+.081*smudge.b+.084*pane.y);
+    room=sqrt(max(vec3f(0.),mix(room*room,cloth*cloth,.96*blind)));
   }
-  let reflected=campusSky(reflect(-view,n));
-  let r=paneSpecular(d,lit);
-  let indoor=room*select(.81,.94,shop);
-  // Use the exact quantized pane seed and onset used by ClusterLight,
-  // matching WebGL 2's warm golden litRoom() radiance after dark.
-  let onset=select(.18+.57*fract(17.37*lit),.09,shop);
+  let outside=facadeReflection(i.world,glassN,view,detail);
+  let fres=paneSpecular(facing,lit);
+  let glassTint=mix(vec3f(.823,.916,.952),vec3f(.886,.909,.937),lowSunFactor());
+  let mirror=outside*glassTint;
+  var col=sqrt(max(vec3f(0.),room*room*(1.-fres)+mirror*mirror*fres));
+  let gap=min(pane,1.-pane);
+  let edge=min(gap.x,gap.y);
+  let trapped=(1.-smoothstep(.0,.071,edge))*regPane;
+  let seal=(1.-smoothstep(.004,.019,edge))*regPane;
+  col*=1.-.164*trapped-.216*seal;
+  let dust=clamp((smudge.y+.17)*.084,0.,.045);
+  col+=dust*(.2+trapped)*vec3f(1.,.925,.847);
+  col*=1.+.043*smudge.b;
+
+  // Return pre-climateTone glass color and separate night room glow
+  // (building-glazing.js adds climate.y * nightGlow AFTER vColor tinting & paneBlend).
   let occupancy=step(.34,fract(lit*7.31));
-  let litMask=smoothstep(onset,onset+.19,frame.climate.w);
-  let warmGlow=mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(lit*23.7))*(.62+.5*fract(lit*3.17));
-  let roomGlow=select(warmGlow*occupancy,mix(room*vec3f(1.19,1.07,.88)*1.06,warmGlow,.45),shop)*litMask;
-  let lamp=room*vec3f(.55,.58,.64)*.24+roomGlow;
-  let inside=mix(indoor*indoor,lamp*lamp,frame.climate.w);
-  let outside=reflected*reflected*mix(1.,.21*.21,frame.climate.w);
-  return sqrt(mix(inside,outside,r));
+  let warmGlow=mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(lit*23.7))*(.62+.5*fract(lit*3.17))*occupancy;
+  let lamp=select(warmGlow*(.32+1.7*dot(room,vec3f(.4,.5,.1))),room*vec3f(.56,.495,.39),shop)*(1.-.35*blind);
+  return GlassResult(col,lamp);
 }
-fn stoneAt(wall:i32,point:vec2f,base:vec3f)->vec3f {
-  let brick=wall==7||wall== -31||wall== -33||wall== -34||wall== -41;
-  let armory=wall== -33||wall== -34||wall== -41;
-  let size=select(vec2f(.93,.427),vec2f(.211,.0758),brick);
-  let st=point/size;
-  let blocks=vec2f(st.x+.5*(floor(st.y)-2.*floor(.5*st.y)),st.y);
-  let joint=seamMask(blocks,select(.006,.0041,brick)/size);
-  let grit=paletteAt(37,point/1.32).rgb-vec3f(.697,.660,.583);
-  let age=paletteAt(31,point*.143).g-.5;
-  let variation=campusHash(floor(blocks))-.5;
-  // BUFF_BRICK already carries its firing colour in the vertex tint.
-  let color=select(select(vec3f(.741,.714,.651),vec3f(.62,.376,.286),brick),
-                   vec3f(.974),wall== -31);
-  let oxide=vec3f(.539,.36,.295);
-  let firing=paletteAt(7,point*vec2f(.217,.357)).rgb-vec3f(.624,.337,.251);
-  let unlit=select(color,oxide,armory)*base+grit*.25+age*.09+select(vec3f(0.),firing*.28,brick);
-  let seam=select(unlit*.62,vec3f(.672,.549,.468),brick);
-  let resolution=1.-smoothstep(.22,1.21,fwidth(st.y));
-  return mix(unlit*(1.+.13*variation*resolution),seam,.69*joint);
+fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
+  let g=glassColorParts(i,n,view);
+  let night=frame.climate.w;
+  return g.col*climateToneColor()+select(vec3f(0.),night*g.glow,night>.004);
+}
+fn surfaceBump(pos:vec3f,n:vec3f,h:f32,strength:f32)->vec3f{
+  let dx=dpdx(pos);
+  let dy=dpdy(pos);
+  let a=cross(dy,n);
+  let b=cross(n,dx);
+  let det=dot(a,dx);
+  let disp=(dpdx(h)*a+dpdy(h)*b)*strength*sign(det);
+  return normalize(n-disp/max(abs(det),.000001));
+}
+fn jointLineWGSL(d:f32,halfWidth:f32,pixel:f32)->f32{
+  let a=max(.00032,.5*pixel);
+  return clamp((halfWidth+a-d)/(2.*a),0.,min(1.,halfWidth/a));
+}
+fn stoneFace(local:vec2f,seed:f32,salt:f32,dx:vec2f,dy:vec2f)->f32{
+  let row=floor(5.995*seed);
+  let x=.607-.163*(row%2.);
+  let pitch=vec2f(.295,.111);
+  let st=vec2f(x+.043*(salt-.5),.085+row*.1661)+(local-.5)*pitch;
+  return textureSampleGrad(colors,repeating,st,46,dx*pitch,dy*pitch).g-.73;
+}
+fn clayFace(local:vec2f,seed:f32,salt:f32,dx:vec2f,dy:vec2f)->f32{
+  let row=floor(9.995*seed);
+  let x=.541-.021*step(3.5,row)-(row%2.)*.137+(floor(salt*2.99)-1.)*.253;
+  let pitch=vec2f(.178,.058);
+  let st=vec2f(x,.956-.098*row)+(local-.5)*pitch;
+  return textureSampleGrad(colors,repeating,st,39,dx*pitch,dy*pitch).g-.327;
+}
+struct DryWall { albedo:vec3f, weather:vec3f }
+fn dryWall(id:i32,p:vec2f)->DryWall{
+  let armory=id== -33||id== -34||id== -41;
+  var base=vec3f(.733,.717,.691);
+  if(id== -9){base=vec3f(.927);}
+  else if(id== -40||id== -31||id== -54){base=vec3f(.974);}
+  else if(armory){base=vec3f(.704,.430,.333);}
+  else if(id==7){base=vec3f(.651,.395,.319);}
+  else if(id== -35){base=vec3f(.786,.739,.668);}
+  else if(id== -36){base=vec3f(.844,.812,.769);}
+  else if(id==8){base=vec3f(.763,.667,.532);}
+  else if(id==9){base=vec3f(.832,.784,.692);}
+  let body=paletteAt(31,p*vec2f(.051,.061)).rgb-.5;
+  let streak=paletteAt(31,p*vec2f(.339,.029)+body.rb*.025).b-.5;
+  var wash=.204*body.g+.089*streak-.157*max(0.,-streak-.073);
+  if(armory||id==7||id== -31||id== -54){
+    let uv=p*vec2f(.217,.357)+body.rb*vec2f(.196,.104);
+    let firing=paletteAt(7,uv).rgb-vec3f(.624,.337,.251);
+    let distant=smoothstep(.012,.057,fwidth(p.y));
+    let kiln=.577*firing.r+.312*firing.g+.273*firing.b;
+    wash+=(.161+.929*distant)*kiln+.111*body.r-.033*distant;
+    if(armory){wash-=.133*max(0.,-streak-.076);}
+  }
+  return DryWall(base*(1.+wash)+body.r*vec3f(.061,.032,.014),vec3f(body.r,body.g,streak));
 }
 fn rubbleAt(point:vec2f,base:vec3f)->vec3f {
-  let size=vec2f(.34,.145);
-  let row=floor(point.y/size.y);
+  // High-contrast Madison sandstone rubble matching building-masonry.js.
+  let dw=dryWall(9,point);
+  let h=.203;
+  let q=point+vec2f(0.,.071);
+  let row=floor(q.y/h);
   let course=campusHash(vec2f(row,32.73));
-  let span=size.x*(.72+.56*course);
-  let st=vec2f(point.x/span+fract(course*8.639),point.y/size.y);
-  let joint=seamMask(st,.0065/vec2f(span,size.y));
-  let grit=paletteAt(37,point*1.95).rgb-vec3f(.697,.660,.583);
-  let age=paletteAt(31,point*.21).g-.5;
-  let variation=campusHash(floor(st))-.5;
-  let blockAge=campusHash(floor(st).yx+vec2f(19.7,91.8))-.5;
-  let resolution=1.-smoothstep(.24,1.18,fwidth(st.y));
-  let dark=1.-smoothstep(-.42,.42,variation+.28*blockAge+.22*age);
-  let tone=mix(vec3f(1.05,1.02,.96),vec3f(.86,.83,.76),dark);
-  let unlit=(vec3f(.748,.712,.642)*base+grit*.29+age*.08)*mix(vec3f(1.),tone,resolution);
-  let seam=vec3f(.84,.80,.73)*base;
-  return mix(unlit*(1.+.08*variation*resolution),seam,.58*joint);
+  let width=.463*(.773+.46*course);
+  let cell=vec2f(q.x/width+fract(course*8.639),q.y/h);
+  let local=fract(cell);
+  let gap=min(local,1.-local)*vec2f(width,h);
+  let d=clamp(abs(dpdx(point))+abs(dpdy(point)),vec2f(.000001),vec2f(6.));
+  let block=campusHash(floor(cell)+vec2f(68.9,91.2))-.5;
+  let age=campusHash(floor(cell).yx+vec2f(91.8,19.7))-.5;
+  let resolved=1.-smoothstep(.28*h,1.34*h,d.y);
+  let count=1.-smoothstep(.32*width,1.28*width,d.x);
+  let stained=smoothstep(-.149,.112,dw.weather.x+.68*dw.weather.z);
+  let dark=1.-smoothstep(-.21,.062,block+.166*age+.31*stained);
+  let tone=mix(vec3f(1.14,1.102,1.048),vec3f(.604,.643,.689),dark);
+  var fired=dw.albedo*(1.+(block*.148+age*.043)*count+(course-.5)*.039)+age*count*vec3f(.012,.033,.074);
+  fired*=mix(vec3f(1.),tone*(.878+.24*stained),count);
+  let mortar=max(jointLineWGSL(gap.y,.0092,d.y),jointLineWGSL(gap.x,.0092,d.x)*count);
+  fired=mix(fired,vec3f(.932,.919,.891),mortar);
+  return mix(dw.albedo,fired,resolved)*base;
+}
+struct MasonrySample { albedo:vec3f, normal:vec3f, rough:f32, cavity:f32 }
+fn masonrySurface(id:i32,p:vec2f,pos:vec3f,n:vec3f,uv:vec2f,tileVal:f32,tintIn:vec3f)->MasonrySample{
+  let dw=dryWall(id,p);
+  var albedo=dw.albedo;
+  let weather=dw.weather;
+  var tint=tintIn;
+  let radial=id== -41;
+  let armory=id== -33||id== -34||radial;
+  let streetBrick=id== -54;
+  let brick=armory||id==7||id== -31||streetBrick;
+  if(streetBrick){albedo*=tint;tint=vec3f(1.);}
+  let concrete=id==10;
+  let plain=concrete||id== -40||(id== -36&&pos.y<8.61);
+  let historic=id== -35||id== -36;
+  let bond=fract(tileVal*4.+.0625);
+  let rubble=id==9&&abs(bond-.3125)<.072;
+  let mosaic=id==9&&abs(bond-.5625)<.072;
+  let dx=dpdx(p);
+  let dy=dpdy(p);
+  let d=clamp(abs(dx)+abs(dy),vec2f(.000001),vec2f(6.));
+  let pixel=max(d.x,d.y);
+  var h=select(select(select(select(.512,.361,id==8),.431,id== -36),.386,id== -35),1.21,concrete);
+  if(id== -9){h=.423;}else if(id== -40){h=.691;}else if(armory){h=.0687;}else if(brick){h=.0758;}
+  var width=select(select(select(select(1.134,.884,id==8),.933,id== -36),.773,id== -35),2.43,concrete);
+  if(id== -9){width=.916;}else if(id== -40){width=1.27;}else if(brick){width=.211;}
+  if(streetBrick){h=.0677;width=.2032;}
+  if(rubble){h=.203;width=.463;}
+  let matrixPanel=mosaic&&campusHash(floor(uv)+vec2f(331.37,24.513))>.738;
+  if(mosaic){h=.138;width=.294;albedo*=select(1.01,.75,matrixPanel);}
+  let resolved=1.-smoothstep(.28*h,1.34*h,d.y);
+  var height=0.;
+  var cavity=.984;
+  var roughness=select(.854,.766,concrete);
+  let detail=1.-smoothstep(.016,.106,pixel);
+  let grit=paletteAt(37,p*vec2f(1.104,1.251)).rgb;
+  let salt=paletteAt(31,p*vec2f(.729,.554)).rgb-.5;
+  let pore=grit.g-.612;
+  var crystal=0.;
+  if(resolved>.002){
+    var q=p+vec2f(0.,.071);
+    q+=(salt.rg+.45*pore)*select(select(select(.021,.0038,plain),.011,brick),.009,armory)*detail;
+    let row=floor(q.y/h);
+    let course=campusHash(vec2f(row,32.73));
+    if(armory&&!radial&&(row%6.)==0.){width*=.5;}
+    if(!brick&&!plain&&!mosaic){width*=.773+.46*course;}
+    let shift=select(select(fract(course*8.639),.5*(row%2.),brick||mosaic),0.,plain||radial);
+    let cell=vec2f(q.x/width+shift,q.y/h);
+    let local=fract(cell);
+    var gap=min(local,1.-local)*vec2f(width,h);
+    let radius=select(select(select(.018,.0038,plain),.008,brick),.0066,armory);
+    let corner=max(vec2f(radius)-gap,vec2f(0.));
+    gap-=length(corner)-max(corner.x,corner.y);
+    let block=campusHash(floor(cell)+vec2f(68.9,91.2))-.5;
+    let age=campusHash(floor(cell).yx+vec2f(91.8,19.7))-.5;
+    let grainScale=select(select(1.,.323,plain),.631,brick);
+    let count=1.-smoothstep(.32*width,1.28*width,d.x);
+    let varyingTone=(block*select(select(.148,.048,plain),.164,brick)+age*.043)*count;
+    let band=(course-.5)*select(select(.039,.014,plain),.021,brick);
+    var fired=albedo*(1.+varyingTone+band);
+    fired+=age*count*grainScale*select(vec3f(.012,.033,.074),vec3f(.039,.091,.071),brick);
+    if(rubble){
+      let stained=smoothstep(-.149,.112,weather.x+.68*weather.z);
+      let dark=1.-smoothstep(-.21,.062,block+.166*age+.31*stained);
+      let tone=mix(vec3f(1.14,1.102,1.048),vec3f(.604,.643,.689),dark);
+      fired*=mix(vec3f(1.),tone*(.878+.24*stained),count);
+    }
+    if(mosaic){
+      let flake=1.-smoothstep(-.423,-.308,block);
+      fired*=select(1.1-.62*flake*count,1.,matrixPanel);
+    }
+    if(detail>.007&&!plain&&!mosaic&&(frame.lawnInfo.w>.5||pixel<.017)){
+      let scale=vec2f(width,h);
+      let variant=fract((age+.5)*1.717);
+      let off=fract((block+.5)*3.147);
+      let field=mix(local,1.-local,step(vec2f(0.),vec2f(age,block)));
+      if(brick){
+        let fire=clayFace(field,variant,off,dx/scale,dy/scale)*detail;
+        fired+=fire*vec3f(.239,.297,.252)*select(.917,.862,armory);
+        height+=.0045*fire;
+      }else{
+        let chip=stoneFace(field,variant,off,dx/scale,dy/scale);
+        let pitch=vec2f(.21,.119)/scale;
+        let sampleAt=vec2f(.615,.834)+vec2f(.106*(off-.5),.028*(variant-.5))+(field-.5)*vec2f(.21,.119);
+        let saltpan=textureSampleGrad(colors,repeating,sampleAt,9,dx*pitch,dy*pitch).g-.76;
+        crystal=.337*chip+.176*saltpan;
+      }
+    }
+    var seam=select(select(select(.0064,.0079,id== -35),.0092,rubble),.0047,plain);
+    if(brick){seam=.0041;}if(armory){seam=.0027;}if(mosaic){seam=.0029;}
+    seam*=1.+detail*select(1.237,.361,plain)*(salt.b+.181*pore);
+    let edge=select(select(select(.011,.0043,plain),.0028,brick),.0019,armory);
+    let bed=jointLineWGSL(gap.y,seam,d.y);
+    let head=jointLineWGSL(gap.x,seam,d.x)*count;
+    let mortar=max(bed,head);
+    let rim=max(jointLineWGSL(gap.x,seam+edge,d.x)*count,jointLineWGSL(gap.y,seam+edge,d.y));
+    let face=1.-rim;
+    var cement=albedo*select(select(.72,.767,historic),.546,plain);
+    if(id== -35){cement=vec3f(.871,.848,.79);}
+    else if(rubble){cement=vec3f(.932,.919,.891);}
+    else if(brick){cement=vec3f(.705,.602,.501);}
+    if(armory){cement=albedo*vec3f(.811,.831,.886);}
+    if(id== -31){cement=vec3f(.876);}
+    if(streetBrick){cement=vec3f(.651,.552,.474);}
+    fired*=1.-(rim-mortar)*select(select(.103,.161,plain),.116,brick);
+    if(brick){
+      let chalk=smoothstep(.096,.256,salt.b+salt.g*.241+.218*pore);
+      cement+=detail*chalk*vec3f(.146,.194,.203);
+      fired+=detail*chalk*(1.-.77*face)*vec3f(.064,.078,.083);
+    }
+    fired=mix(fired,cement,mortar);
+    let crown=face*min(1.,min(gap.x,gap.y)/(edge*4.));
+    let edgeDetail=1.-smoothstep(.16*edge,7.68*edge,pixel);
+    height+=resolved*edgeDetail*(crown*select(select(.0061,.00168,brick),.0019,plain)-mortar*select(.0033,.00126,brick));
+    cavity-=resolved*(mortar*.152+rim*.078);
+    albedo=mix(albedo,fired,resolved);
+  }
+  if(detail>.001){
+    let mineral=salt.r*.138+salt.g*.196+pore*.334+crystal;
+    let bloom=smoothstep(.126,.33,salt.b+weather.y*.316+.073*pore);
+    albedo*=1.+detail*mineral*select(select(.892,.733,brick),.446,plain);
+    albedo+=detail*bloom*select(vec3f(.022),vec3f(.025,.034,.033),brick);
+    height+=detail*(.0019*pore+.0023*salt.r+.051*crystal);
+    roughness-=detail*.134*mineral;
+  }
+  if(armory){albedo*=.872+.128*smoothstep(4.16,5.516,pos.y+.264*weather.z);}
+  if(historic){
+    let under=select(abs(pos.y-19.932),min(abs(pos.y-45.928),abs(pos.y-37.018)),id== -35);
+    albedo*=.897+.103*smoothstep(.05,.434,under+weather.z*.146);
+  }
+  var reliefN=surfaceBump(pos,n,height,detail*select(1.,.587,radial));
+  reliefN=normalize(n+clamp((reliefN-n)*select(1.,2.28,streetBrick),vec3f(-.327),vec3f(.327)));
+  if(streetBrick){roughness=mix(.824,roughness,.245);}
+  return MasonrySample(albedo*tint,reliefN,roughness,cavity);
+}
+fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
+  // Exact port of WebGL 2 surface.js daylight() + climateLit() in display space.
+  let rain=frame.weather.x;
+  let damp=rain*smoothstep(-.1,.75,n.y);
+  var base=baseIn*(1.-.27*damp);
+  let rough=mix(roughIn,.3,.72*damp);
+  let gloss=mix(glossIn,.92,.7*damp);
+  let sun=frame.dir.xyz;
+  let h=normalize(view+sun);
+  let nv=max(.033,dot(n,view));
+  let nl=max(0.,dot(n,sun));
+  let nh=max(0.,dot(n,h));
+  let vh=max(0.,dot(view,h));
+  let r=clamp(rough,.21,.99);
+  let a=r*r;
+  let a2=a*a;
+  let dTerm=nh*nh*(a2-1.)+1.;
+  let distTerm=a2/(3.14159265*dTerm*dTerm+.00001);
+  let smithTerm=.5/max(.00001,nl*sqrt(nv*nv*(1.-a2)+a2)+nv*sqrt(nl*nl*(1.-a2)+a2));
+  let fTerm=.04+.96*pow(1.-vh,5.);
+  let spec=distTerm*smithTerm*fTerm;
+  let albedo=base*base;
+  let lateDay=lowSunFactor();
+  let shade=shIn*frame.sun.w;
+  let sunLux=mix(vec3f(1.47,1.274,.989),vec3f(1.887,1.143,.54),lateDay);
+  let skyUp=saturate(n.y*.5+.5);
+  var skyIrr=mix(vec3f(.207,.211,.224),vec3f(.347,.416,.539),skyUp);
+  skyIrr*=mix(vec3f(1.),vec3f(.809,.818,.879),lateDay);
+  let groundLight=mix(vec3f(.069,.046,.026),vec3f(.084,.048,.023),lateDay)*(1.-skyUp)*(.48+.52*shade);
+  let diffuseProbe=indirect(point,n);
+  var ambient=(skyIrr*diffuseProbe+groundLight)*cavity;
+  ambient+=vec3f(.058,.041,.024)*saturate(nl)*cavity;
+  let diffuse=albedo*(ambient+sunLux*nl*shade*(.9+.1*cavity));
+  let highlight=gloss*sunLux*min(.79,spec*2.34)*nl*shade;
+  let reflected=reflect(-view,n);
+  let fView=.038+(1.-r*.75)*pow(1.-nv,5.);
+  let skyAmount=.23+.77*smoothstep(-.34,.81,reflected.y);
+  var horizon=mix(vec3f(.122,.087,.055),vec3f(.457,.538,.633),skyAmount);
+  horizon*=mix(vec3f(1.),vec3f(1.064,.943,.886),lateDay);
+  let env=gloss*horizon*mix(vec3f(1.),diffuseProbe,.626)*fView*(.694-.52*r)*(.38+.62*shade)*cavity;
+  var col=sqrt(max(vec3f(0.),diffuse+highlight+env));
+  let night=frame.climate.w;
+  col*=climateToneColor();
+  if(night>.004){col+=col*localLights(point,n);}
+  return col;
+}
+fn litAtRaw(base:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+  let sun=frame.dir.xyz;
+  let face=dot(n,sun);
+  let late=lowSunFactor();
+  let sh=shIn*frame.sun.w;
+  let fill=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),late)*(.91+.131*n.y+.061*face);
+  let direct=mix(vec3f(.68,.59,.475),vec3f(.795,.589,.354),late)*pow(max(0.,face),.683)*sh;
+  return base*(fill*sqrt(max(vec3f(0.),indirect(point,n)))+direct);
+}
+fn litAtDisplay(base:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
+  var col=litAtRaw(base,n,shIn,point)*climateToneColor();
+  if(frame.climate.w>.004){col+=col*localLights(point,n);}
+  return col;
+}
+fn facadeFog(c:vec3f,point:vec3f,dist:f32)->vec3f{
+  let ray=point-frame.eyeTime.xyz;
+  let dir=ray/max(.001,dist);
+  let d=max(0.,dist-7.);
+  let sunSide=pow(max(0.,dot(dir,frame.dir.xyz)),5.);
+  var sky=mix(vec3f(.805,.867,.918),vec3f(1.,.92,.77),sunSide*.72);
+  sky=mix(sky,mix(vec3f(.746,.779,.801),vec3f(.988,.782,.579),.25+.75*sunSide),lowSunFactor());
+  let baseHaze=select(.000578,.000887,frame.lawnInfo.w<.5);
+  let h=saturate(1.-exp(-d*(baseHaze+frame.weather.z)));
+  return mix(c,surfaceAir(sky,dir),h);
 }
 // The relief array slot is rebound per plant family. Use identical
 // layers in both passes so foliage casts the visible leaf silhouette.
@@ -952,7 +1507,8 @@ fn surface(i:Vary,front:bool)->vec4f {
   }
   let view=delta/dist;
   var n=normalize(i.normal);
-  if(dot(n,view)<0.){n=-n;}
+  let keepNormal=(k==12||(k==0&&(u32(max(0.,obj.extra.x))&1u)==0u))&&!(id== -1||id== -13||id== -14||id== -15||id== -26);
+  if(!keepNormal&&dot(n,view)<0.){n=-n;}
   if(k==64){return snackFinish(i,id,n,view,front);}
   if(k==62){return machineFinish(i,id,n,view);}
   let sunDir=frame.dir.xyz;
@@ -971,7 +1527,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let airDusk=saturate((1.-frame.light.b)/.55);
   let stormAir=mix(deckAir,vec3f(grayAir),.53*cloud)*mix(vec3f(1.),vec3f(1.04,.81,.65),airDusk);
   let skyTint=mix(clearAir,stormAir,smoothstep(.25,.95,cloud));
-  let blade=k==2||k==3||k==4||k==20||k==21||(k==5&&id==2);
+  let blade=k==2||k==3||k==4||k==20||k==21;
   let cockpit=k==7;
   let wallId=select(id,(id-100)/4,id>=100);
   var color=i.tint*obj.base.rgb;
@@ -981,6 +1537,14 @@ fn surface(i:Vary,front:bool)->vec4f {
   var window=0.;
   var glow=vec3f(0.);
   var map=-1;
+  var soilAo=1.;
+  var soilShine=.42;
+  var useDaylight=false;
+  var dCavity=1.;
+  var dGloss=.256;
+  var dAdd=vec3f(0.);
+  var dMul=vec3f(1.);
+  var dShScale=vec3f(0.);
   var buckySheen=vec2f(0.);
   var uv=i.uv;
   if(k==0||k==13){
@@ -1053,11 +1617,13 @@ fn surface(i:Vary,front:bool)->vec4f {
   if(k==15){
     let a=abs(uv);
     let d=select(length(max(a-.58,vec2f(0.)))+.58,length(a),i.local.x<0.);
-    return vec4f(vec3f(.002),(1.-smoothstep(abs(i.local.x),1.,d))*i.local.y);
+    let cov=(1.-smoothstep(abs(i.local.x),1.,d))*i.local.y;
+    return vec4f(vec3f(.002),cov*(2.-cov));
   }else if(k==16){
     let d=uv*2.-1.;
     let mask=saturate(1.-dot(d,d));
-    return vec4f(vec3f(.002),mask*mask*i.tile);
+    let cov=mask*mask*i.tile;
+    return vec4f(vec3f(.002),cov*(2.-cov));
   }else if(k==17){
     // Mirror indoor-visitors.js soft contact shadow in linear framebuffer space:
     // linear alpha a*(2-a) reproduces display-space (1-a) blend attenuation.
@@ -1107,12 +1673,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     let fres=pow(1.-saturate(dot(view,n)),5.);
     let variation=stain+.5*grain-.66;
     albedo*=1.+.56*variation;
-    let linS=albedo*albedo;
-    let towardsS=dot(n,sunDir);
-    let keyS=keyRadiance()*vec3f(1.083,.962,.834)*shS;
-    let overcastS=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
-    let fillS=mix(vec3f(.277,.317,.388)*overcastS,vec3f(.064,.081,.140),night)*(.72+.33*saturate(n.y)+.11*towardsS);
-    var baseS=sqrt(max(linS*(fillS*indirect(point,n)+keyS*pow(saturate(towardsS),.74)+localLights(point,n)),vec3f(0.)));
+    let baseS=daylightLit(albedo,n,point,view,shS,sRough,1.,.45);
     let groundS=vec3f(.28,.203,.134)*(.87+.22*refl.y);
     let envS=mix(groundS,campusSky(refl),smoothstep(-.1,.38,refl.y));
     let tintS=mix(vec3f(1.),normalize(albedo+.001)*1.67,sMetal*.75);
@@ -1121,8 +1682,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     var resS=baseS+polishS*(.68+.32*nearby);
     let excessS=max(resS-vec3f(.74),vec3f(0.));
     resS-=excessS-excessS/(1.+3.85*excessS);
-    let hazeS=1.-exp(-max(0.,dist-7.)*(.00114+frame.weather.z));
-    let fogS=mix(resS,skyTint,hazeS);
+    let fogS=facadeFog(resS,point,dist);
     return vec4f(fogS*fogS,1.);
   }else if(k==18){
     return vehicleShade(i);
@@ -1209,7 +1769,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   }else if(k==1){
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
     let soil=terrainAt(i,dist);
-    color=soil.color;rough=soil.rough;
+    color=soil.color;rough=soil.rough;soilAo=soil.ao;soilShine=soil.shine;
     if(frame.counts.w==0.){opacity=1.-.767*soil.turf;}
     // The concrete scan stores height over a 2.5 mm range. Evaluate
     // both derivatives before deciding whether this pixel is pavement.
@@ -1221,8 +1781,77 @@ fn surface(i:Vary,front:bool)->vec4f {
       n=normalize(n-clamp(.0025*slope/det,vec3f(-.18),vec3f(.18)));
     }
     uv=point.xz/1.94;map=2;
-  }else if(k==5&&(point.y<0.||((id>2||point.x>obj.extra.x)&&length(delta.xz)<select(830.,1050.,id>2)))){discard;return vec4f(0.);}
-  else if(blade){
+  }else if(k==5){
+    // Exact port of src/horizon.js fragment shader (distant shore, woods, downtown skyline).
+    if(point.y<0.||((id>2||point.x>obj.extra.x)&&length(delta.xz)<select(830.,1050.,id>2))){discard;return vec4f(0.);}
+    let rayH=point-frame.eyeTime.xyz;
+    let dH=length(rayH);
+    let dirH=rayH/max(1.,dH);
+    let shoreLate=lowSunFactor();
+    var baseH=color;
+    var hNight=vec3f(0.);
+    if(i.tile<1.5){
+      let coordH=vec2f(point.x*.57+point.z*.82,point.z*.57-point.x*.82);
+      let grove=paletteAt(31,coordH*.00279).x;
+      let treesH=paletteAt(37,coordH*.0179+point.y*.025).g;
+      baseH*=.55+.43*grove+.32*treesH;
+      if(i.tile>.5){baseH*=.68+.32*uv.y;}
+      baseH=seasonCrown(baseH*1.08)/1.08;
+      baseH=mix(baseH,vec3f(.46,.41,.37)*(.45+.75*dot(baseH,vec3f(.33,.55,.12))),frame.foliageYear.x);
+      baseH=mix(baseH,vec3f(.79,.82,.86),.52*snow);
+    }else if(i.tile<2.5){
+      let cell=i.normal.y;
+      let wUv=(vec2f(cell%2.,1.-floor(cell*.5))+uv)*.5;
+      let leafH=textureSample(detailSheet,clamped,wUv);
+      let gaps=select(0.,frame.foliageYear.x*.5*smoothstep(.35,.6,driftNoise(wUv*vec2f(170.,120.))),frame.foliageYear.x>.01);
+      if(leafH.a<.34+gaps){discard;return vec4f(0.);}
+      baseH*=mix(leafH.rgb,leafH.rgb*vec3f(.81,.98,1.05),.58);
+      baseH*=.92+smoothstep(.04,.74,fract(wUv.y*2.))*.25;
+      baseH=seasonCrown(baseH);
+      baseH=mix(baseH,vec3f(.46,.41,.37)*(.45+.75*dot(baseH,vec3f(.33,.55,.12))),frame.foliageYear.x);
+    }else{
+      let faceN=normalize(cross(dpdx(point),dpdy(point)));
+      let ambH=mix(vec3f(.695),vec3f(.563,.589,.649),shoreLate);
+      let dirLightH=mix(vec3f(.46),vec3f(.554,.382,.224),shoreLate);
+      baseH*=ambH+dirLightH*max(0.,dot(faceN,sunDir))*(1.-cloud);
+      if(i.tile<3.5){
+        let winH=step(.38,fract(uv.y))*step(.15,fract(uv.x));
+        let amtH=1.-smoothstep(.4,1.2,fwidth(uv.y));
+        baseH*=mix(.935,1.-winH*.169,amtH);
+        let sH=campusHash(floor(uv)+i.normal.y);
+        hNight=step(.34,fract(sH*7.31))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(sH*23.7))*(.62+.5*fract(sH*3.17))*mix(.22,winH,amtH);
+      }else if(i.tile<4.5||i.tile>5.5){
+        let edgeH=abs(fract(uv)-.5);
+        let fwH=clamp(fwidth(uv),vec2f(.001),vec2f(.99));
+        var widthH=vec2f(.354,.46);
+        if(i.tile<4.5){widthH=vec2f(.348,.392);}
+        else if(i.tile<6.5){widthH=vec2f(.31,.352);}
+        else if(i.tile<7.5){widthH=vec2f(.475,.367);}
+        var glassH=vec2f(1.)-smoothstep(widthH-fwH*.47,widthH+fwH*.47,edgeH);
+        glassH=mix(glassH,widthH*2.,smoothstep(vec2f(.37),vec2f(.87),fwH));
+        let reflH=campusHash(floor(uv));
+        let paneH=mix(vec3f(.094,.137,.179),vec3f(.343,.423,.46),reflH*reflH);
+        if(i.tile>6.5&&i.tile<7.5){baseH*=1.32;}
+        else if(i.tile<4.5&&(floor(uv.x)%4.)<.5){baseH*=.63;}
+        baseH=mix(baseH,paneH,glassH.x*glassH.y);
+        hNight=step(.34,fract(reflH*7.31))*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(reflH*23.7))*(.62+.5*fract(reflH*3.17))*glassH.x*glassH.y;
+      }
+      if(point.y<i.normal.y){baseH=mix(baseH,vec3f(.218,.222,.163),.85);hNight=vec3f(0.);}
+    }
+    let glareH=pow(max(0.,dot(dirH,sunDir)),4.)*frame.sun.w;
+    if(i.tile<2.5){baseH*=mix(vec3f(1.),vec3f(.966,.841,.739)*(.99-.379*glareH),shoreLate);}
+    var airH=mix(vec3f(.717,.808,.907),vec3f(.984,.918,.804),glareH*.74);
+    airH=mix(airH,mix(vec3f(.637,.713,.799),vec3f(.991,.762,.506),glareH),shoreLate);
+    let pathH=max(dH-30.,0.);
+    let lightAirH=.000143*pathH;
+    var lowHazeH=min(.29,pathH*select(.00036,.00052,frame.lawnInfo.w<.5));
+    lowHazeH*=1.-smoothstep(870.,3420.,dH);
+    let hazeAmtH=1.-exp(-lightAirH-lowHazeH-frame.weather.z*pathH);
+    var litH=baseH*climateToneColor();
+    if(night>.004){litH+=night*hNight;}
+    let outH=mix(litH,surfaceAir(airH,dirH),hazeAmtH);
+    return vec4f(outH*outH,1.);
+  }else if(blade){
     let leaf=foliageColor(i,k,id);
     var cut=.42-.135*smoothstep(15.,78.,dist);
     if(k==2){cut=.55;}
@@ -1291,9 +1920,6 @@ fn surface(i:Vary,front:bool)->vec4f {
       let vein=dot(leaf.rgb,vec3f(.2126,.7152,.0722))/max(.114,leaf.a);
       rough=mix(clamp(.568-.128*vein,.45,.56),.81,smoothstep(18.,55.,dist));
     }
-  }else if(k==5){
-    if(id<2){color=seasonCrown(color);}
-    n=vec3f(0.,1.,0.);
   }else if(id== ${hagenah.tile}){
     let p=point.xz;
     let offset=p-vec2f(${hagenah.x},${hagenah.z});
@@ -1435,95 +2061,195 @@ fn surface(i:Vary,front:bool)->vec4f {
     }
   }else if(k==66){
     let bucky=buckySurface(i,n,dist);
-    color=bucky.color;n=bucky.normal;rough=bucky.rough;buckySheen=bucky.sheen;
-  }else if(k==13||(k==10&&id>0)){
+    var shB=1.;
+    if(frame.sun.w>0.){shB=visibility(point,bucky.normal);}
+    let colB=daylightLit(bucky.color,bucky.normal,point,view,shB,bucky.rough,bucky.ao,bucky.gloss)
+      +buckyVelvetDisplay(bucky.color,bucky.normal,view,sunDir,shB*frame.sun.w,bucky.sheen)*climateToneColor();
+    let fogB=facadeFog(colB,point,dist);
+    return vec4f(fogB*fogB,1.);
+  }else if(k==10){
+    // Exact port of src/wayfinding.js fragment shader (street signs & campus markers).
+    var baseW=color;
+    var reflectedW=.06;
+    if(i.tile>.5){
+      let enamel=textureSample(detailSheet,clamped,uv);
+      if(enamel.a<.46){discard;return vec4f(0.);}
+      baseW*=enamel.rgb;
+      reflectedW=select(select(.36,.24,i.tile>1.5),.51,i.tile>2.5);
+    }else{
+      let pW=vec2f(point.x+point.z,point.y);
+      baseW*=.87+.2*paletteAt(37,pW*1.7).rgb;
+      baseW*=.95+.1*paletteAt(31,pW*.43).r;
+    }
+    var shW=1.;
+    if(frame.sun.w>0.){shW=visibility(point,n);}
+    let faceW=dot(n,sunDir);
+    let lateW=lowSunFactor();
+    let fillW=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),lateW)*(.91+.131*n.y+.061*faceW);
+    let directW=mix(vec3f(.68,.59,.475),vec3f(.795,.589,.354),lateW)*pow(max(0.,faceW),.683)*(shW*frame.sun.w);
+    let litW=baseW*(fillW+directW);
+    let rimW=1.-max(0.,dot(view,n));
+    var colW=mix(litW,baseW,reflectedW);
+    colW+=vec3f(.066,.078,.084)*rimW*rimW;
+    colW+=.14*pow(max(0.,dot(sunDir,reflect(-view,n))),54.);
+    colW*=climateToneColor();
+    if(night>.004){colW+=colW*localLights(point,n);}
+    let fogW=facadeFog(colW,point,dist);
+    return vec4f(fogW*fogW,1.);
+  }else if(k==13){
     let texel=textureSample(detailSheet,clamped,uv);
-    if(texel.a<.4&&(k!=8||id==2)){discard;return vec4f(0.);}
+    if(texel.a<.4){discard;return vec4f(0.);}
     color*=texel.rgb;
-    if(k==13&&id== ${ALUMNI_SIGN_TILE}){
+    if(id== ${ALUMNI_SIGN_TILE}){
       glow=color*color*vec3f(1.,.91,.76)*(.02+.24*night);
       rough=.46;
-    }else if(k==13&&id== ${ALUMNI_GLOW_TILE}){
+    }else if(id== ${ALUMNI_GLOW_TILE}){
       glow=color*color*vec3f(1.,.93,.80)*(.06+.48*night);
       rough=.28;
     }
   }else if(k==9){
+    // Exact port of src/life-traffic-surface.js for cars, sedans and buses.
+    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;return vec4f(0.);}
+    let rawN=normalize(i.normal);
     let ray=reflect(-view,n);
-    let detail=1.-smoothstep(12.,26.,dist);
-    let edge=pow(1.-saturate(dot(view,n)),3.);
-    let body=vehiclePaint(id);
-    let finish=select(color,color*obj.extra.rgb,body);
-    var basePaint=finish;
-    var baseMetal=select(0.,.24,body);
-    var baseRough=select(.81,.27,body);
-    let baseGlow=select(vec3f(0.),color*.47*night,id== -5||id== -15);
-    if(detail<1.&&vehicleGlass(id)){
-      let canopy=paletteAt(31,ray.xy*.781+point.xz*.014).g;
-      let field=mix(vec3f(.145,.133,.108),campusSky(ray),smoothstep(-.083,.081,ray.y-.17-(canopy-.53)*.53));
-      basePaint=mix(vec3f(.092,.117,.136),field,.43);
-      baseMetal=.16;baseRough=.24;
-    }
+    var shC=1.;
+    if(frame.sun.w>0.){shC=visibility(point,n);}
+    let shVis=shC*frame.sun.w;
+    let F=pow(1.-saturate(abs(dot(n,view))),3.);
+    let glint=max(0.,dot(ray,sunDir));
     let bus=obj.coach.y>0.;
-    if(obj.ride.z<.998&&campusHash(floor(i.pos.xy))>obj.ride.z){discard;}
-    if(id== -7){basePaint*=textureSample(roomLight,clamped,uv).rgb;color=basePaint;}
-    if(bus&&id== -20){basePaint=coachPaint(uv);color=basePaint;}
+    var b=color;
+    var clearcoat=0.;
+    var power=72.;
+    var spec=.065;
+    var emission=0.;
+    var opC=opacity;
+    if(bus&&id== -20){b=coachPaint(uv);}
     if(bus&&(id== -11||id== -23||id== -22)){
-      basePaint=coachSign(uv,id);color=basePaint;
-      if(id== -22&&color.r<.5){discard;return vec4f(0.);}
-    }else if(id== -11||id== -18){basePaint*=textureSample(detailSheet,clamped,uv).rgb;}
-    if(detail>0.){
-      if(vehicleGlass(id)){
-        let seal=trafficSeal(id,uv);
-        let field=trafficReflection(ray,point);
-        let coat=(.088+.39*edge+.032*rain)*(1.-.94*seal);
-        color=mix(vec3f(.133,.163,.176),vec3f(.068,.071,.074),seal);
-        opacity*=mix(mix(select(.58,.68,id== -19),1.,edge),.996,seal);
-        glow=field*field*coat*(day+.047);
-        rough=mix(.245,.79,seal);
-      }else if(body){
-        color=finish*.81;
-        let grain=paletteAt(31,i.local.xz*.77+i.local.y*vec2f(.63,-.68)).r;
-        let dirt=(1.-smoothstep(.21,.76,i.local.y))*(.3+.7*grain)*(1.-rain);
-        color=mix(color,vec3f(.32,.28,.235),dirt*.27);
-        rough=.31-.09*rain+.18*dirt;
-        var coat=.037+.167*edge;
-        if(id== -9||id== -10){
-          let y=uv.y;
-          let mask=grilleMask(id,uv);
-          let slats=smoothstep(.6,.873,cos(y*179.))*(1.-smoothstep(.007,.021,fwidth(y)));
-          color=mix(color,vec3f(.084,.089,.094)+.139*slats,mask);
-          rough=mix(rough,.69,mask);
-          coat*=1.-.91*mask;
-        }
-        let field=trafficReflection(ray,point);
-        glow=field*field*coat*(day+.047);
-      }else if(id== -3){
-        metal=.79;rough=.36;color*=.82;
-      }else if(id== -11||id== -18){
-        color=basePaint;
-      }else if(id== -5||id== -16){
-        let ring=1.-smoothstep(.034,.087,abs(length((uv-vec2f(.394,.44))*vec2f(select(4.9,2.4,id== -16),1.))-.315));
+      b=coachSign(uv,id);
+      if(id== -22&&b.r<.5){discard;return vec4f(0.);}
+      if(id== -11||id== -23){emission=.958;spec=.058;}
+    }else if(vehicleGlass(id)){
+      let seal=trafficSeal(id,uv);
+      b*=.596+.11*uv.y;
+      b=mix(b,vec3f(.068,.071,.074),seal);
+      clearcoat=(.46+.49*F)*(1.-.85*seal);
+      emission=.36;spec=.71;power=183.;
+      if(id== -13||id== -19){
+        let sunshade=smoothstep(.819,.94,uv.y);
+        clearcoat=min(.976,clearcoat+.243-.176*sunshade);
+        b=mix(b,vec3f(.03,.046,.067),sunshade);
+      }
+      if(obj.shape.y>.5){
+        let glassOp=select(select(.466,.547,id== -19),.413+.321*smoothstep(.86,.96,uv.y),id== -13);
+        opC=mix(glassOp+(1.-glassOp)*F,.996,seal);
+        if(dot(rawN,view)<0.){clearcoat=.04;opC=max(.759,opC);spec=0.;}
+      }
+      if(bus){opC=.31;}
+    }else if(vehiclePaint(id)){
+      clearcoat=.135+.448*F;spec=.445;power=166.;
+      b*=obj.extra.rgb;
+      if(obj.shape.w>.5){emission=.065;}else{clearcoat*=.881;}
+      b+=.056*pow(glint,13.)*shVis;
+      if(id== -12){
+        let line=.683-.169*smoothstep(-2.64,2.029,uv.x)+.195*smoothstep(1.,5.,uv.x);
+        let y=uv.y-line;
+        b=mix(vec3f(.089,.256,.437),b,smoothstep(-.004,.004,y));
+        b=mix(b,vec3f(.194,.591,.605),1.-smoothstep(.042,.05,abs(y+.009)));
+        b=mix(b,vec3f(.562,.718,.243),1.-smoothstep(.022,.031,abs(y-.087)));
+        b=mix(vec3f(.074,.096,.107),b,smoothstep(.249,.274,uv.y));
+        b*=.91+.09*smoothstep(.265,.628,uv.y);
+      }else if(id== -9||id== -10){
+        let x=abs(uv.x);
+        let y=uv.y;
+        let grille=select(0.,1.-smoothstep(.003,.011,max(abs(y-.614)-.091,x-.366-(y-.594)*.683)),id== -9);
+        let inlet=1.-smoothstep(.002,.01,max(abs(y-.348)-.073,x-.513+(y-.387)*.332));
+        let low=1.-smoothstep(.246,.273,y);
+        let slats=smoothstep(.6,.873,cos(y*179.));
+        let masking=max(grille,max(inlet,low));
+        var fins=(.027+.069*slats+.021*sin(x*151.))*inlet;
+        fins+=grille*(.019+.249*slats)+low*.091;
+        b=mix(b,vec3f(.062,.067,.072)+fins,masking);
+        clearcoat=mix(clearcoat,.021+.141*grille*slats,masking);
+        spec*=1.-.684*masking;
+        if(id== -10){b*=1.-.351*(1.-smoothstep(.009,.023,abs(y-.536)));}
+      }
+    }else if(id== -3){
+      clearcoat=.34+.339*F;spec=.517;power=97.;
+      b+=.15*pow(glint,16.)*shVis;
+    }else if(id== -4||id== -17){
+      let rT=uv.y*select(1.,.678,id== -17);
+      if(rT>.311){b*=.702+.289*smoothstep(-.66,-.46,sin(uv.x*502.65+rT*469.));}
+      else{
+        b*=.92+.21*smoothstep(.632,.973,cos(rT*347.));
+        let lettering=smoothstep(.253,.262,rT)*(1.-smoothstep(.273,.279,rT));
+        b+=.024*lettering*step(.5,fract(uv.x*132.));
+      }
+      spec=.073;power=16.;
+    }else if(id== -5||id== -16){
+      let bar=smoothstep(.79,.86,uv.y);
+      if(b.g>.32){
+        let ring=1.-smoothstep(.034,.087,abs(length((uv-vec2f(.394,.44))*vec2f(select(2.4,4.9,id== -5),1.))-.315));
         let lens=1.-smoothstep(.106,.239,abs(uv.x-.317));
-        color*=.398+.412*lens+.49*ring;
-        rough=.29;
-        glow=color*(.47*night+.17*rain);
-      }else if(id== -15){glow=color*.47*night;}
+        b*=.398+.412*lens+.49*ring+.039*sin(163.*uv.x);
+        b=mix(b,vec3f(.987,.688,.247),smoothstep(.841,.943,uv.x));
+        b=mix(b,vec3f(.928,.957,1.),bar);
+        emission=.29+.51*bar+.21*lens;
+      }else{
+        b*=.72+.17*sin(uv.y*46.)+.147*step(.42,uv.x);
+        b+=vec3f(.334,.06,.019)*bar+vec3f(.39,.475,.49)*smoothstep(.36,.475,uv.y)*(1.-smoothstep(.536,.603,uv.y));
+        b+=vec3f(.489,.072,.011)*obj.ride.y;
+        emission=.36+.63*obj.ride.y;
+      }
+      clearcoat=.13+.17*F;spec=.617;power=97.;
+    }else if(id== -15){
+      let brake=select(0.,1.,b.g<.26)*obj.ride.y;
+      b+=vec3f(.503,.064,.026)*brake;
+      emission=.33+.566*brake;spec=.489;
+    }else if(id== -7){
+      b*=textureSample(roomLight,clamped,uv).rgb;spec=.167;
+    }else if(id== -11||id== -18){
+      b*=textureSample(detailSheet,clamped,uv).rgb;
+      if(id== -11){emission=.958;spec=.058;}
+      else{spec=.279;clearcoat=.116+.28*F;}
+    }else if(id== -14){
+      shC*=.216;b*=.76;spec=.029;
+    }else{
+      b*=.918+.13*paletteAt(31,uv).r;
     }
-    color=mix(basePaint,color,detail);
-    metal=mix(baseMetal,metal,detail);
-    rough=mix(baseRough,rough,detail);
-    glow=mix(baseGlow,glow,detail);
-    opacity=mix(obj.base.a,opacity,detail);
-    if(bus){
-      if(id== -11||id== -23){glow=color*color*.93;}
-      if(id== -14){glow=color*vec3f(.5,.48,.42)*night;}
-      if(vehicleGlass(id)){opacity=.31;}
+    let faceC=dot(n,sunDir);
+    let lateC=lowSunFactor();
+    let fillC=mix(vec3f(.505,.554,.64),vec3f(.481,.518,.578),lateC)*(.91+.131*n.y+.061*faceC);
+    let directC=mix(vec3f(.68,.59,.475),vec3f(.795,.589,.354),lateC)*pow(max(0.,faceC),.683)*(shC*frame.sun.w);
+    let litBase=b*(fillC*sqrt(max(vec3f(0.),indirect(point,n)))+directC);
+    var colC=mix(litBase,b,emission);
+    if(clearcoat>.001){
+      let aR=atan2(ray.z,ray.x)*.63662;
+      let leavesR=paletteAt(31,vec2f(aR,ray.y)*.88+.0189*point.xz).rgb;
+      let skyLine=.18+(leavesR.g-.51)*.58+.083*sin(14.*aR);
+      let soilR=mix(vec3f(.126,.115,.105),vec3f(.536,.538,.507),.376+leavesR.r*.316);
+      let treesR=vec3f(.117,.121,.115)+vec3f(.179,.131,.05)*leavesR.b;
+      let landR=mix(soilR,treesR,smoothstep(-.274,-.015,ray.y))*(.44+.53*shVis);
+      let skyR=campusSky(ray)*(.676+.27*shVis);
+      var surr=mix(landR,skyR,smoothstep(-.086,.072,ray.y-skyLine));
+      if(obj.shape.y>.5&&obj.shape.z>.5&&ray.y> -.31&&ray.y<.83&&textureDimensions(roomSun).x>1u){
+        let dirR=normalize(ray.xz+vec2f(.00001));
+        let pavR=mix(soilR,skyR,smoothstep(-.047,.189,ray.y));
+        var outR=trafficWalls(pavR,point,ray,dirR);
+        if(frame.lawnInfo.w>.5){outR=trafficTree(outR,point,ray,dirR,17.6);}
+        outR=trafficTree(outR,point,ray,dirR,8.47);
+        surr=mix(surr,outR,.869);
+      }
+      colC=mix(colC,surr,clearcoat);
     }
-    if((id== -5||id== -16||id== -15)&&i.tint.g<select(.32,.26,id== -15)){
-      let stop=obj.ride.y;
-      color+=vec3f(.489,.072,.011)*stop;
-      glow+=vec3f(.855,.071,.016)*stop*(.56+.47*night);
+    colC+=spec*pow(glint,power)*shVis*mix(vec3f(1.,.932,.82),vec3f(1.077,.827,.587),lateC);
+    colC*=climateToneColor();
+    if(night>.004){
+      let nGlow=b*emission*select(.7,1.35,obj.ride.y>.01||b.g>.32);
+      colC+=night*(nGlow+colC*localLights(point,n));
     }
+    let fogC=facadeFog(colC,point,dist);
+    return vec4f(fogC*fogC,opC);
   }else if(k==29){
     // terrace-wells.js stores the root opening, frame half-width and
     // individual casting age in tint. Only the UVs are local metres.
@@ -1577,6 +2303,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       map=5;
     }
   }else if(k==28){
+    // Exact port of src/life-enamel.js (bicycles, stop signs, parked cars, street benches, signals).
     if(id== -24||id== -25){
       let phase=select(obj.extra.xz,obj.extra.yw,id== -25);
       return vec4f(walkFace(uv,phase.x,phase.y),1.);
@@ -1584,75 +2311,152 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(id>= -23&&id<= -20){
       return vec4f(signalFace(-id,uv,select(obj.extra.x,obj.extra.y,(-id)%2==1)),1.);
     }
-    if(id== -26){
-      if(front){
-        color=textureSample(detailSheet,clamped,uv).rgb;
-        rough=.55;
-        glow=color*color*.14*(day+.08);
-      }else{
-        color=vec3f(.568,.589,.598);
-        rough=.52;metal=.26;
-      }
-    }else if(id== -27){
-      color*=textureSample(roomLight,clamped,uv).rgb;
-      rough=.42;
-      let edge=pow(1.-saturate(dot(view,n)),3.);
-      let skyRef=campusSky(reflect(-view,n));
-      glow=skyRef*skyRef*(.022+.092*edge)*(day+.05);
-    }else if(id== -7){
-      color*=textureSample(roomSun,clamped,uv).rgb;
-      rough=.46;
-    }else if(id== -1||id== -8){
-      var seal=0.;
+    var shE=1.;
+    if(frame.sun.w>0.){shE=visibility(point,n);}
+    let shVisE=shE*frame.sun.w;
+    let reflE=reflect(-view,n);
+    let fresE=pow(1.-saturate(dot(n,view)),3.);
+    let sunHalf=max(0.,dot(n,normalize(sunDir+view)));
+    var baseE=color;
+    var clearE=0.;
+    var specE=.039;
+    var powE=21.;
+    var ambE=0.;
+    if(id== -1||id== -8){
+      var rubber=0.;
       if(id== -8){
         let pillar=abs(uv.x+.194+.119*uv.y);
         let divider=abs(uv.x+1.19+.092*uv.y);
-        seal=max(1.-smoothstep(.053,.067,pillar),1.-smoothstep(.009,.018,divider));
-        seal=max(seal,1.-smoothstep(.014,.061,min(uv.y,1.-uv.y)));
+        rubber=max(1.-smoothstep(.053,.067,pillar),1.-smoothstep(.009,.018,divider));
+        rubber=max(rubber,1.-smoothstep(.014,.061,min(uv.y,1.-uv.y)));
+      }else{
+        rubber=1.-smoothstep(.008,.067,min(uv.y,1.-uv.y));
       }
-      color=mix(color*(.72+.16*uv.y)+vec3f(.016,.026,.032)*smoothstep(.09,.27,uv.y),vec3f(.082,.085,.092),seal);
-      rough=mix(.12,.79,seal);
-      metal=mix(.18,0.,seal);
-      let edge=pow(1.-saturate(dot(view,n)),3.);
-      let skyRef=campusSky(reflect(-view,n));
-      glow=skyRef*skyRef*(.26+.46*edge)*(1.-.85*seal)*(day+.05);
+      baseE*=.71+.16*uv.y;
+      baseE=mix(baseE,vec3f(.082,.085,.092),rubber);
+      baseE+=vec3f(.016,.026,.032)*smoothstep(.09,.27,uv.y);
+      clearE=(.49+.38*fresE)*(.91-.635*rubber);
+      specE=.612;powE=204.;ambE=.23;
     }else if(id== -2||id== -9||id== -10){
-      let edge=pow(1.-saturate(dot(view,n)),3.);
-      rough=.22;metal=.16;
-      var coat=.09+.34*edge;
+      clearE=.117+.423*fresE;
+      specE=.439;powE=141.;
+      baseE+=.053*pow(sunHalf,12.)*shVisE;
       if(id== -9||id== -10){
-        let mask=grilleMask(id,uv);
-        let slats=smoothstep(.6,.873,cos(uv.y*179.))*(1.-smoothstep(.007,.021,fwidth(uv.y)));
-        color=mix(color,vec3f(.074,.079,.084)+.139*slats,mask);
-        rough=mix(rough,.69,mask);
-        metal=mix(metal,.05,mask);
-        coat*=1.-.88*mask;
+        let x=abs(uv.x);let y=uv.y;
+        let frontG=select(0.,1.,id== -9);
+        let grille=frontG*(1.-smoothstep(.003,.011,max(abs(y-.614)-.091,x-.366-(y-.594)*.683)));
+        let inlet=1.-smoothstep(.002,.01,max(abs(y-.348)-.073,x-.513+(y-.387)*.332));
+        let low=1.-smoothstep(.246,.273,y);
+        let slats=smoothstep(.6,.873,cos(y*179.));
+        let masking=max(grille,max(inlet,low));
+        let mesh=(.027+.069*slats+.021*sin(x*151.))*inlet+grille*(.019+.249*slats)+low*.091;
+        baseE=mix(baseE,vec3f(.062,.067,.072)+mesh,masking);
+        clearE=mix(clearE,.021+.141*grille*slats,masking);
+        specE*=1.-.684*masking;
+        if(id== -10){
+          baseE*=1.-.37*(1.-smoothstep(.009,.023,abs(y-.536)));
+          baseE*=1.-.21*(1.-smoothstep(.327,.376,x))*smoothstep(.531,.619,y)*(1.-smoothstep(.756,.827,y));
+        }
       }
-      let skyRef=campusSky(reflect(-view,n));
-      glow=skyRef*skyRef*coat*(day+.05);
     }else if(id== -3){
-      metal=.84;rough=.24;
+      clearE=.342+.33*fresE;
+      specE=.532;powE=88.;
+      baseE+=.151*pow(sunHalf,16.)*shVisE;
     }else if(id== -4){
-      if(uv.y>.315){color*=.76+.24*smoothstep(-.66,-.46,sin(uv.x*502.65+uv.y*469.));}
-      rough=.88;metal=0.;
+      let rT=uv.y;
+      if(rT>.315){baseE*=.67+.31*smoothstep(-.66,-.46,sin(uv.x*502.65+uv.y*469.));}
+      else{
+        baseE*=.92+.21*smoothstep(.632,.973,cos(rT*347.));
+        let letters=smoothstep(.253,.262,rT)*(1.-smoothstep(.273,.279,rT));
+        baseE+=.024*letters*step(.5,fract(uv.x*132.));
+      }
+      specE=.071;powE=12.;
     }else if(id== -5){
-      rough=.24;metal=.08;
-      glow=color*color*(.36+.62*night);
+      let frontL=baseE.g>.32;
+      let bar=smoothstep(.786,.85,uv.y);
+      let ring=1.-smoothstep(.047,.075,abs(length((uv-vec2f(.394,.44))*vec2f(4.9,1.))-.315));
+      let lens=1.-smoothstep(.103,.249,abs(uv.x-.317));
+      let amber=smoothstep(.788,.943,uv.x);
+      if(frontL){
+        baseE*=.33+.43*lens+.49*ring+.031*sin(266.*uv.x);
+        baseE=mix(baseE,vec3f(.976,.67,.24),amber);
+        baseE=mix(baseE,vec3f(.928,.957,1.),bar);
+        ambE=.28+.51*bar;
+      }else{
+        baseE*=.77+.13*sin(uv.y*38.)+.147*step(.42,uv.x);
+        baseE+=vec3f(.378,.079,.042)*bar+vec3f(.39,.475,.49)*smoothstep(.36,.475,uv.y)*(1.-smoothstep(.536,.603,uv.y));
+        ambE=.31;
+      }
+      clearE=.131+.17*fresE;specE=.701;powE=94.;
+    }else if(id== -26){
+      baseE=select(vec3f(.568,.589,.598),textureSample(detailSheet,clamped,uv).rgb,front);
+      specE=.13;powE=29.;ambE=select(0.,.19,front);
+    }else if(id== -27){
+      baseE*=textureSample(roomLight,clamped,uv).rgb;
+      specE=.087;powE=34.;clearE=.022+.092*fresE;
+    }else if(id== -7){
+      baseE*=textureSample(roomSun,clamped,uv).rgb;
+      specE=.176;powE=29.;
     }else if(id==12||id== -13){
-      // Unpainted street slats carry only a tint in the vertex color.
-      // The other grain pattern belongs to a painted surface.
-      if(id==12){color*=mix(paletteAt(12,uv).rgb,vec3f(.807,.543,.33),.71);}
-      color*=1.+benchGrain(uv,id== -13)*(1.-smoothstep(11.,38.,dist));
-      rough=.56;
-    }else if(id== -11){rough=.4;metal=.51;}
-    else if(id>0){color*=paletteAt(id,uv).rgb;}
-  }else if(k==24){
-    if(enamelMask(i.tile,uv)<.5){discard;return vec4f(0.);}
-    if(i.tile>47.5){color*=paletteAt(id,uv).rgb;}
-    else{
-      color=mix(vec3f(dot(color,vec3f(.2126,.7152,.0722))),color,.94)*1.12;
-      rough=.372+.104*paletteAt(37,point.xz*3.56+point.y*vec2f(.357,2.88)).r;
+      if(id==12){baseE*=mix(paletteAt(12,uv).rgb,vec3f(.807,.543,.33),.71);}
+      baseE*=1.+benchGrain(uv,id== -13)*(1.-smoothstep(11.,38.,dist));
+      specE=.06;powE=18.;
+    }else if(id== -11){
+      clearE=.08+.12*fresE;specE=.24;powE=42.;
+    }else if(id>0){
+      baseE*=paletteAt(id,uv).rgb;
+    }else{
+      baseE*=.94+.13*paletteAt(31,uv).r;
     }
+    var resE=mix(litAtRaw(baseE,n,shE,point),baseE,ambE);
+    if(clearE>0.){
+      let skyE=campusSky(reflE);
+      let gndE=mix(vec3f(.214,.202,.186),vec3f(.34,.355,.37),smoothstep(-.35,.04,reflE.y));
+      let envE=mix(gndE,skyE,smoothstep(-.04,.16,reflE.y));
+      resE=mix(resE,envE*(.72+.28*shVisE),clearE);
+    }
+    resE+=specE*pow(sunHalf,powE)*shVisE*mix(vec3f(1.,.932,.82),vec3f(1.077,.827,.587),lowSunFactor());
+    resE*=climateToneColor();
+    if(night>.004){resE+=resE*localLights(point,n);}
+    let fogE=facadeFog(resE,point,dist);
+    return vec4f(fogE*fogE,1.);
+  }else if(k==24){
+    // Exact port of src/enamel.js (Terrace sunburst chairs & tables).
+    if(enamelMask(i.tile,uv)<.5){discard;return vec4f(0.);}
+    var shT=1.;
+    if(frame.sun.w>0.){shT=visibility(point,n);}
+    if(i.tile>47.5){
+      let leafT=paletteAt(id,uv);
+      if(leafT.a<.42){discard;return vec4f(0.);}
+      let veinT=surfaceBump(point,n,leafT.g,.0017);
+      let litT=daylightLit(leafT.rgb*color,veinT,point,view,shT,.73,.962,.344);
+      let fogT=facadeFog(litT,point,dist);
+      return vec4f(fogT*fogT,1.);
+    }
+    let lf=1.-smoothstep(6.,14.,dist);
+    let mark=point.xz*3.56+point.y*vec2f(.357,2.88);
+    let dustT=paletteAt(37,mark).r;
+    let microT=surfaceBump(point,n,.14*dustT,.00107*lf);
+    let nT=normalize(n+clamp(microT-n,vec3f(-.273),vec3f(.273)));
+    let rT=reflect(-view,nT);
+    var resT=daylightLit(color,nT,point,view,shT,.367+.146*dustT,.965,.743);
+    let fresT=pow(1.-saturate(dot(nT,view)),4.);
+    let patinaT=paletteAt(31,mark*.293).b-.5;
+    resT*=.974+.106*patinaT;
+    if(dist<15.){
+      resT*=.951+.079*dustT;
+      let fleckT=paletteAt(37,mark*3.27).r;
+      resT=mix(resT,vec3f(.294,.211,.127),smoothstep(.231,.364,.5-dustT+.114*(.5-fleckT))*lf);
+      var skyT=mix(vec3f(.315,.244,.154),campusSky(rT),smoothstep(-.08,.33,rT.y));
+      let radiusT=min(distance(point.xz,vec2f(51.,26.4)),distance(point.xz,vec2f(38.,27.)));
+      let amountT=(1.-smoothstep(7.,15.,radiusT))*day*(1.-.72*cloud)*(1.-.68*snow);
+      let bakedT=terraceField(rT,smoothstep(38.,51.,point.x));
+      skyT=sqrt(max(vec3f(0.),mix(skyT*skyT,bakedT,.89*amountT)));
+      let radT=skyT*(.037+.211*fresT)*(.72+shT*frame.sun.w*.28)*lf;
+      resT=mix(resT,resT*(.974-.149*fresT)+radT,lf);
+    }
+    let fogT=facadeFog(resT,point,dist);
+    return vec4f(fogT*fogT,1.);
   }else if(k==25){
     // This marine family includes sailcloth, bright stripes and gelcoat.
     if(color.r>1.&&color.g>.98&&color.b>.93){color*=.832;}
@@ -1680,30 +2484,117 @@ fn surface(i:Vary,front:bool)->vec4f {
     else if(id== -5||id== -11){metal=.39;rough=.43;}
     else if(id>0){color*=paletteAt(id,uv).rgb;}
   }else if(k==26){
-    if(id==4){
-      uv=mat2x2f(.91,-.34,.34,.91)*point.xz*1.411;
-      let bark=textureSample(closeUp,repeating,uv,4);
-      color*=mix(bark.rgb,textureSample(closeUp,repeating,uv*1.588+.139,4).rgb,.287)*vec3f(.956,.909,.846)*(.532+.753*bark.a);
-      map=20;
-    }else if(id>=1){
-      let run=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
-      uv=select(run,point.xz,abs(n.y)>.53)*select(.708,1.012,id==1);
-      color*=textureSample(closeUp,repeating,uv,5).rgb;
-      map=21;
+    // Exact port of src/terrace-botany-stone.js (limestone coping, planter walls, bark, steel rail).
+    let detailP=1.-smoothstep(6.,24.,dist);
+    var shP=1.;
+    if(frame.sun.w>0.){shP=visibility(point,n);}
+    var cavP=.938;
+    var roughP=.826;
+    var nP=n;
+    var colP=color;
+    if(id==5){
+      let envP=reflect(-view,nP);
+      let skyP=campusSky(normalize(envP+vec3f(0.,.0001,0.)));
+      let reflP=mix(vec3f(.489,.411,.308),skyP,smoothstep(-.47,.268,envP.y));
+      let edgeP=pow(1.-abs(dot(nP,view)),5.);
+      let brushP=paletteAt(45,point.zy*vec2f(.86,5.73)+point.x).g;
+      colP*=.853+.188*brushP;
+      var litP=daylightLit(colP,nP,point,view,shP,.341,.927,.884);
+      let glintP=pow(max(0.,dot(envP,sunDir)),72.)*shP*frame.sun.w;
+      litP=mix(litP,reflP,.231+.294*edgeP)+vec3f(.49,.443,.314)*glintP;
+      let fogP=facadeFog(litP,point,dist);
+      return vec4f(fogP*fogP,1.);
     }
+    if(id==4){
+      let bUv=mat2x2f(.91,-.34,.34,.91)*point.xz*1.411;
+      let bark=textureSample(closeUp,repeating,bUv,4);
+      let small=textureSample(closeUp,repeating,bUv*1.588+.139,4);
+      colP*=mix(bark.rgb,small.rgb,.287)*vec3f(.956,.909,.846)*(.532+.753*bark.a);
+      nP=microNormal(i,nP,bUv,20,detailP*1.17).xyz;
+      cavP=.683;roughP=.92;
+    }else if(id>=1){
+      let faceP=id==2;
+      let copingP=id==1;
+      let runP=vec2f(dot(point.xz,vec2f(nP.z,-nP.x)),point.y);
+      let sUv=select(runP,point.xz,abs(nP.y)>.53)*select(.708,1.012,copingP);
+      let block=textureSample(closeUp,repeating,sUv,5);
+      let fitted=textureSample(relief,repeating,sUv,21);
+      let dust=paletteAt(37,sUv*2.418).g;
+      let fleck=paletteAt(2,sUv*1.747+.352).g;
+      let grit=block.a-.612;
+      var mineral=mix(block.rgb,vec3f(.634,.621,.556),.124);
+      mineral*=.914+(dust-.59)*.353+(fleck-.62)*.405+clamp(grit,-.23,.23)*.774;
+      let bumpedP=microNormal(i,nP,sUv,21,detailP*select(1.23,1.47,copingP)).xyz;
+      let grainN=surfaceBump(point,nP,dust+.212*fleck,.00141*detailP);
+      nP=normalize(bumpedP+clamp(grainN-nP,vec3f(-.316),vec3f(.316)));
+      var fitB=fitted.b;
+      if(faceP){
+        let row=floor(uv.y);
+        let blockUv=uv+vec2f(.534*(row%2.),0.);
+        let seam=.0026*(fleck-.63);
+        let edge=abs(fract(blockUv+.5+seam)-.5);
+        let px=min(vec2f(.273),fwidth(uv)*.596);
+        let joint=vec2f(1.)-smoothstep(-px,px+vec2f(.0057,.029),edge);
+        let mortar=max(joint.x,joint.y);
+        let stain=paletteAt(11,runP*vec2f(.731,.208)).g;
+        let variation=campusHash(floor(blockUv));
+        mineral*=.941+.151*variation+.146*(stain-.41)-.349*mortar;
+        cavP*=1.-.33*mortar;
+        let lip=1.-smoothstep(.0,.418,-uv.y);
+        mineral*=1.-lip*(.214+.256*stain);
+      }else if(copingP){
+        let quartz=paletteAt(45,mat2x2f(.618,.292,-.292,.618)*sUv+.281).g;
+        let cut=quartz+.612*(fleck-.714)+.941*grit+.166*(dust-.592);
+        let pocket=1.-smoothstep(.213,.442,cut);
+        let silicate=mix(vec3f(.461,.476,.49),vec3f(1.03,1.024,1.016),1.-pocket);
+        mineral=mix(mineral,vec3f(.658,.647,.636),.485)*silicate;
+        let fractured=surfaceBump(point,nP,quartz-.246*pocket,.00437*detailP);
+        nP=normalize(nP+clamp(fractured-nP,vec3f(-.372),vec3f(.372)));
+        cavP*=1.-.411*pocket;
+        fitB+=.158*pocket;
+      }
+      colP*=mineral;
+      cavP*=.593+.426*fitted.a;
+      roughP=fitB;
+    }
+    let litP=daylightLit(colP,nP,point,view,shP,roughP,cavP,.317);
+    let fogP=facadeFog(litP,point,dist);
+    return vec4f(fogP*fogP,1.);
   }else if(k==0||k==12||k==19){
-    if((k==0||k==12)&&id== -42){
+    if(k==12&&id== -42){
       var shBay=1.;
       if(frame.sun.w>0.){shBay=visibility(point,n);}
       let bay=parkingBay(n,view,uv,i.tint,dist,sunDir,cloud,night,shBay);
-      let weatherHaze=frame.weather.z;
-      let bayHaze=1.-exp(-max(0.,dist-7.)*(.00114+weatherHaze));
-      let foggedBay=mix(max(bay,vec3f(0.)),skyTint,bayHaze);
+      let foggedBay=facadeFog(max(bay,vec3f(0.)),point,dist);
       return vec4f(foggedBay*foggedBay,opacity);
     }
-    let glass=windowGlass(id)||id== -15;
     let wall=vec2f(dot(point.xz,vec2f(n.z,-n.x)),point.y);
-    if(id== -12&&k==12){
+    let facadeDetail=select(1.-smoothstep(42.,91.,dist),.52*(1.-smoothstep(12.,36.,dist)),frame.lawnInfo.w<.5);
+    if(k==12&&id== -39){
+      // Rock-faced rustication (Liz Waters & Armory base): exact port of landmark-surfaces.js.
+      let pS=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
+      let speckle=paletteAt(31,pS*vec2f(.532,.177)).rgb;
+      let cell=uv+vec2f(.5*(floor(uv.y)%2.),0.);
+      let fuv=fract(cell);
+      let dEdge=min(fuv,1.-fuv)*vec2f(1.18,.403);
+      let cut=campusHash(floor(cell)+vec2f(14.,2.7));
+      let age=campusHash(floor(cell).yx+vec2f(19.62,3.13));
+      let bite=paletteAt(31,pS*vec2f(1.327,1.68)).rgb-.5;
+      let border=min(dEdge.x,dEdge.y)+.071*bite.x+.018*speckle.b-.009;
+      let face=smoothstep(.0,.062,border);
+      let field=mix(fuv,1.-fuv,step(vec2f(.5),vec2f(cut,age)));
+      let rock=stoneFace(field,cut,age,dpdx(uv),dpdy(uv));
+      let fleck=paletteAt(37,pS*2.237).g-.604;
+      var mottled=.491*bite.r+.244*bite.g+.214*fleck;
+      mottled+=.36*(paletteAt(31,pS*vec2f(.567,1.517)+.143*bite.gb).b-.5);
+      var baseS=color*(.673+.548*rock+.337*speckle.b+mottled+.136*age);
+      baseS+=vec3f(.167,.181,.194)*smoothstep(.189,.311,bite.b+.087*fleck);
+      baseS*=.719+.281*face;
+      let reliefH=.012*face+.0067*bite.r+.016*rock+.0009*fleck;
+      var normS=surfaceBump(point,n,reliefH,1.-smoothstep(6.,24.,dist));
+      n=normalize(n+clamp(normS-n,vec3f(-.291),vec3f(.291)));
+      color=baseS;rough=.848;dCavity=.78+.184*face;dGloss=.223;useDaylight=true;
+    }else if(k==12&&id== -12){
       // The ink is a separate layer. Match inscription's legibility and
       // atlas gradients without brightening the signboard or shop interior.
       let dx=dpdx(uv);
@@ -1723,130 +2614,87 @@ fn surface(i:Vary,front:bool)->vec4f {
       let cell=select(vec2f(f32(-id-14),1.),vec2f(f32(-id-select(22,23,id<= -27)),0.),id<= -22);
       let mask=textureSample(detailSheet,clamped,(cell+.017+fract(uv)*.966)*vec2f(.125,.08));
       if(mask.a<.285){discard;return vec4f(0.);}
-      color*=.196+.98*mask.r;
+      let pR=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
+      let grainR=paletteAt(37,pR*.721).g;
+      let colR=litAtDisplay(color*(.196+.98*mask.r)*(.842+.236*grainR),n,select(1.,visibility(point,n),frame.sun.w>0.),point);
+      let fogR=facadeFog(colR,point,dist);
+      return vec4f(fogR*fogR,1.);
     }
-    if(id== ${BLEACHERS}){
-      // Match the paired rows and seams in landmark-bleachers.js.
-      let px=fwidth(uv);
-      let fine=1.-smoothstep(.16,.59,px.y);
-      let pairWeight=1.-smoothstep(.37,1.02,px.y);
-      let seam=1.-smoothstep(.01,.04+px.x,abs(fract(uv.x)-.5));
-      color*=.786+.328*cos(uv.y*6.2831853)*fine+.206*cos(uv.y*3.14159265)*pairWeight*(1.-fine)
-        -.135*(1.-smoothstep(.09,.41,px.x))*seam;
-    }
-    if(id== -50){
-      // Match cutPickets in landmark-pickets.js, including the shaded recess
-      // represented by the closed quad when bars are no longer resolved.
-      let footprint=fwidth(uv.x);
-      if(footprint>.4){
-        color*=.58;
-      }else{
-        if(uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*footprint){discard;return vec4f(0.);}
-        color*=mix(1.,.8,smoothstep(.2,.4,footprint));
+    // Architectural glazing & window apertures (building-glazing.js windowSurface).
+    // Keep a single glassColorParts() call so shader compilers inline campusRoom,
+    // behindGlassRoom and facadeReflection only once per fragment program.
+    if(k==12&&!useDaylight&&(id== -1||id== -13||id== -14||id== -15||id== -26||id>=100||(id>=16&&id<=19))){
+      var isWin=true;
+      var winPane=vec4f(0.,0.,0.,1.);
+      if(id>=100||(id>=16&&id<=19)){
+        winPane=aperture(select(id-16,(id-100)%4,id>=100),i.uv);
+        if(id<100&&winPane.a<0.){discard;return vec4f(0.);}
+        if(winPane.a<0.){isWin=false;}
       }
-    }
-    if((wallId>=7&&wallId<=10&&abs(n.y)<.76)||(wallId<= -33&&wallId>= -36)||wallId== -41||wallId== -31){
-      uv=wall/1.24;
-      let stoneTint=color;
-      color=stoneAt(wallId,wall,color);
-      if(wallId==9&&abs(fract(i.tile*4.+.0625)-.3125)<.072){color=rubbleAt(wall,stoneTint);}
-      map=select(9,7,wallId==7||wallId== -33||wallId== -34||wallId== -41);
-    }else if(id>=100){
-      color*=paletteAt(wallId,wall/3.3).rgb;
-    }else if(id>0&&id<76&&(id<16||id>19)){
-      let texel=paletteAt(id,uv);
-      if(texel.a<.4){discard;return vec4f(0.);}
-      if(id==12){color*=mix(texel.rgb,paletteAt(44,uv).rgb*vec3f(1.073,.987,.89),.79);}
-      else{color*=texel.rgb;}
-      if(id==27||id==30||id>=48){color/=max(.4,texel.a);}
-      if(id<=15){map=id;}
-    }
-    if(glass){
-      window=paneFraction(id,uv);
-      if(id!= -1){
-        color=select(vec3f(.788,.769,.676),vec3f(.165,.198,.177),id== -14||id== -26);
-        if(id== -15){
-          // Pressed glass blocks scatter light. Match the frosted joints
-          // and rolled surface in windowSurface without a visible room.
-          let edge=abs(fract(uv+.5)-.5);
+      if(isWin){
+        var g=GlassResult(vec3f(0.),vec3f(0.));
+        if(id!= -15){g=glassColorParts(i,n,view);}
+        var mixedW:vec3f;
+        var glowW=g.glow;
+        if(id== -1){
+          mixedW=g.col*color;
+        }else if(id>=100||(id>=16&&id<=19)){
+          let shA=frameExposure(point,n,1.-winPane.a,.74);
+          let frameLit=litAtRaw(winPane.rgb,n,shA,point);
+          mixedW=sqrt(max(vec3f(0.),mix(frameLit*frameLit,g.col*g.col,winPane.a)));
+          glowW*=winPane.a;
+        }else{
+          let local=fract(uv);
+          let dEdge=min(local,1.-local);
           let px=clamp(fwidth(uv),vec2f(.0003),vec2f(.28));
-          let grain=paletteAt(37,wall*1.724).rg;
-          let block=mix(.5,campusHash(floor(uv)),1.-smoothstep(.12,.48,max(px.x,px.y)));
-          let rim=smoothstep(.056,.223,min(edge.x,edge.y));
-          let frost=vec3f(.57,.637,.594)*(.66+.34*grain.r+.11*block)*(.83+.19*rim)
-            +vec3f(.056,.086,.11)*smoothstep(.09,.27,grain.g);
-          color=mix(vec3f(.719,.722,.661),frost,window);
-          rough=mix(.81,.58,window);
-          window=0.;
+          let barW=select(select(.025,.032,id== -13),.048,id== -15);
+          let edgeG=vec2f(1.)-smoothstep(max(vec2f(0.),vec2f(barW)-.44*px),vec2f(barW)+.44*px,dEdge);
+          var bar=max(edgeG.x,edgeG.y);
+          if(id== -26){
+            let diag=abs(fract(vec2f(uv.x+uv.y,uv.x-uv.y)+.5)-.5);
+            bar=max(bar,1.-smoothstep(.007,.034+max(px.x,px.y)*.56,min(diag.x,diag.y)));
+          }
+          var fieldW:vec3f;
+          var frameCol:vec3f;
+          var shF:f32;
+          if(id== -15){
+            let grain=paletteAt(37,wall*1.724).rg;
+            let block=mix(.5,campusHash(floor(uv)),1.-smoothstep(.12,.48,max(px.x,px.y)));
+            let rim=smoothstep(.056,.223,min(dEdge.x,dEdge.y));
+            fieldW=litAtRaw(vec3f(.57,.637,.594)*(.66+.34*grain.r+.11*block)*(.83+.19*rim),n,.89,point)
+              +vec3f(.056,.086,.11)*smoothstep(.09,.27,grain.g);
+            frameCol=vec3f(.719,.722,.661);
+            shF=.88;
+            glowW=vec3f(0.);
+          }else{
+            let fringe=vec2f(1.)-smoothstep(vec2f(barW),1.79*barW+.53*px,dEdge);
+            let lip=max(fringe.x,fringe.y);
+            fieldW=g.col*color*(1.-.194*lip);
+            frameCol=select(vec3f(.788,.769,.676),vec3f(.165,.198,.177),id== -14||id== -26);
+            shF=frameExposure(point,n,bar,.88);
+            glowW*=1.-bar;
+          }
+          let hi=smoothstep(.0,barW,min(dEdge.x,dEdge.y));
+          let frameLit=litAtRaw(frameCol*(.949+.117*hi),n,shF,point);
+          mixedW=sqrt(max(vec3f(0.),mix(fieldW*fieldW,frameLit*frameLit,bar*.973)));
         }
-      }
-    }else if(id>=100||(id>=16&&id<=19)){
-      let pane=aperture(select(id-16,(id-100)%4,id>=100),i.uv);
-      // Tiles 16–19 are cutout sash panels placed over real walls.
-      // Combined wall tiles (100+) own the masonry outside each opening.
-      if(id<100&&pane.a<0.){discard;return vec4f(0.);}
-      if(pane.a>=0.){window=pane.a;color=pane.rgb;map=-1;}
-    }
-    if(id== -11||id== -5){metal=.68;rough=.37;}
-    if(id== -32){
-      let pitch=vec2f(wall.x*.851,wall.y*12.2);
-      let sharp=1.-smoothstep(.09,.611,fwidth(pitch.y));
-      let slat=.663+.65*fract(pitch.y);
-      color*=mix(.828,slat,sharp)*(1.-.37*smoothstep(.479,.494,abs(fract(pitch.x)-.5)));
-      rough=.54;metal=.24;
-    }
-    if(id<= -43&&id>= -45){
-      color=parkingSpandrel(id,wall,uv,color);
-      rough=select(select(.84,.80,id== -44),.72,id== -45);
-    }
-    if(id== -54||id== -51){
-      let brick=wall/vec2f(.2032,.0677);
-      let q=brick+vec2f(.5*(floor(brick.y)%2.),0.);
-      let joint=seamMask(q,vec2f(.019,.052));
-      let soot=paletteAt(31,wall*.18).b;
-      let firing=(campusHash(floor(q))-.5)*(1.-smoothstep(.13,.76,fwidth(q.y)));
-      color=mix(color*(.916+.18*soot+.25*firing),mix(vec3f(.62,.59,.54),color,.35),joint*.81+.05);
-    }
-    if(id== -51||id== -52||id== -53){
-      let cell=abs(fract(uv)-.5);
-      let span=select(vec2f(.278,.319),vec2f(.438,.419),id== -53);
-      let pixel=min(vec2f(.4),fwidth(uv))+.001;
-      let cover=1.-smoothstep(span-pixel,span+pixel,cell);
-      window=cover.x*cover.y;
-    }
-    if(id== -9||id== -10||id== -3||id== -8||id== -30){
-      let proj=select(wall,point.xz,abs(n.y)>.57);
-      let stone=paletteAt(37,proj/1.83).rgb;
-      color*=.691+.461*stone;
-      // Cut stone only. Grain can amplify even a corrected architectural tint.
-      if(k==12&&id== -3){
-        let stonePeak=max(color.r,max(color.g,color.b));
-        let extra=max(0.,stonePeak-.98);
-        color*=1.-extra*extra/((.018+extra)*max(.001,stonePeak));
-      }
-      if(id== -30&&i.tile< -30.125){
-        let width=max(fwidth(i.uv.x),.0001);
-        let edge=abs(fract(i.uv.x+.5)-.5);
-        let coverage=clamp((.5*width+.003-edge)/width,0.,min(1.,.006/width));
-        color*=vec3f(1.025,1.024,1.)*(1.-.63*coverage);
-      }
-      if(id== -9){
-        color*=1.-.22*seamMask(proj/vec2f(.91,.46),vec2f(.005));
+        mixedW=mixedW*climateToneColor()+select(vec3f(0.),night*(glowW+mixedW*localLights(point,n)),night>.004);
+        let fogW=facadeFog(mixedW,point,dist);
+        return vec4f(fogW*fogW,1.);
       }
     }
-    if(id== -4){
-      if(k==12){
-        // Keep the paint under the grain. Project decks on XZ so their
-        // horizontal boards don't collapse to one dark texture sample.
-        let p=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
-        let oak=paletteAt(44,p.yx/vec2f(1.823,.811)).rgb;
-        let grain=paletteAt(12,p*vec2f(1.57,.18)).rgb;
-        color*=(.616+.426*oak+.293*grain)*(.971+.083*paletteAt(31,p*vec2f(.532,.177)).g);
-      }else{
-        color*=paletteAt(44,wall.yx/vec2f(1.82,.81)).rgb;
-      }
-    }
-    if(k==12&&(id== -37||id== -38)){
+    // Bonded architectural masonry & rubble (exact port of building-masonry.js).
+    let isWallMasonry=!useDaylight&&k==12&&(wallId== -54||(((wallId>=7&&wallId<=10)||wallId== -31)&&abs(n.y)<.76)||
+      (wallId== -9&&abs(n.y)<.051)||(wallId<= -33&&wallId>= -36)||wallId== -40||wallId== -41);
+    if(isWallMasonry){
+      let wallP=select(select(wall,point.xz,abs(n.y)>.875),uv,wallId== -34||wallId== -41);
+      var mTint=color;
+      if(id>=100){mTint*=.913+.087*smoothstep(.02,.314,uv.y);}
+      let ms=masonrySurface(wallId,wallP,point,n,uv,i.tile,mTint);
+      color=ms.albedo;n=ms.normal;rough=ms.rough;dCavity=ms.cavity;dGloss=.256;
+      if(wallId== -33||wallId== -34||wallId== -41){dMul=sqrt(armoryIrradiance(point,n));}
+      useDaylight=true;
+    }else if(!useDaylight&&k==12&&(id== -37||id== -38)){
       let seam=id== -37;
       let flat=abs(n.y)>.99997;
       let axis=normalize(select(vec3f(n.z,0.,-n.x),vec3f(1.,0.,0.),flat));
@@ -1865,35 +2713,213 @@ fn surface(i:Vary,front:bool)->vec4f {
       let batch=(campusHash(vec2f(floor(phase),.63))-.5)*resolve;
       let tone=select(vec3f(.609,.681,.624)*(1.+.212*variation.x+.164*variation.y),
         vec3f(.682,.699,.704)*(1.+.148*variation.y+.06*variation.x),seam);
-      color*=tone;
-      color*=1.+.128*batch+.075*tileGrain.y-resolve*ridge*select(.129,.219,seam)-lap*select(.269,.036,seam);
+      color=color*tone*(1.+.128*batch+.075*tileGrain.y-resolve*ridge*select(.129,.219,seam)-lap*select(.269,.036,seam));
       let curve=select(.416*sin(6.283185*offset),.53*ridge*sign(.5-offset)+.065*tileGrain.x,seam);
       n=normalize(n+axis*(curve*resolve));
-      rough=select(.633,.481,seam)+.071*tileGrain.x;
-      color*=.96-.117*lap;
-    }
-    if(id== -7){
-      let milkLin=color*color;
-      glow=milkLin*(.14+.92*night);
-    }
-    if((k!=19&&(id==0||id== -2))||(k==12&&id== -3)){
-      let peak=max(color.r,max(color.g,color.b));
-      // Preserve intentional >1.2 emissive/bright cutout signage tints (e.g.
-      // TERRACE STAGE lettering [1.52, 1.5, 1.42]) while gently rolling off
-      // bright architectural surfaces in [0.82, 1.2].
-      if(peak<=1.2){
-        let excess=max(0.,peak-.82);
-        color*=1.-excess*excess/((.112+excess)*max(.001,peak));
+      rough=select(.633,.481,seam)+.071*tileGrain.x;dCavity=.96-.117*lap;dGloss=select(.507,.757,seam);
+      useDaylight=true;
+    }else if(!useDaylight&&k==12&&(id== -2||id== -3||id== -4||id== -5||id== -6||id== -7||id== -8||id== -9||id== -10||id== -11||id== -30||id== -32||id== -48||id== -49||id== -50||id== ${BLEACHERS}||(id<= -43&&id>= -45))){
+      var baseL=color;
+      if(id== -50){
+        let footprint=fwidth(uv.x);
+        if(footprint>.4){baseL*=.58;}
+        else{
+          if(uv.y>.055&&uv.y<.945&&abs(fract(uv.x)-.5)>.15+.26*footprint){discard;return vec4f(0.);}
+          baseL*=mix(1.,.8,smoothstep(.2,.4,footprint));
+        }
       }
+      let pL=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
+      let speckle=paletteAt(31,pL*vec2f(.532,.177)).rgb;
+      if(id<= -43&&id>= -45){
+        color=parkingSpandrel(id,wall,uv,baseL);
+        rough=select(select(.84,.80,id== -44),.72,id== -45);dCavity=.96+.03*speckle.g;dGloss=.24;
+        useDaylight=true;
+      }else{
+        var lightAdd=vec3f(0.);
+        var milkGlow=vec3f(0.);
+        let sunlitBase=mix(1.,smoothstep(.0,.148,dot(n,sunDir)),lowSunFactor());
+        if(id== -2||id== -5){
+          let isMetal=select(0.,1.,id== -5);
+          let H=normalize(sunDir+view);
+          let glint=pow(max(0.,dot(n,H)),mix(37.,26.,isMetal));
+          let grazing=pow(1.-min(1.,abs(dot(n,view))),3.);
+          let rTex=paletteAt(37,pL*vec2f(.76,1.51)).r;
+          baseL*=.839+.193*speckle.b+.094*rTex;
+          lightAdd+=mix(vec3f(.199,.214,.212),vec3f(.399,.302,.147),isMetal)*(.047+.231*grazing+glint*sunlitBase*(.622+rTex));
+        }else if(id== -3||id== -6||id== -8||id== -9||id== -10){
+          let stone=paletteAt(37,pL*.71).rgb;
+          let pores=.676+.347*stone.g+.221*speckle.r;
+          baseL*=pores;
+          let grime=paletteAt(31,pL*vec2f(1.16,.088)+speckle.gb*.031).r;
+          baseL*=.808+.349*grime;
+          if(id== -3||id== -8){
+            let trace=paletteAt(31,pL*vec2f(2.583,.405)+speckle.rg*.024).g-.5;
+            let salt=smoothstep(.166,.33,trace+(speckle.b-.526)*.471);
+            baseL+=vec3f(.022,.018,.014)*salt;
+            baseL*=1.+trace*.133;
+            if(abs(n.y)<.16){
+              let edge=min(fract(uv.y),1.-fract(uv.y));
+              let damp=(1.-smoothstep(.017,.167,edge))*smoothstep(.24,.78,grime);
+              baseL*=1.-select(.148,.093,id== -8)*damp;
+            }
+          }
+          if(id== -6){
+            let fluteW=1.-smoothstep(.011,.049,fwidth(uv.x));
+            let flutes=.5+.5*cos(uv.x*125.663706);
+            baseL*=.965+fluteW*(.117*flutes-.061);
+            baseL*=.816+.184*smoothstep(.0,.149,min(fract(uv.y),1.-fract(uv.y)));
+          }
+          if(id== -9||id== -10){
+            var qJ=uv;
+            if(id== -9){qJ.y*=1.83;qJ.x+=.5*(floor(qJ.y)%2.);}
+            let joint=min(fract(qJ),1.-fract(qJ));
+            let gap=select(joint.x,min(joint.x,joint.y*.547),id== -9);
+            let px=clamp(fwidth(gap)*.6,.0005,.046);
+            let grout=1.-smoothstep(.001,.0037+px,gap);
+            baseL*=1.-.413*grout*min(1.,.0063/px);
+            baseL*=.91+.147*campusHash(floor(qJ)+142.);
+            baseL*=.823+.291*paletteAt(37,pL*1.83).r;
+            if(id== -9){baseL*=.764+paletteAt(46,pL*.551).rgb*vec3f(.395,.388,.366);}
+          }
+        }else if(id== ${BLEACHERS}){
+          let px=fwidth(uv);
+          let fine=1.-smoothstep(.16,.59,px.y);
+          let pairW=1.-smoothstep(.37,1.02,px.y);
+          let seam=1.-smoothstep(.01,.04+px.x,abs(fract(uv.x)-.5));
+          baseL*=.786+.328*cos(uv.y*6.2831853)*fine+.206*cos(uv.y*3.14159265)*pairW*(1.-fine)
+            -.135*(1.-smoothstep(.09,.41,px.x))*seam;
+        }else if(id== -32){
+          let pitch=vec2f(pL.x*.851,pL.y*12.2);
+          let sharp=1.-smoothstep(.09,.611,fwidth(pitch.y));
+          let slat=.663+.65*fract(pitch.y);
+          baseL*=mix(.828,slat,sharp)*(1.-.37*smoothstep(.479,.494,abs(fract(pitch.x)-.5)));
+        }else if(id== -48){
+          let lap=pL.y*7.3;
+          let f=fract(lap);
+          let px=max(fwidth(lap),.001);
+          let sharp=1.-smoothstep(.12,.42,px);
+          let line=clamp((.07-abs(fract(lap+.43)-.5))/px+.5,0.,1.)*min(1.,.14/px);
+          baseL*=mix(.958,.971+.085*f-.31*line,sharp);
+          baseL*=.945+.07*speckle.g+.045*mix(.5,campusHash(vec2f(floor(lap),7.)),sharp);
+        }else if(id== -49){
+          let qP=wall/vec2f(1.22,.784);
+          let cellP=floor(qP);
+          let eP=min(fract(qP),1.-fract(qP))*vec2f(1.22,.784);
+          let pxP=max(fwidth(qP.x),fwidth(qP.y));
+          let sharpP=1.-smoothstep(.06,.4,pxP);
+          let jointP=1.-smoothstep(.008,.013+pxP*.7,min(eP.x,eP.y));
+          baseL*=mix(1.,.93+.14*campusHash(cellP+floor(n.xz*9.)),sharpP);
+          baseL*=(1.-.24*jointP*sharpP)*(.96+.07*speckle.g);
+        }else if(id== -30){
+          if(i.tile< -30.125){
+            let widthG=max(fwidth(uv.x),.0001);
+            let edgeG=abs(fract(uv.x+.5)-.5);
+            let jointG=clamp((.5*widthG+.003-edgeG)/widthG,0.,min(1.,.006/widthG));
+            baseL*=1.-.63*jointG;
+          }
+          let grainG=mat2x2f(.788,.616,-.616,.788)*pL;
+          let stoneG=paletteAt(37,grainG*1.043).g;
+          let flakeG=paletteAt(31,grainG*1.373).r;
+          let fleckG=paletteAt(37,pL*2.54).b;
+          let footG=max(length(dpdx(pL)),length(dpdy(pL)));
+          let crystalG=campusHash(floor(grainG*148.+(stoneG-.536)*.817));
+          let mineralG=(1.-smoothstep(.002,.015,footG))*(crystalG-.5);
+          baseL*=.559+.328*stoneG+.134*flakeG+.247*fleckG+.267*mineralG;
+        }else if(id== -11){
+          let surfP=vec2f(point.x+point.z*.617,point.y+point.z*.284);
+          let scaleP=paletteAt(37,surfP*3.718).g;
+          let oxideP=paletteAt(31,surfP*vec2f(2.323,.641)).r;
+          let polished=smoothstep(.356,.584,color.r);
+          let verdigris=(.268+.391*smoothstep(.343,.794,oxideP))*(1.-polished);
+          baseL=mix(color,vec3f(.118,.311,.281),verdigris)*(.698+.351*scaleP+.214*oxideP);
+          let specP=pow(max(0.,dot(n,normalize(sunDir+view))),mix(18.,42.,polished));
+          let grazP=pow(1.-min(1.,abs(dot(n,view))),2.);
+          lightAdd=vec3f(.506,.369,.201)*((.021+.116*grazP)+(.132+.443*polished)*specP*sunlitBase*(.51+scaleP));
+        }else if(id== -4){
+          let oak=paletteAt(44,pL.yx/vec2f(1.823,.811)).rgb;
+          let rayO=paletteAt(12,pL*vec2f(1.57,.18)).rgb;
+          baseL*=(.616+.426*oak+.293*rayO)*(.971+.083*speckle.g);
+          lightAdd+=vec3f(.054,.042,.028)*pow(1.-min(1.,abs(dot(n,view))),2.);
+        }else if(id== -7){
+          baseL*=.92+.08*speckle.g;
+          lightAdd=vec3f(.443,.338,.188);
+          milkGlow=baseL*vec3f(1.12,1.02,.88)*night;
+        }
+        let metalF=select(0.,1.,id== -5);
+        let patinaF=select(0.,1.,id== -11);
+        let polishF=patinaF*smoothstep(.368,.571,color.r);
+        let coatedF=select(0.,1.,id== -2);
+        rough=.816-.424*metalF-.372*patinaF-.124*polishF-.411*coatedF;
+        dGloss=.213+.47*metalF+.734*patinaF+.431*coatedF;
+        let grainL=dot(baseL,vec3f(.266,.613,.121))-.42;
+        let chisel=select(select(select(.0023,.0037,id== -30),.0054,id== -11),.029,id== -6);
+        var reliefNL=surfaceBump(point,n,grainL,chisel*facadeDetail);
+        n=normalize(n+clamp(reliefNL-n,vec3f(-.23),vec3f(.23)));
+        color=baseL;dCavity=.971+.022*speckle.g;dShScale=lightAdd;dAdd=milkGlow;
+        useDaylight=true;
+      }
+    }
+    if(!useDaylight){
+    if(id>=100){
+      color*=paletteAt(wallId,wall/3.3).rgb;
+    }else if(id>0&&id<76&&(id<16||id>19)){
+      var matUv=uv;
+      if(id==7){matUv=uv*1.31;}
+      var texel=paletteAt(id,matUv);
+      if(id==7){texel=vec4f(mix(texel.rgb,paletteAt(39,matUv).rgb,.237)*vec3f(.935,.828,.798),texel.a);}
+      if(id==3){texel=vec4f(mix(texel.rgb,paletteAt(45,uv*1.62).rgb,.39),texel.a);}
+      if(id==8||id==9){texel=vec4f(mix(texel.rgb,paletteAt(46,uv*1.1).rgb,select(.66,.547,id==8)),texel.a);}
+      if(id==12){texel=vec4f(mix(texel.rgb,paletteAt(44,uv).rgb*vec3f(1.073,.987,.89),.79),texel.a);}
+      if(id==15){texel=vec4f(mix(texel.rgb,paletteAt(46,uv*.89).rgb,.71),texel.a);}
+      if(id==10){texel=vec4f(texel.rgb*(.68+paletteAt(37,uv*1.12).rgb*.463),texel.a);}
+      if(texel.a<.4){discard;return vec4f(0.);}
+      var rgbT=texel.rgb;
+      if(id==27||id==30||id>=48){rgbT/=max(.4,texel.a);}
+      if(id==27){rgbT*=1.15;}
+      if(id>=48){rgbT*=.946;}
+      if(id==11){
+        let second=paletteAt(11,mat2x2f(2.88,.11,-.13,2.44)*uv).rgb;
+        rgbT*=(.814+second*.515)*(.809+.265*smoothstep(.02,.42,uv.y));
+      }
+      color*=rgbT;
+      uv=matUv;
+      if(id<=15){map=id;}
+    }
+    if(id== -51||id== -52||id== -53){
+      if(id== -51){
+        let brick=wall/vec2f(.2032,.0677);
+        let q=brick+vec2f(.5*(floor(brick.y)%2.),0.);
+        let joint=seamMask(q,vec2f(.019,.052));
+        let soot=paletteAt(31,wall*.18).b;
+        let firing=(campusHash(floor(q))-.5)*(1.-smoothstep(.13,.76,fwidth(q.y)));
+        color=mix(color*(.916+.18*soot+.25*firing),mix(vec3f(.62,.59,.54),color,.35),joint*.81+.05);
+      }
+      let cell=abs(fract(uv)-.5);
+      let span=select(vec2f(.278,.319),vec2f(.438,.419),id== -53);
+      let pixel=min(vec2f(.4),fwidth(uv))+.001;
+      let cover=1.-smoothstep(span-pixel,span+pixel,cell);
+      window=cover.x*cover.y;
+    }
     }
   }
   var sh=1.;
   let shOffset=select(select(vec3f(0.),.027*n,id== -30),.11*n,k==31);
   if(frame.sun.w>0.){sh=visibility(point+shOffset,n);}
   if(k==8&&obj.extra.w>.5){sh=sliceShadow(0u,point,n);}
-  if(map>=0&&dist<74.){
-    let rel=microNormal(i,n,uv,map,.71*(1.-smoothstep(13.,74.,dist)));
-    n=rel.xyz;rough=mix(rough,rel.w,.59);
+  if(useDaylight){
+    var litD=daylightLit(color,n,point,view,sh,rough,dCavity,dGloss)*dMul;
+    litD+=dShScale*(.482+.33*sh*frame.sun.w)*climateToneColor()+dAdd;
+    let fogD=facadeFog(litD,point,dist);
+    return vec4f(fogD*fogD,opacity);
+  }
+  var cavity=1.;
+  if(map>=0&&dist<84.){
+    let relData=textureSample(relief,repeating,uv,map);
+    let relStrength=select(select(.864,.624,id==8||id==9||id==15),select(.78,1.31,id==11),id==11||id==12);
+    let rel=microNormal(i,n,uv,map,relStrength*(1.-smoothstep(13.,84.,dist)));
+    n=rel.xyz;
+    rough=select(mix(rough,rel.w,.59),relData.b,k==0||k==12);
+    cavity=select(1.,.4+.6*relData.a,k==0||k==12);
   }
   let up=saturate(n.y);
   let wet=select(rain*up*(1.-metal),0.,k==66);
@@ -1903,20 +2929,47 @@ fn surface(i:Vary,front:bool)->vec4f {
     let cleared=k==19||k==27;
     let expose=select(1.,select(.21,.48,frame.climate.z>.5),cleared);
     let catchment=select(snowDepth(point,expose)/snow,.18,blade)*smoothstep(.42,.77,up);
-    // The shortened tips of low turf peek through the snowpack. Coat
-    // those tips like the lawn below, keeping tall reeds and hedges dark.
     let hold=select(catchment,.83,k==2&&i.tile> -1.5);
     color=mix(color,vec3f(.866,.902,.941),hold*snow);
+  }
+  // Match WebGL 2 ground.js (k=1), roadside-material.js (k=19), terrace-steps (k=27),
+  // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0).
+  if(k==1){
+    let litD=daylightLit(color,n,point,view,sh,rough,cavity,soilShine)*soilAo;
+    let fogD=facadeFog(litD,point,dist);
+    return vec4f(fogD*fogD,opacity);
+  }
+  if(k==19||k==27||((k==0||k==12)&&id>=0&&id<100)){
+    var litD:vec3f;
+    if((k==0||k==12)&&map>=0){
+      let glossD=select(select(.454,.862,id==12),.246,id==11);
+      litD=daylightLit(color,n,point,view,sh,rough,cavity,glossD);
+    }else if((k==0||k==12)&&id>=48&&id<=60){
+      let veinO=surfaceBump(point,n,dot(color,vec3f(.3,.56,.14)),.00185);
+      litD=daylightLit(color,veinO,point,view,sh,.631,.925,.216);
+    }else if(k==0||k==12){
+      litD=litAtDisplay(color,n,sh,point);
+      if(k==12&&id==0){
+        let d0=select(1.-smoothstep(42.,91.,dist),.52*(1.-smoothstep(12.,36.,dist)),frame.lawnInfo.w<.5);
+        if(d0>.03){
+          let p0=select(vec2f(select(point.x,point.z,abs(n.x)>abs(n.z)),point.y),point.xz,abs(n.y)>.75);
+          let noise0=paletteAt(31,p0*.323).rgb-.5;
+          let stain0=paletteAt(31,p0*vec2f(.83,.043)+noise0.r*.045).g-.5;
+          litD*=1.+d0*(.136*noise0.b+.052*noise0.g+.061*stain0);
+        }
+      }
+    }else{
+      litD=daylightLit(color,n,point,view,sh,rough,cavity,select(.317,.454,k==19));
+    }
+    let fogD=facadeFog(litD,point,dist);
+    return vec4f(fogD*fogD,opacity);
   }
   let lin=color*color;
   let towards=dot(n,sunDir);
   let key=keyRadiance()*vec3f(1.083,.962,.834)*sh;
-  // A cloud deck replaces the lost direct key with diffuse skylight.
   let overcast=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
   let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*up+.11*towards);
   let direct=key*pow(saturate(towards),.74);
-  // Diffuse skylight in deep shadow. Keep a little blue sky bounce on
-  // vertical walls rather than raising exposure on the illuminated windows.
   let skyBounce=vec3f(.0021,.0034,.0061)*night*(1.-.76*up);
   var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;
   if(k==31&&i.tile> -.5){
@@ -1968,23 +3021,28 @@ fn surface(i:Vary,front:bool)->vec4f {
     lit=pondColor(point,view,i.pos.xy/frame.counts.xy,lit);
   }
   if(window>.01){
-    let pane=glassColor(i,n,view);
+    // Distant facade ribbon glazing (-51..-53): lightweight sky reflection + night room glow.
+    let fSeed=campusHash(floor(uv));
+    let fSky=campusSky(reflect(-view,n));
+    let fFres=mix(.14,.74,pow(1.-saturate(abs(dot(view,n))),4.));
+    let fRoom=mix(vec3f(.08,.09,.09),vec3f(.16,.14,.11),fSeed);
+    var pane=sqrt(max(vec3f(0.),fRoom*fRoom*(1.-fFres)+fSky*fSky*fFres))*climateToneColor();
+    if(night>.004){
+      let occ=step(.34,fract(fSeed*7.31));
+      pane+=night*occ*mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(fSeed*23.7))*(.44+.35*fract(fSeed*3.17));
+    }
     lit=mix(lit,pane*pane,window);
   }
-  if(k==66){
-    glow=buckyVelvet(lin,n,view,sunDir,sh,buckySheen);
-  }
-  // Use the same extinction coefficient per metre as the GL path. Keep
-  // visibility independent of wet or snow-covered ground.
   let weatherHaze=frame.weather.z;
-  var path=max(0.,dist-7.)*(.00114+weatherHaze);
-  if(k==5){
-    let metres=max(dist-30.,0.);
-    path=metres*(.000143+weatherHaze+.00021*cloud)
-      +min(.29,.00036*metres)*(1.-smoothstep(870.,3420.,dist));
-  }
+  let baseHaze=select(.000578,.000887,frame.lawnInfo.w<.5);
+  let path=max(0.,dist-7.)*(baseHaze+weatherHaze);
   let haze=1.-exp(-path);
-  let fogged=mix(sqrt(max(lit+glow,vec3f(0.))),skyTint,haze);
+  let rayFog=(point-frame.eyeTime.xyz)/max(.001,dist);
+  let sunSideFog=pow(max(0.,dot(rayFog,sunDir)),5.);
+  var clearFog=mix(vec3f(.805,.867,.918),vec3f(1.,.92,.77),sunSideFog*.72);
+  clearFog=mix(clearFog,mix(vec3f(.746,.779,.801),vec3f(.988,.782,.579),.25+.75*sunSideFog),lowSunFactor());
+  let airFog=surfaceAir(clearFog,rayFog);
+  let fogged=mix(sqrt(max(lit+glow,vec3f(0.))),airFog,haze);
   return vec4f(fogged*fogged,opacity);
 }
 `;

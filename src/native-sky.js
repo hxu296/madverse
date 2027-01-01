@@ -33,29 +33,75 @@ export function createSky(d,game){
   const volume=uploadClouds(d,u.cloudField.value.image);
   const sampler=d.createSampler({minFilter:'linear',magFilter:'linear',mipmapFilter:'linear',
     addressModeU:'repeat',addressModeV:'repeat',addressModeW:'repeat'});
-  const weather=d.createBuffer({size:16,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
-  const values=new Float32Array(4);
-  function update(){
-    values[0]=u.clearSky.value;
-    values[1]=u.weatherTime.value;
-    d.queue.writeBuffer(weather,0,values)
-  }
-  update();
+  const domeSampler=d.createSampler({minFilter:'linear',magFilter:'linear',
+    addressModeU:'repeat',addressModeV:'clamp-to-edge'});
+  const weather=d.createBuffer({size:48,usage:GPUBufferUsage.UNIFORM|GPUBufferUsage.COPY_DST});
+  const values=new Float32Array(12);
   const visibility=GPUShaderStage.FRAGMENT;
   const layout=d.createBindGroupLayout({entries:[
     {binding:0,visibility,texture:{}},{binding:1,visibility,texture:{viewDimension:'3d'}},
-    {binding:2,visibility,sampler:{}},{binding:3,visibility,buffer:{type:'uniform'}}
+    {binding:2,visibility,sampler:{}},{binding:3,visibility,buffer:{type:'uniform'}},
+    {binding:4,visibility,sampler:{}}
   ]});
-  const group=d.createBindGroup({layout,entries:[table.createView(),volume.createView(),sampler,{buffer:weather}]
-    .map((resource,binding)=>({resource,binding}))});
-  return {layout,group,update,destroy(){volume.destroy();table.destroy();weather.destroy()}}
+  let domeTex=null;
+  const tableView=table.createView(),volumeView=volume.createView();
+  let group=null,loadedDome=null,loadedImage=null,hasDome=false;
+  function rebuildGroup(){
+    const skyView=hasDome&&domeTex?domeTex.createView():tableView;
+    group=d.createBindGroup({layout,entries:[
+      skyView,volumeView,sampler,{buffer:weather},domeSampler
+    ].map((resource,binding)=>({resource,binding}))})
+  }
+  rebuildGroup();
+  function syncDome(){
+    const dome=u.skyDome?.value,img=dome?.image;
+    const w=img?.width||0,h=img?.height||0;
+    if(!img||!w||!h){
+      if(hasDome){hasDome=false;rebuildGroup()}
+      return
+    }
+    if(dome===loadedDome&&img===loadedImage&&hasDome)return;
+    const needRebuild=!hasDome||!domeTex||domeTex.width!==w||domeTex.height!==h;
+    if(!domeTex||domeTex.width!==w||domeTex.height!==h){
+      domeTex?.destroy();
+      domeTex=d.createTexture({label:'Sky dome',size:[w,h],format:'rgba8unorm',
+        usage:GPUTextureUsage.TEXTURE_BINDING|GPUTextureUsage.COPY_DST|GPUTextureUsage.RENDER_ATTACHMENT})
+    }
+    if(img.data){
+      d.queue.writeTexture({texture:domeTex},img.data,{bytesPerRow:4*w},[w,h])
+    }else{
+      d.queue.copyExternalImageToTexture({source:img,flipY:dome.flipY!==false},{texture:domeTex},[w,h])
+    }
+    loadedDome=dome;loadedImage=img;hasDome=true;
+    if(needRebuild)rebuildGroup()
+  }
+  function update(){
+    syncDome();
+    values[0]=u.clearSky?.value??1;
+    values[1]=u.weatherTime?.value??0;
+    values[2]=hasDome?1:0;
+    values[3]=u.time?.value??0;
+    values[4]=u.skyTurn?.value?.x??0;
+    values[5]=u.skyTurn?.value?.y??1;
+    values[6]=u.keyLight?.value?.z??0;
+    values[7]=0;
+    values[8]=u.dusk?.value?.x??0;
+    values[9]=u.dusk?.value?.y??0;
+    values[10]=u.dusk?.value?.z??0;
+    values[11]=0;
+    d.queue.writeBuffer(weather,0,values)
+  }
+  update();
+  return {layout,get group(){return group},update,destroy(){domeTex?.destroy();volume.destroy();table.destroy();weather.destroy()}}
 }
 
 export const skyWGSL=`
+struct SkyParams { weather:vec4f, turn:vec4f, dusk:vec4f }
 @group(1) @binding(0) var skyTable:texture_2d<f32>;
 @group(1) @binding(1) var skyField:texture_3d<f32>;
 @group(1) @binding(2) var skySampler:sampler;
-@group(1) @binding(3) var<uniform> skyWeather:vec4f;
+@group(1) @binding(3) var<uniform> skyParams:SkyParams;
+@group(1) @binding(4) var domeSampler:sampler;
 
 fn skyNoise(p:vec3f,lod:f32)->vec2f{
   return textureSampleLevel(skyField,skySampler,p,lod).rg;
@@ -65,12 +111,117 @@ fn skyStars(v:vec2f)->f32{
   p+=vec3f(dot(p,p.yzx+vec3f(33.33)));
   return fract((p.x+p.y)*p.z);
 }
+fn skySoftNoise(p:vec2f)->f32{
+  let i=floor(p);
+  var f=fract(p);
+  f=f*f*(3.-2.*f);
+  return mix(mix(skyStars(i),skyStars(i+vec2f(1.,0.)),f.x),
+    mix(skyStars(i+vec2f(0.,1.)),skyStars(i+1.),f.x),f.y);
+}
+fn skyLowSun()->f32{
+  return (1.-smoothstep(.275637,.601815,frame.dir.y))*(1.-skyParams.turn.z);
+}
+fn skyAtmosphere(clear:vec3f,ray:vec3f)->vec3f{
+  let cloud=frame.climate.x;
+  let night=frame.climate.w;
+  var air=mix(clear,vec3f(.702,.735,.768),cloud);
+  air=mix(air,mix(vec3f(.082,.094,.158),vec3f(.212,.19,.178),cloud),night);
+  if(skyParams.dusk.z>.001){
+    let side=dot(normalize(ray.xz+vec2f(.00001)),skyParams.dusk.xy)*.5+.5;
+    let low=exp(-max(0.,ray.y)*4.6);
+    let glow=mix(vec3f(.61,.36,.42),vec3f(1.,.56,.27),side*side);
+    air=mix(air,glow,skyParams.dusk.z*low*(.18+.62*side*side)*(1.-.45*night));
+  }
+  return air;
+}
+fn skyNightAir(ray:vec3f)->vec3f{
+  let up=saturate(ray.y);
+  return mix(vec3f(.071,.086,.15),vec3f(.018,.028,.069),smoothstep(0.,.62,up))+vec3f(.16,.105,.062)*exp(-up*7.);
+}
+fn skyCityCloud(ray:vec3f)->vec3f{
+  return mix(vec3f(.212,.19,.178),vec3f(.125,.117,.128),smoothstep(.02,.6,ray.y));
+}
+fn skyThroughFog(skyIn:vec3f,ray:vec3f)->vec3f{
+  var s=skyIn;
+  if(skyParams.dusk.z>.001){s=mix(s,skyAtmosphere(s,ray),skyParams.dusk.z);}
+  let thick=1.-exp(-frame.weather.z*420./(max(0.,ray.y)*2.4+.35));
+  return mix(s,skyAtmosphere(vec3f(.79,.83,.86),ray),thick);
+}
+fn skyStarField(ray:vec3f)->f32{
+  let q=ray*104.;
+  let cell=floor(q);
+  let seed=skyStars(cell.xy+cell.z*vec2f(17.13,41.71));
+  if(seed<.93){return 0.;}
+  let at=cell+.25+.5*vec3f(skyStars(cell.yz+3.1),skyStars(cell.zx+7.7),skyStars(cell.xy+11.3));
+  return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
+}
+fn skyNightDome(ray:vec3f)->vec3f{
+  let moonlit=frame.weather.w;
+  var c=skyNightAir(ray)+vec3f(.8,.86,1.)*skyStarField(ray)*smoothstep(.03,.24,saturate(ray.y));
+  let facing=dot(ray,frame.dir.xyz)*step(.001,moonlit);
+  let disc=smoothstep(.99992,.99996,facing);
+  c+=moonlit*(vec3f(.92,.93,.89)*disc*(.8+.2*skySoftNoise(ray.xy*230.))
+    +vec3f(.16,.19,.25)*pow(saturate(facing),900.)+vec3f(.03,.037,.055)*pow(saturate(facing),24.));
+  return c;
+}
+fn skyCloudDeck(ray:vec3f)->vec3f{
+  let p=ray.xz/(max(0.,ray.y)+.19)+skyParams.weather.w*vec2f(.0021,.0009);
+  let folds=skySoftNoise(p*1.3)*.58+skySoftNoise(p*3.1+4.7)*.28+skySoftNoise(p*7.3)*.14;
+  let deck=mix(vec3f(.55,.585,.63),vec3f(.79,.807,.823),folds);
+  return mix(vec3f(.702,.735,.768),deck,smoothstep(.01,.35,ray.y));
+}
+fn skyClearDome(ray:vec3f)->vec3f{
+  let late=skyLowSun();
+  let u=skyParams.turn.x+atan2(ray.x,-ray.z)*.1591549431;
+  let v=atan2(max(0.,ray.y)*skyParams.turn.y,max(.000001,length(ray.xz)))*.63661977;
+  let drift=.0043*sin(skyParams.weather.w*.0048)*(1.-smoothstep(.48,.941,dot(ray,frame.dir.xyz)));
+  var a=textureSampleLevel(skyTable,domeSampler,vec2f(u+drift,v),0.).rgb;
+  let vivid=1.-smoothstep(.54,.89,a.r);
+  a*=mix(vec3f(1.,1.013,1.),vec3f(.879,1.014,1.058),vivid);
+  a=mix(a,a*vec3f(1.16,1.22,1.14)+vec3f(.035,.055,.065),(1.-late)*vivid*.5);
+  if(late>.01){
+    let horizon=1.-smoothstep(.0,.36,ray.y);
+    let side=saturate(dot(ray,frame.dir.xyz));
+    let disc=smoothstep(.999947,.999993,side);
+    a*=mix(vec3f(.88,.76,.74),vec3f(1.16,.88,.68),horizon*(.49+.51*side));
+    a=mix(a,vec3f(1.,.88,.72),.2*pow(side,15.));
+    a+=vec3f(.64,.49,.33)*disc+vec3f(.138,.097,.044)*pow(side,487.);
+    a=mix(a,vec3f(.96,.76,.60),horizon*.32);
+  }
+  return mix(a,mix(vec3f(.812,.864,.916),vec3f(.96,.77,.62),late),.327*(1.-smoothstep(.0,.14,v)));
+}
+fn openSky(ray:vec3f)->vec3f{
+  let cloud=frame.climate.x;
+  let night=frame.climate.w;
+  var s=vec3f(0.);
+  if(night<1.){
+    if(cloud>=.85){s=skyCloudDeck(ray);}
+    else{
+      s=skyClearDome(ray);
+      if(cloud>.004){s=mix(s,skyCloudDeck(ray),smoothstep(0.,.85,cloud));}
+    }
+  }
+  if(night>.004){
+    var nSky=skyNightDome(ray);
+    if(cloud>0.){
+      let folds=.86+.28*skySoftNoise(ray.xz/(max(0.,ray.y)+.3)*2.1);
+      nSky=mix(nSky,skyCityCloud(ray)*folds,cloud*.94);
+    }
+    s=select(mix(s,nSky,night),nSky,night>=1.);
+  }
+  return skyThroughFog(s,ray);
+}
 // The sky and water share the clock's calibrated sunset tint. Colors
 // passed to this function use the same perceptual space as airTint.
 fn weatherTint(color:vec3f)->vec3f{
   let dusk=saturate((1.-frame.light.b)/.55);
   let gray=dot(color,vec3f(.299,.587,.114))*.87;
   return mix(color,vec3f(gray),.53*frame.climate.x)*mix(vec3f(1.),vec3f(1.04,.81,.65),dusk);
+}
+fn cloudPuff(voxel:vec2f,h:f32,weather:f32)->f32{
+  let floorLoss=.26*(1.-smoothstep(-.08,.21,h));
+  let crownLoss=.24*smoothstep(.46,1.05,h);
+  return voxel.r+.32*(voxel.g-.54)+weather-floorLoss-crownLoss;
 }
 fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   // frame.sun tracks the visible disc, unlike frame.dir which is
@@ -108,8 +259,6 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   let edge=max(.00028,pixel*.75);
   let disc=1.-smoothstep(.01025-edge,.01025+edge,length(dir-sunDir));
   let moon=1.-smoothstep(.015-edge,.015+edge,length(dir+sunDir));
-  // On the lake a pixel can span many solar diameters. Preserve the
-  // disc energy without large white patches on steep wave normals.
   let cone=select(0.,edge*edge,lakeMode);
   let discs=min(vec2f(1.),vec2f(.000105,.000225)/max(.000001,cone));
   radiance+=smoothstep(-.004,.007,dir.y)*(direct*disc*discs.x*6.+night*vec3f(.78,.85,1.)*
@@ -120,24 +269,19 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   radiance=mix(radiance,deck,cover);
   if(y<.018){return radiance;}
 
-  // High ice filaments shear independently of the near cloud bank.
-  let high=(frame.eyeTime.xz+(2650.-frame.eyeTime.y)*slope-skyWeather.y*vec2f(15.,-4.))*.00018;
+  let high=(frame.eyeTime.xz+(2650.-frame.eyeTime.y)*slope-skyParams.weather.y*vec2f(15.,-4.))*.00018;
   let cirrus=mat2x2f(.64,-.77,.77,.64)*high*vec2f(.54,2.15);
   let wisps=skyNoise(vec3f(cirrus,.49),lod+1.35).x;
   let veil=smoothstep(.46,.74,wisps+.076*over)*smoothstep(.018,.21,y);
   let lamp=mix(sunDir,-sunDir,night);
   let lit=mix(vec3f(1.,.995,.98),vec3f(1.22,.52,.29),dusk)*mix(vec3f(1.),vec3f(.014,.029,.074),night);
-  let clearSun=skyWeather.x;
+  let clearSun=skyParams.weather.x;
   radiance=mix(radiance,lit,.39*veil*(1.-.81*clearSun)*(1.-cover));
   if(y<.055){return radiance;}
 
-  // Three finite layers in world space. Look a short distance toward the
-  // light only at occupied samples. No per-frame noise or screen jitter.
-  let drift=(frame.eyeTime.xz+(610.-frame.eyeTime.y)*slope-skyWeather.y*vec2f(6.4,1.5))/2150.;
+  let drift=(frame.eyeTime.xz+(610.-frame.eyeTime.y)*slope-skyParams.weather.y*vec2f(6.4,1.5))/2150.;
   let bank=skyNoise(vec3f(mat2x2f(.32,-.23,.23,.32)*drift,.11),lod-1.35).x-.5;
   let shade=mix(vec3f(.19,.26,.4),vec3f(.25,.14,.18),dusk)*mix(vec3f(1.),vec3f(.013,.025,.064),night);
-  // The cloud rim follows the illuminating body too. A white solar rim
-  // above a sun that has already set makes the night horizon glow.
   let rim=.44*pow(max(0.,dot(dir,lamp)),9.)*(1.-cover)*mix(direct,vec3f(.014,.029,.074),night);
   var sum=vec3f(0.);
   var remain=1.;
@@ -151,7 +295,7 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
     var density=v.r+.27*(v.g-.54)+.22*bank+.16*over-.17*clearSun-.4*(h-.36)*(h-.36);
     if(density<.437){continue;}
     if(!lakeMode && density<.75 && lod<1.75){
-      let detail=skyNoise(p*4.1+skyWeather.y*vec3f(.0007,0.,.001),lod+2.).r;
+      let detail=skyNoise(p*4.1+skyParams.weather.y*vec3f(.0007,0.,.001),lod+2.).r;
       density+=.21*(detail-.5)*smoothstep(.437,.52,density)*(1.-smoothstep(1.,1.75,lod));
     }
     let rho=smoothstep(.526,.713,density);
@@ -167,8 +311,12 @@ fn skyModel(dir:vec3f,lakeMode:bool)->vec3f{
   }
   return mix(radiance,radiance*remain+sum,smoothstep(.055,.29,y));
 }
+fn skyDisplay(dir:vec3f,lakeMode:bool)->vec3f{
+  if(skyParams.weather.z>.5){return openSky(dir);}
+  return weatherTint(sqrt(max(vec3f(0.),skyModel(dir,lakeMode))));
+}
 fn sky(dir:vec3f)->vec3f{
-  let color=weatherTint(sqrt(max(vec3f(0.),skyModel(dir,false))));
+  let color=skyDisplay(dir,false);
   return color*color;
 }
 `;
@@ -180,7 +328,7 @@ const postWGSL=`
 @group(0) @binding(1) var glow:texture_2d<f32>;
 @group(0) @binding(2) var linearClamp:sampler;
 @group(0) @binding(3) var<uniform> config:vec4f; // reciprocal dimensions, meter, bloom
-@group(0) @binding(4) var<uniform> finishFX:vec4f; // time, outdoors, spatial AA strength
+@group(0) @binding(4) var<uniform> finishFX:vec4f; // time, mode (>0 outdoor, 0 std indoor, <0 film indoor), spatial AA, afternoon
 @vertex fn screen(@builtin(vertex_index) i:u32)->@builtin(position) vec4f{
   return vec4f(f32((i<<1u)&2u)*2.-1.,f32(i&2u)*2.-1.,0.,1.);
 }
@@ -250,18 +398,41 @@ fn srgb(c:vec3f)->vec3f{
 fn develop(p:vec4f)->vec4f{
   let uv=p.xy*config.xy;
   var color=max(resolve(uv),vec3f(0.));
+  if(finishFX.y>.5){
+    // Match WebGL 2 optics.js tone() in display-referred space (sqrt of gamma-2 linear HDR).
+    var c=sqrt(color);
+    if(config.w>0.){
+      let gl=sqrt(max(bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb),vec3f(0.)));
+      c+=gl*vec3f(.18,.158,.132)*(vec3f(1.)-c*.61);
+    }
+    c*=1.+(config.z-1.)*(1.-.938*smoothstep(vec3f(.43),vec3f(.986),c));
+    let y=dot(c,vec3f(.25,.67,.08));
+    var s=mix(vec3f(y),c,.905);
+    let skyW=smoothstep(.44,.9,y);
+    s*=mix(vec3f(.96,.997,1.066),vec3f(1.053,1.012,.946),skyW*.89+.12);
+    let af=mix(vec3f(.984,.994,1.057),vec3f(1.057,1.003,.945),smoothstep(.19,.687,y));
+    s*=mix(vec3f(1.),af,finishFX.w);
+    s=shoulder(s);
+    s+=.213*s*(vec3f(1.)-s)*(s*2.-vec3f(.867));
+    s+=vec3f(.011,.009,.006)*smoothstep(.024,.188,y)*(1.-smoothstep(.194,.407,y));
+    let lens=(uv-.5)*1.5;
+    let phase=p.xy+floor(finishFX.x*17.);
+    let noise=fract(52.982*fract(dot(phase,vec2f(.06711056,.00583715))));
+    s=s*(1.024-.121*dot(lens,lens))+(noise-.5)*.0105;
+    return vec4f(s,1.);
+  }
   if(config.w>0.){color+=config.w*bloomInput(textureSampleLevel(glow,linearClamp,uv,0.).rgb);}
+  if(finishFX.y< -.5){
+    // Match baked-film interiors (union, college, redgym: film() / displayRGB()).
+    let knee=vec3f(.62);
+    let rolled=min(knee,color)+(vec3f(1.)-knee)*(vec3f(1.)-exp(min(vec3f(0.),(knee-color)/(vec3f(1.)-knee))));
+    return vec4f(srgb(rolled),1.);
+  }
   let y=luma(color);
   color*=1.+(config.z-1.)*(1.-.938*smoothstep(.15,.96,y));
   color*=mix(vec3f(.951,.99,1.057),vec3f(1.015,1.,.987),smoothstep(.08,.54,y));
   var s=srgb(shoulder(color));
   s+=.16*s*(vec3f(1.)-s)*(s*2.-vec3f(.867));
-  if(finishFX.y>0.){
-    let lens=(uv-.5)*1.5;
-    let phase=p.xy+floor(finishFX.x*17.);
-    let noise=fract(52.982*fract(dot(phase,vec2f(.06711056,.00583715))));
-    s=s*(1.024-.121*dot(lens,lens))+(noise-.5)*.0105;
-  }
   return vec4f(s,1.);
 }
 @fragment fn display(@builtin(position) p:vec4f)->@location(0) vec4f{
@@ -311,9 +482,10 @@ export async function createPost(d,format){
     if(previous!==hdrView){
       down=bind(hdrView);final=bloomEnabled?bind(hdrView,last):down;previous=hdrView
     }
-    values[0]=1/width;values[1]=1/height;values[2]=exposure;values[3]=bloomEnabled ? .067 : 0;
+    const mode=temporal.mode??+temporal.outdoor;
+    values[0]=1/width;values[1]=1/height;values[2]=mode>.5?exposure:1;values[3]=bloomEnabled&&mode>.5 ? .067 : 0;
     d.queue.writeBuffer(uniform,0,values);
-    effects[0]=temporal.time;effects[1]=+temporal.outdoor;effects[2]=temporal.spatial;
+    effects[0]=temporal.time;effects[1]=mode;effects[2]=temporal.spatial;effects[3]=temporal.afternoon??0;
     d.queue.writeBuffer(fx,0,effects);
     if(bloomEnabled){pass(encoder,extract,down,first,timer);pass(encoder,blur,blurred,last,timer)}
     if(temporal.active)temporal.draw(encoder,final,outputView,timer,overlay);
