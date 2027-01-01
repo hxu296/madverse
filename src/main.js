@@ -35,7 +35,7 @@ import {Runtime} from './runtime.js';
 import {ClimateSession} from './climate-session.js';
 import {BascomBanners} from './landmark-banners.js';
 import {climateNote,climatePopover,clockIcon,clockLabel,sceneryLink} from './climate-panel.js';
-import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,savedTimeChoice} from './climate.js';
+import {ENABLE_SEASON_WEATHER,DEFAULT_CLIMATE,TIMES,WEATHERS,choice,resolveSeason,savedTimeChoice} from './climate.js';
 import {SEASONS} from './seasons.js';
 import {Outdoors} from './audio.js';
 import {travelSpeed} from './travel-speeds.js';
@@ -114,7 +114,7 @@ if(invited){
 const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
 const settings={
   time:choice(TIMES,link.get('light'),savedTime),
-  season:ENABLE_SEASON_WEATHER?choice(SEASONS,link.get('season'),savedSeason):DEFAULT_CLIMATE.season,
+  season:resolveSeason(link.get('season'),savedSeason,ENABLE_SEASON_WEATHER,import.meta.env.DEV||import.meta.env.MODE==='lab'),
   weather:ENABLE_SEASON_WEATHER?choice(WEATHERS,link.get('weather'),savedWeather):DEFAULT_CLIMATE.weather,
   summerPiers:invitedPiers(location)??usualPiers,
   reduce:stored.reduce??matchMedia('(prefers-reduced-motion:reduce)').matches,

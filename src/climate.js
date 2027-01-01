@@ -31,6 +31,11 @@ const BURIED=.4;
 
 const step=(a,b,x)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
 export const choice=(options,value,fallback)=>value==='auto'||Object.hasOwn(options,value)?value:fallback;
+export function resolveSeason(linkValue,savedSeason,enabled=ENABLE_SEASON_WEATHER,devOptIn=false){
+  if(enabled)return choice(SEASONS,linkValue,savedSeason);
+  if(devOptIn&&linkValue!=null)return choice(SEASONS,linkValue,DEFAULT_CLIMATE.season);
+  return DEFAULT_CLIMATE.season
+}
 export function savedTimeChoice(stored={}){
   // Saves from when morning was the default wrote time:'morning' on any persist.
   // Migrate unmarked morning saves to live Madison time unless explicitly chosen.
@@ -84,11 +89,14 @@ export function conditions(choices,now=new Date(),report=null){
   const {bare,green,fresh,litter}=SEASONS[season];
   const snow=groundSnow(season,weather,choices,report);
   const [x,,z]=sun.direction,level=Math.hypot(x,z)||1;
+  const night=step(3,-8,sun.altitude);
+  // Aurora Borealis appears over Lake Mendota on winter nights, dimming under cloud.
+  const aurora=season==='winter'?step(.25,.95,night)*(1-.85*cloud):0;
   // The sky needs the true sun even below the horizon. The shadow key
   // is clamped at low angles and points the other way on moonlit nights.
   return {season,weather,solarDirection:sun.direction,key,power,moonlit,cloud,bare,green,fresh,snow,
     litter:snow>BURIED?0:litter,
-    night:step(3,-8,sun.altitude),
+    night,aurora,
     dusk:{x:x/level,z:z/level,strength:step(9,-1,sun.altitude)*step(-12,-2,sun.altitude)*(1-.85*cloud)},
     wet:WEATHERS[weather].wet,wind:WEATHERS[weather].wind,fog:fogDensity(weather,live),
     falling:weather==='rain'||weather==='snow'?weather:null,

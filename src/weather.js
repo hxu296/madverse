@@ -232,6 +232,11 @@ void main(){
   basin*=mix(vec3(1.),mix(vec3(.71,.743,.828),vec3(.962,.845,.749),wet),shoreLate);
   if(climate.y>.004)basin+=basin*lampLight(p)*climate.y;
   vec3 color=mix(basin,env,fres);
+  if(dusk.w>.004){
+    // Luminous aurora curtains shimmer brightly across dark winter lake ripples.
+    vec3 auroraShimmer=auroraBorealis(normalize(mix(R,flatRay,.18*rough)))*(1.-.9*climate.x);
+    color+=auroraShimmer*(.26+.58*fres)*horizon;
+  }
   color*=mix(1.,.74+.26*wet/max(.02,directPower()),smoothstep(.02,.3,directPower()));
   // Suppress unresolved, single-pixel flashes by spreading the same lobe
   // over the angular footprint of a pixel. Retain the high sun response.

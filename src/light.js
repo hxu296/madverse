@@ -412,7 +412,7 @@ export class Light {
     climate.value.set(scene.cloud,scene.night,scene.snow,scene.wet);
     foliageYear.value.set(scene.bare,scene.green,scene.fresh,1-scene.litter);
     keyLight.value.set(1-scene.power,+scene.moonlit,scene.moonlit?1:scene.cloud,scene.fog);
-    dusk.value.set(scene.dusk.x,scene.dusk.z,scene.dusk.strength,0);
+    dusk.value.set(scene.dusk.x,scene.dusk.z,scene.dusk.strength,scene.aurora??0);
     // Rebuild the near shadow map when the sun or foliage changes, and keep
     // the distant cascade cached until the sun moves by roughly a degree.
     if(scene.bare!==bare||this.sun.distanceToSquared(this.distantSun)>.0003){

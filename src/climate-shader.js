@@ -7,7 +7,7 @@ export const BEAMS=6;
 //   climate: cloud, night, snow on the ground, wet ground
 //   foliageYear: bare trees, green leaves, spring leaves, fallen leaves gone
 //   keyLight: lost direct light, moonlight, lost warmth, fog per meter
-//   dusk: direction of the sun (x, z) and strength of its afterglow
+//   dusk: direction of the sun (x, z), strength of its afterglow, and winter-night aurora strength
 export const climateUniforms=`
 uniform vec4 climate,foliageYear,keyLight,dusk;
 uniform vec4 beamAt[${BEAMS}];
@@ -136,8 +136,57 @@ float starField(vec3 ray){
   vec3 at=cell+.25+.5*vec3(hash12(cell.yz+3.1),hash12(cell.zx+7.7),hash12(cell.xy+11.3));
   return (1.-smoothstep(.05,.21,distance(q,at)))*(.3+.7*fract(seed*61.7));
 }
+vec3 auroraBorealis(vec3 ray){
+  if(dusk.w<=.004||ray.y<=.008)return vec3(0.);
+  // North is -Z in Madison campus coordinates, looking out across Lake Mendota.
+  float north=smoothstep(-.22,.48,-ray.z);
+  float elev=smoothstep(.016,.13,ray.y)*(1.-smoothstep(.66,.96,ray.y));
+  float mask=dusk.w*north*elev;
+  if(mask<=.002)return vec3(0.);
+  float t=time*.052;
+  vec3 glow=vec3(0.);
+  for(int i=0;i<10;i++){
+    float h=(float(i)+.5)*.1;
+    vec2 p=ray.xz/(ray.y+.34-.24*h);
+    // Two-octave domain warp for delicate folded arcs and hairpin curls.
+    float w1=softNoise(vec2(p.x*.36+t*.45,p.y*.32-t*.22));
+    float w2=softNoise(vec2(p.x*.95-t*.38+w1*2.4,p.y*.85+t*.28));
+    float fold=sin(p.x*.85+t*1.1+w1*3.8)*.48+cos(p.x*1.85-t*.75+w2*2.9)*.22+(w2-.5)*.38;
+    // Three sharp, gossamer curtain ribbons at staggered depths across the northern sky.
+    float d1=abs(p.y+1.32+fold);
+    float r1=exp(-d1*d1*24.)+exp(-d1*d1*4.5)*.28;
+    float fold2=sin(p.x*.64-t*.9+w1*3.2+1.8)*.58+cos(p.x*1.42+t*.62+w2*2.1)*.18;
+    float d2=abs(p.y+2.28+fold2);
+    float r2=(exp(-d2*d2*18.)+exp(-d2*d2*3.8)*.25)*.82;
+    float fold3=sin(p.x*1.12+t*.78-w2*3.4+3.7)*.42;
+    float d3=abs(p.y+3.35+fold3);
+    float r3=(exp(-d3*d3*12.)+exp(-d3*d3*3.2)*.22)*.58;
+    float ribbon=r1+r2+r3;
+    // High-frequency vertical magnetic ray filaments ("piano-key" pillars).
+    float u=p.x+fold*.55;
+    float fine=softNoise(vec2(u*11.5+t*.4,p.y*1.2-t*.5));
+    float micro=softNoise(vec2(u*24.-t*.7,p.y*1.9+t*.35));
+    float shimmer=.55+.45*sin(u*18.+t*3.6+w2*4.5+h*2.2);
+    float rays=.24+.76*(fine*.62+micro*.38)*shimmer;
+    float profile=smoothstep(0.,.11,h)*exp(-h*1.75);
+    float sheet=ribbon*rays*profile;
+    // Multi-hue geomagnetic spectrum varying across height, azimuth and time:
+    // pink-magenta nitrogen fringe at sharp bottom folds -> emerald/teal/ice-blue mid -> violet/crimson upper plumes.
+    float hue=.5+.5*sin(p.x*.68+w1*3.1-t*.85);
+    float hue2=.5+.5*cos(p.x*.46-w2*2.6+t*.62);
+    vec3 rim=vec3(.96,.22,.64);
+    vec3 lowA=mix(vec3(.14,.98,.42),vec3(.05,.92,.76),hue);
+    vec3 mid=mix(lowA,vec3(.08,.68,.98),hue2*.55);
+    vec3 high=mix(vec3(.54,.18,.94),vec3(.92,.14,.46),hue);
+    vec3 tint=mix(mid,high,smoothstep(.26,.78,h));
+    tint=mix(rim,tint,smoothstep(.02,.15,h+.06*(1.-hue2)));
+    glow+=tint*sheet;
+  }
+  return glow*(mask*.62);
+}
 vec3 nightSky(vec3 ray){
   vec3 c=nightAir(ray)+vec3(.8,.86,1.)*starField(ray)*smoothstep(.03,.24,sat(ray.y));
+  c+=auroraBorealis(ray);
   float facing=dot(ray,sun)*step(.001,keyLight.y);
   float disc=smoothstep(.99992,.99996,facing);
   c+=keyLight.y*(vec3(.92,.93,.89)*disc*(.8+.2*softNoise(ray.xy*230.))
