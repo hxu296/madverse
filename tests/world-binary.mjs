@@ -6,7 +6,7 @@ import {FriendMotion} from '../src/room-motion.js';
 import {SharedCars} from '../src/shared-cars.js';
 import {danceBeat} from '../src/room-dance.js';
 import {sample,validSample} from '../src/room-wire.js';
-import {packVoiceFrame,unpackServerVoiceFrame} from '../src/voice-spatial.js';
+import {packVoiceFrame,unpackServerVoiceFrame,VOICE_CODEC_ULAW,VOICE_CODEC_RADIO} from '../src/voice-spatial.js';
 
 const BIN_FULL=1<<0,BIN_HOTDOG=1<<1,BIN_PEERS=1<<2,BIN_GONE=1<<3,BIN_CONTROL=1<<4,BIN_MARKER=1<<7;
 
@@ -179,25 +179,29 @@ function encodeBinPacket({full=false,online=2,hotdog,gone=[],baseX=0,baseZ=0,pee
   assert.equal(legacyWorld.binSent,false);
   assert.equal(sent.some(m=>typeof m==='string'&&m.includes('"bin"')),false);
   assert.equal(legacyWorld.peers.size,1);
+  const pa=packVoiceFrame(8,new Uint8Array(640).fill(255),VOICE_CODEC_RADIO);
+  assert.equal(legacyWorld.radioSupported,false);
+  assert.equal(legacyWorld.sendVoice(pa),false,'do not send radio to an older server');
   legacyWorld.leave();
 
   // Upgraded v2 server (bin:true, team:true, voice:true) -> client negotiates all three on one socket.
   sent.length=0;
   const v2World=new World({endpoint:'ws://127.0.0.1:3000/api/world/v1',read,change:()=>{}});
   const voices=[],teamEvents=[];
-  v2World.onVoice=(id,seq,payload)=>voices.push({id,seq,len:payload.length});
+  v2World.onVoice=(id,seq,payload,codec)=>voices.push({id,seq,len:payload.length,codec});
   v2World.onTeamEvent=ev=>teamEvents.push(ev);
   v2World.start();
   activeSocket.onopen();
   sent.length=0;
   activeSocket.onmessage({data:JSON.stringify({
     self:1,online:2,nearby:[[2,[1,500,0,0,0,0,0,0,0,0,0,0,0]]],
-    profiles:{},activities:{},cars:{},hotdog:[0,52674,30153,542,1360],voice:true,team:true,bin:true
+    profiles:{},activities:{},cars:{},hotdog:[0,52674,30153,542,1360],voice:true,radio:true,team:true,bin:true
   })});
   assert.equal(v2World.binSupported,true);
   assert.equal(v2World.binSent,true);
   assert.equal(v2World.teamSupported,true);
   assert.equal(v2World.voiceSupported,true);
+  assert.equal(v2World.radioSupported,true);
   assert(sent.includes('{"bin":true}'));
   assert.equal(v2World.sendTeamInvite(2),true);
   assert(sent.includes('{"teamInvite":2}'));
@@ -243,7 +247,11 @@ function encodeBinPacket({full=false,online=2,hotdog,gone=[],baseX=0,baseZ=0,pee
   new DataView(sv.buffer).setUint32(0,2,true);
   sv.set(cv,4);
   activeSocket.onmessage({data:sv.buffer});
-  assert.deepEqual(voices,[{id:2,seq:7,len:640}]);
+  assert.equal(v2World.sendVoice(pa),true);
+  sv.set(pa,4);
+  activeSocket.onmessage({data:sv.buffer});
+  assert.deepEqual(voices,[{id:2,seq:7,len:640,codec:VOICE_CODEC_ULAW},
+    {id:2,seq:8,len:640,codec:VOICE_CODEC_RADIO}]);
 
   // Gone removes peer 3 while preserving peer 2 and its profile/car unless cars changes.
   now+=100;
@@ -253,7 +261,8 @@ function encodeBinPacket({full=false,online=2,hotdog,gone=[],baseX=0,baseZ=0,pee
   assert.equal(v2World.peers.size,1);
   assert.equal(v2World.peers.has('3'),false);
   assert.equal(v2World.peers.has('2'),true);
-  v2World.leave()
+  v2World.leave();
+  assert.equal(v2World.radioSupported,false)
 }
 
 // 4. FriendMotion smoothness at 10 Hz (fast=true), 5 Hz (fast=true), and 2 Hz (fast=false).

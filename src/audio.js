@@ -154,7 +154,7 @@ export class Outdoors {
     track.gain.gain.setTargetAtTime(level,now,.127);
     track.source.playbackRate.setTargetAtTime(rate,now,.19)
   }
-  update(s,rig,hotdogPos=null,inCab=false){
+  update(s,rig,hotdogPos=null,inCab=false,hotdogRadioMuted=false){
     if(!this.ctx||this.zone!=='game'||!this.enabled)return;
     if(always.some(key=>performance.now()>=this.due[key]))this.load();
     const sailing=s.mode==='sail',power=clamp(s.speed/4.15);
@@ -165,7 +165,7 @@ export class Outdoors {
     // away while the bow wave grows with speed.
     this.layer('luff',sailing?.065+.71*(1-clamp(rig?.load||0))**2:0,.91+.19*power);
     if(hotdogPos)this.hotdog.setSource(hotdogPos,inCab);
-    if(s.mode==='hotdog'&&this.radioPlaying)this.hotdog.stop();
+    if((s.mode==='hotdog'&&this.radioPlaying)||hotdogRadioMuted)this.hotdog.stop();
     else this.hotdog.update(s,this.indoor);
     if(dist(this.px,this.pz,s.x,s.z)>3){
       this.bankDist=closest(this.world.water[0][0],s.x,s.z,true).dist;

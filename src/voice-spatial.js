@@ -12,6 +12,11 @@ export const VOICE_FRAME_MS=40;
 export const VOICE_FRAME_SAMPLES=VOICE_RATE*VOICE_FRAME_MS/1000; // 640
 export const VOICE_VERSION=1;
 export const VOICE_CODEC_ULAW=1;
+export const VOICE_CODEC_RADIO=2;
+export const RADIO_HOTDOG_RANGE=50;
+export const RADIO_HOTDOG_FULL=6;
+export const RADIO_VEHICLE_RANGE=5;
+export const RADIO_VEHICLE_FULL=1.5;
 export const VOICE_CLIENT_HEADER=4;
 export const VOICE_SERVER_HEADER=8;
 export const VOICE_MIN_PAYLOAD=160;
@@ -28,12 +33,31 @@ const PROBE_SAMPLES=1024;
 
 const heightOf=p=>Number.isFinite(p?.y)?p.y:Number.isFinite(p?.foot)?p.foot:0;
 
+export function radioRangeFor(mode){
+  if(mode==='hotdog')return RADIO_HOTDOG_RANGE;
+  if(mode==='car'||mode==='moto')return RADIO_VEHICLE_RANGE;
+  return 0
+}
+
+/**
+ * Pure deterministic 3D spatial attenuation for vehicle radio broadcast (PA).
+ * Hot Dog Mobile reaches 50 m (full gain <= 6 m); other vehicles reach 5 m (full gain <= 1.5 m).
+ */
+export function radioMix(listener,speaker,mode,options={}){
+  const range=radioRangeFor(mode);
+  if(!range)return {audible:false,distance:Infinity,gain:0,pan:0};
+  const full=mode==='hotdog'?RADIO_HOTDOG_FULL:RADIO_VEHICLE_FULL;
+  return voiceMix(listener,speaker,{...options,teammate:false,range,fullRange:full})
+}
+
 /**
  * Pure deterministic PUBG-style proximity voice attenuation and stereo pan.
  * Audible within 35 m on the same interior and floor; full gain <= 5 m,
  * smooth perceptual rolloff (1 - (d - 5) / 30) ** 1.8 from 5..35 m, silent >= 35 m.
  */
 export function voiceMix(listener,speaker,options={}){
+  const maxRange=Number.isFinite(options.range)&&options.range>0?options.range:VOICE_RANGE;
+  const fullRange=Number.isFinite(options.fullRange)&&options.fullRange>=0?Math.min(options.fullRange,maxRange):Math.min(VOICE_FULL,maxRange);
   if(options.teammate){
     if(options.muted||options.deafened){
       return {audible:false,distance:Infinity,gain:0,pan:0}
@@ -81,12 +105,12 @@ export function voiceMix(listener,speaker,options={}){
         :(li!==RED_GYM_ID||Math.abs(ly-sy)<RED_GYM_GAP);
     if(!sameFloor)return {audible:false,distance,gain:0,pan:0}
   }
-  if(distance>=VOICE_RANGE){
+  if(distance>=maxRange){
     return {audible:false,distance,gain:0,pan:0}
   }
-  const gain=distance<=VOICE_FULL
+  const gain=distance<=fullRange
     ?1
-    :Math.pow(clamp(1-(distance-VOICE_FULL)/(VOICE_RANGE-VOICE_FULL)),1.8);
+    :Math.pow(clamp(1-(distance-fullRange)/Math.max(0.001,maxRange-fullRange)),1.8);
   const hd=Math.hypot(dx,dz);
   let pan=0;
   if(hd>=0.05){
@@ -140,15 +164,16 @@ export function decodeUlaw(bytes,target){
   return out
 }
 
-export function packVoiceFrame(seq,payload){
+export function packVoiceFrame(seq,payload,codec=VOICE_CODEC_ULAW){
   if(!(payload instanceof Uint8Array)||payload.length<VOICE_MIN_PAYLOAD||payload.length>VOICE_MAX_PAYLOAD){
     return null
   }
+  if(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO)return null;
   const out=new Uint8Array(VOICE_CLIENT_HEADER+payload.length);
   out[0]=VOICE_VERSION;
   out[1]=seq&0xff;
   out[2]=(seq>>8)&0xff;
-  out[3]=VOICE_CODEC_ULAW;
+  out[3]=codec;
   out.set(payload,VOICE_CLIENT_HEADER);
   return out
 }
@@ -159,7 +184,7 @@ export function unpackClientVoiceFrame(buffer){
     return null
   }
   const version=bytes[0],codec=bytes[3];
-  if(version!==VOICE_VERSION||codec!==VOICE_CODEC_ULAW)return null;
+  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO))return null;
   const seq=bytes[1]|(bytes[2]<<8);
   return {version,seq,codec,payload:bytes.subarray(VOICE_CLIENT_HEADER)}
 }
@@ -173,7 +198,7 @@ export function unpackServerVoiceFrame(buffer){
   const senderId=view.getUint32(0,true);
   if(!senderId)return null;
   const version=bytes[4],codec=bytes[7];
-  if(version!==VOICE_VERSION||codec!==VOICE_CODEC_ULAW)return null;
+  if(version!==VOICE_VERSION||(codec!==VOICE_CODEC_ULAW&&codec!==VOICE_CODEC_RADIO))return null;
   const seq=bytes[5]|(bytes[6]<<8);
   return {senderId,version,seq,codec,payload:bytes.subarray(VOICE_SERVER_HEADER)}
 }
@@ -445,7 +470,7 @@ export class SpatialVoiceMixer{
       for(let i=0;i<this.probe.length;i++)sum+=this.probe[i]*this.probe[i];
       if(Math.sqrt(sum/this.probe.length)>=SPEAK_RMS_THRESHOLD)entry.lastSpeakAt=nowMs;
     }
-    entry.speaking=mix.audible&&this.active&&!options.muted&&(nowMs-entry.lastSpeakAt<SPEAK_HOLD_MS);
+    entry.speaking=!options.isRadio&&mix.audible&&this.active&&!options.muted&&(nowMs-entry.lastSpeakAt<SPEAK_HOLD_MS);
     return {...mix,speaking:entry.speaking}
   }
   removePeer(id){

@@ -1,4 +1,5 @@
 import {icon} from './interface.js';
+import {radioRangeFor} from './voice-spatial.js';
 import './vehicle-radio.css';
 
 // One fictional station shares a private queue across all three vehicles.
@@ -34,7 +35,7 @@ function tuner(){
     <div class="radio-library">
       <button id="radio-add" title="Choose files or drop them on the tuner">${icon('Plus',16)}Add music</button>
       <button id="radio-clear" title="Clear playlist" hidden>Clear</button>
-      <small>Local to this tab</small>
+      <button id="radio-broadcast" aria-pressed="false" title="Broadcast radio music to nearby players">Private</button>
       <button id="radio-queue" aria-controls="radio-tracks" aria-expanded="false" hidden>Queue</button>
     </div>
     <input id="radio-files" type="file" multiple accept=".mp3,.m4a,.ogg,.wav,.flac" hidden>
@@ -42,13 +43,18 @@ function tuner(){
 }
 
 export class VehicleRadio{
-  constructor(hud,sound,canvas,onOpen){
+  constructor(hud,sound,canvas,onOpen,onBroadcastChange){
     this.sound=sound;
     this.onOpen=onOpen;
+    this.onBroadcastChange=onBroadcastChange;
     // Private offline copies can include audio. Defer playback until requested.
     this.tracks=(globalThis.MENDOTA_RADIO||[]).filter(t=>t.src.startsWith('data:audio/'));
     this.index=0;
     this.on=false;
+    this.broadcast=false;
+    this.paAvailable=false;
+    this.paMicPriority=false;
+    this.vehicleMode='';
     const button=this.button=document.createElement('button');
     button.id='radio-button';button.className='glass';button.hidden=true;
     button.setAttribute('aria-label','Vehicle radio');
@@ -70,12 +76,18 @@ export class VehicleRadio{
     get('queue').onclick=()=>this.queue(this.list.hidden);
     get('clear').onclick=()=>{
       this.unload();
-      this.tracks.length=0;this.index=0;
+      this.tracks.length=0;this.index=0;this.broadcast=false;
       this.on=false;this.queue(false);this.sync()
     };
     get('power').onclick=()=>{
       if(!this.track)return files.click();
       this.on=!this.on;this.sync()
+    };
+    get('broadcast').onclick=()=>{
+      if(!this.paAvailable||!this.track)return;
+      this.broadcast=!this.broadcast;
+      this.notifyBroadcast();
+      this.render()
     };
     files.onchange=()=>{
       this.add(files.files);files.value=''
@@ -144,14 +156,41 @@ export class VehicleRadio{
     if(i<this.index)this.index--;
     if(current){
       if(this.index===this.tracks.length)this.index=0;
-      if(!this.track)this.on=false;
+      if(!this.track){this.on=false;this.broadcast=false}
       this.sync()
     }
     this.queue(!!this.track)
   }
+  setPAAvailable(available,micPriority=false){
+    if(this.paAvailable===available&&this.paMicPriority===micPriority)return;
+    this.paAvailable=available;
+    this.paMicPriority=micPriority;
+    if(!available&&this.broadcast){
+      this.broadcast=false;
+      this.notifyBroadcast()
+    }
+    this.render()
+  }
+  get broadcastRange(){return radioRangeFor(this.vehicleMode)}
+  get broadcasting(){return !!(this.broadcast&&this.sound.radioPlaying&&this.broadcastRange>0&&this.gain)}
+  notifyBroadcast(){
+    this.onBroadcastChange?.({
+      node:this.gain||null,
+      active:this.broadcasting,
+      mode:this.vehicleMode,
+      range:this.broadcastRange
+    })
+  }
   vehicle(mode){
     const show=mode==='car'||mode==='moto'||mode==='hotdog';
-    if(show===!this.button.hidden)return;
+    const nextMode=show?mode:'';
+    const modeChanged=nextMode!==this.vehicleMode;
+    if(modeChanged)this.broadcast=false;
+    this.vehicleMode=nextMode;
+    if(show===!this.button.hidden){
+      if(modeChanged){this.notifyBroadcast();this.render()}
+      return
+    }
     this.button.hidden=!show;
     if(!show)this.open(false);
     this.sync()
@@ -204,7 +243,8 @@ export class VehicleRadio{
     if(this.objectURL)URL.revokeObjectURL(this.objectURL);
     this.objectURL=null;
     m.removeAttribute('src');m.load();
-    this.sound.radioPlaying=false
+    this.sound.radioPlaying=false;
+    this.notifyBroadcast()
   }
   get playbackGain(){return (this.volume.valueAsNumber/100)**2*(this.track?.gain??1)}
   level(){
@@ -212,6 +252,7 @@ export class VehicleRadio{
     this.volume.style.setProperty('--level',this.volume.value+'%');
     if(this.gain)this.gain.gain.setTargetAtTime(this.playbackGain,this.sound.ctx.currentTime,.025);
     this.sound.radioPlaying=v>0&&!this.media.paused&&this.media.readyState>=2;
+    this.notifyBroadcast();
     this.render()
   }
   failed(){
@@ -224,7 +265,7 @@ export class VehicleRadio{
   sync(){
     const {sound,media:m}=this;
     if(!this.on||this.button.hidden||!sound.enabled||document.hidden||sound.zone!=='game'){
-      m.pause();sound.radioPlaying=false;this.render();return
+      m.pause();sound.radioPlaying=false;this.notifyBroadcast();this.render();return
     }
     if(sound.ctx?.state!=='running')sound.init();
     if(!sound.ctx){this.on=false;this.render('Audio unavailable');return}
@@ -263,7 +304,17 @@ export class VehicleRadio{
     const queue=get('queue');
     queue.hidden=!track;
     queue.textContent=this.list.hidden?'Queue · '+tracks.length:'Player';
-    panel.querySelector('.radio-library small').hidden=!!track;
+    const pa=get('broadcast');
+    pa.disabled=!this.paAvailable||!track;
+    const range=this.broadcastRange||5;
+    pa.setAttribute('aria-pressed',String(this.broadcast));
+    pa.textContent=this.broadcast&&this.paMicPriority?'PA paused':this.broadcast?`PA · ${range} m`:'Private';
+    pa.title=!this.paAvailable?'PA requires an active voice connection and a compatible room'
+      :!track?'Add a track to enable PA'
+      :this.broadcast&&this.paMicPriority?'Friend Room mic in use. Close your mic to resume PA or click to cancel.'
+      :this.broadcast
+      ?`Broadcasting to nearby players within ${range} m (click for private)`
+      :`Private to your tab (click to broadcast within ${range} m)`;
     if(!this.list.hidden){
       const current=this.list.children[index];
       if(current&&!current.firstChild.hasAttribute('aria-current')){

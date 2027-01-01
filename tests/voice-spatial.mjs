@@ -10,8 +10,13 @@ import {
   VOICE_FRAME_SAMPLES,
   VOICE_VERSION,
   VOICE_CODEC_ULAW,
+  VOICE_CODEC_RADIO,
   VOICE_CLIENT_HEADER,
   VOICE_SERVER_HEADER,
+  RADIO_HOTDOG_RANGE,
+  RADIO_VEHICLE_RANGE,
+  radioRangeFor,
+  radioMix,
   SpatialVoiceMixer,
   voiceMix,
   encodeUlaw,
@@ -21,6 +26,7 @@ import {
   unpackServerVoiceFrame
 } from '../src/voice-spatial.js';
 import {VoiceController} from '../src/voice.js';
+import {FriendRoom} from '../src/friend-room.js';
 import {Outdoors,VOICE_DUCK} from '../src/audio.js';
 import {validSignal} from '../src/room-wire.js';
 
@@ -168,8 +174,20 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   assert.equal(packVoiceFrame(1,new Uint8Array(961)),null);
   const badVer=new Uint8Array(pkt);badVer[0]=9;
   assert.equal(unpackClientVoiceFrame(badVer),null);
-  const badCodec=new Uint8Array(pkt);badCodec[3]=2;
+  const badCodec=new Uint8Array(pkt);badCodec[3]=99;
   assert.equal(unpackClientVoiceFrame(badCodec),null);
+  // Vehicle radio broadcast codec (VOICE_CODEC_RADIO) packs and unpacks cleanly.
+  const radioPkt=packVoiceFrame(0x2345,payload,VOICE_CODEC_RADIO);
+  assert.equal(radioPkt.length,VOICE_CLIENT_HEADER+VOICE_FRAME_SAMPLES);
+  const unpackedRadio=unpackClientVoiceFrame(radioPkt);
+  assert.equal(unpackedRadio.codec,VOICE_CODEC_RADIO);
+  assert.equal(unpackedRadio.seq,0x2345);
+  const srvRadioBuf=new Uint8Array(4+radioPkt.length);
+  new DataView(srvRadioBuf.buffer).setUint32(0,77,true);
+  srvRadioBuf.set(radioPkt,4);
+  const srvRadio=unpackServerVoiceFrame(srvRadioBuf.buffer);
+  assert.equal(srvRadio.senderId,77);
+  assert.equal(srvRadio.codec,VOICE_CODEC_RADIO);
   const badSender=new Uint8Array(serverBuf);
   new DataView(badSender.buffer).setUint32(0,0,true);
   assert.equal(unpackServerVoiceFrame(badSender),null);
@@ -539,4 +557,277 @@ const approx=(a,b,eps=1e-6)=>assert.ok(Math.abs(a-b)<=eps,`expected ${a} ≈ ${b
   }
 }
 
-console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix, adaptive VAD and audio SDP checks passed.');
+// 9. Vehicle radio PA ranges (Hot Dog Mobile 50 m, car/moto 5 m) and Hot Dog jingle suppression.
+{
+  assert.equal(RADIO_HOTDOG_RANGE,50);
+  assert.equal(RADIO_VEHICLE_RANGE,5);
+  assert.equal(radioRangeFor('hotdog'),50);
+  assert.equal(radioRangeFor('car'),5);
+  assert.equal(radioRangeFor('moto'),5);
+  assert.equal(radioRangeFor('walk'),0);
+
+  const listener={x:0,y:0,z:0,yaw:0,interior:0};
+  assert.equal(radioMix(listener,{x:4,y:0,z:0,interior:0},'hotdog').gain,1);
+  assert.equal(radioMix(listener,{x:45,y:0,z:0,interior:0},'hotdog').audible,true);
+  assert.equal(radioMix(listener,{x:50,y:0,z:0,interior:0},'hotdog').audible,false);
+
+  for(const mode of ['car','moto']){
+    assert.equal(radioMix(listener,{x:1,y:0,z:0,interior:0},mode).gain,1,`${mode} full at 1 m`);
+    assert.equal(radioMix(listener,{x:4,y:0,z:0,interior:0},mode).audible,true,`${mode} audible at 4 m`);
+    assert.equal(radioMix(listener,{x:5,y:0,z:0,interior:0},mode).audible,false,`${mode} silent at 5 m`);
+    assert.equal(radioMix(listener,{x:10,y:0,z:0,interior:0},mode).audible,false,`${mode} silent at 10 m`);
+  }
+
+  const mockCtx={
+    state:'running',currentTime:1,destination:{},listener:{},
+    createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+    createBuffer(_ch,len,rate){return {duration:len/rate,copyToChannel(){}}},
+    createBufferSource(){return {connect(){},disconnect(){},start(){}}}
+  };
+  const vc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+  const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){},sendVoice(){}};
+  vc.attach(room);
+  await vc.mixer.ensureContext();
+  assert.equal(vc.hotdogRadioActive,false);
+  vc.receiveWorldVoice(42,1,new Uint8Array(VOICE_FRAME_SAMPLES).fill(0xff),VOICE_CODEC_RADIO);
+  const poses=new Map([['42',{x:20,y:0,z:0,mode:'hotdog',interior:0}]]);
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,true,'remote Hot Dog Mobile radio must flag hotdogRadioActive');
+  assert.equal(vc.isPeerSpeaking('42'),false,'vehicle radio must not light up mic speaking indicator');
+  vc.mutedPeers.add('42');
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,false,'muted PA must not suppress the ambient jingle');
+  vc.mutedPeers.clear();
+  poses.get('42').x=70;
+  vc.update(listener,poses,null);
+  assert.equal(vc.hotdogRadioActive,false,'out-of-range PA must not suppress the ambient jingle');
+  poses.clear();
+  vc.update(listener,poses,null);
+  assert.equal(vc.remoteRadioAt.size,0);
+  vc.dispose();
+
+  // 9b. Friend Room team-only mic privacy + car PA isolation (real FriendRoom + VoiceController).
+  {
+    const micTrackObj={id:'mic-track',enabled:true,stop(){}};
+    const radioTrackObj={id:'radio-track',enabled:true,stop(){}};
+    let destCalls=0;
+    const mockCtx={
+      state:'running',currentTime:1,destination:{},listener:{},
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createMediaStreamDestination(){
+        const t=destCalls++===0?radioTrackObj:micTrackObj;
+        return {stream:{getAudioTracks(){return [t]},getTracks(){return [t]}}};
+      },
+      createAnalyser(){return {fftSize:1024,connect(){},disconnect(){},getFloatTimeDomainData(){}}},
+      createMediaStreamSource(){return {connect(){},disconnect(){}}},
+    };
+    const friend=new FriendRoom({
+      code:'23456789ABCDEFGH',
+      endpoint:'http://127.0.0.1',
+      read:()=>({state:{x:0,z:0,foot:0,yaw:0,mode:'car'},interior:0}),
+      change(){}
+    });
+    friend.id='peerA';
+    friend.status='live';
+    friend.teamId='t1';
+    friend.teamMembers=new Set(['peerA','peerB']);
+    friend.voiceScope='team';
+    const now=performance.now();
+    const makePeer=(x)=>({motion:{samples:[{x,z:0,y:0,interior:0,mode:'walk'}]},voiceAt:now});
+    friend.peers.set('peerB',makePeer(90)); // teammate at 90 m
+    friend.peers.set('peerC',makePeer(2));  // outsider at 2 m
+    const seenTracks={peerB:[],peerC:[]};
+    const makeLink=(id)=>({
+      localTrack:null,
+      setAudioTrack(t){this.localTrack=t;seenTracks[id].push(t)},
+      sendTeam(){}
+    });
+    const linkB=makeLink('peerB'),linkC=makeLink('peerC');
+    friend.connections.set('peerB',linkB);
+    friend.connections.set('peerC',linkC);
+
+    const fvc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+    fvc.attach(friend);
+    const radioNode={connect(){},disconnect(){}};
+
+    // Open mic in team-only mode: B gets micTrack, C gets null.
+    fvc.mode='open';
+    fvc.micTrack=micTrackObj;
+    fvc.rtcTrack=micTrackObj;
+    friend.setLocalAudioTrack(micTrackObj);
+    fvc.syncAudioState();
+    assert.equal(linkB.localTrack,micTrackObj,'teammate B receives team mic');
+    assert.equal(linkC.localTrack,null,'outsider C must not receive team mic');
+
+    // Enable 5 m car PA while team mic is open: fail closed so C NEVER gets team mic and B NEVER gets radio.
+    fvc.setRadioSource({node:radioNode,active:true,mode:'car',range:5});
+    assert.equal(linkB.localTrack,micTrackObj,'teammate B keeps team mic');
+    assert.equal(linkC.localTrack,null,'outsider C must NEVER receive team mic when PA is toggled on');
+    assert.ok(!seenTracks.peerC.includes(micTrackObj),'micTrack must never be sent to C even briefly');
+
+    // Close mic while 5 m car PA stays active: C (2 m) receives radioTrackObj, distant B (90 m) gets null.
+    fvc.mode='listen';
+    fvc.syncAudioState();
+    assert.equal(linkC.localTrack,radioTrackObj,'nearby outsider C (2 m) receives 5 m car PA track');
+    assert.equal(linkB.localTrack,null,'distant teammate B (90 m) must not receive 5 m car PA track');
+    assert.ok(!seenTracks.peerB.includes(radioTrackObj),'radioTrack must never be sent to distant B even briefly');
+
+    // Turn PA off: both tracks clear cleanly.
+    fvc.setRadioSource({node:radioNode,active:false,mode:'car',range:5});
+    assert.equal(linkC.localTrack,null);
+    assert.equal(linkB.localTrack,null);
+    fvc.dispose();
+  }
+
+  // 9b-ii. PA-first ordering via real await setMode('open'), PA off, deafen, and late-join flushPeerTeam.
+  {
+    const realNav=Object.getOwnPropertyDescriptor(globalThis,'navigator');
+    const micRawTrack={id:'mic-raw',enabled:true,stop(){}};
+    const micRtcTrack={id:'mic-rtc',enabled:true,stop(){}};
+    const radioRtcTrack={id:'radio-rtc',enabled:true,stop(){}};
+    let destIdx=0;
+    const mockCtx={
+      state:'running',currentTime:1,destination:{},listener:{},
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createMediaStreamDestination(){
+        const t=destIdx++===0?radioRtcTrack:micRtcTrack;
+        return {stream:{getAudioTracks(){return [t]},getTracks(){return [t]}}};
+      },
+      createAnalyser(){return {fftSize:1024,connect(){},disconnect(){},getFloatTimeDomainData(){}}},
+      createMediaStreamSource(){return {connect(){},disconnect(){}}},
+    };
+    Object.defineProperty(globalThis,'navigator',{
+      configurable:true,
+      value:{mediaDevices:{async getUserMedia(){return {getAudioTracks(){return [micRawTrack]},getTracks(){return [micRawTrack]}}}}}
+    });
+    try{
+      const friend=new FriendRoom({
+        code:'23456789ABCDEFGH',endpoint:'http://127.0.0.1',
+        read:()=>({state:{x:0,z:0,foot:0,yaw:0,mode:'car'},interior:0}),change(){}
+      });
+      friend.id='peerA';friend.status='live';
+      friend.teamId='t1';friend.teamMembers=new Set(['peerA','peerB']);friend.voiceScope='team';
+      const now=performance.now();
+      const makePeer=x=>({motion:{samples:[{x,z:0,y:0,interior:0,mode:'walk'}]},voiceAt:now});
+      friend.peers.set('peerB',makePeer(90));
+      friend.peers.set('peerC',makePeer(2));
+      const logB=[],logC=[],teamSent=[];
+      const linkB={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t;logB.push(t)},sendTeam(m){teamSent.push(['B',m])}};
+      const linkC={open:true,localTrack:null,setAudioTrack(t){this.localTrack=t;logC.push(t)},sendTeam(m){teamSent.push(['C',m])}};
+      friend.connections.set('peerB',linkB);
+      friend.connections.set('peerC',linkC);
+
+      const fvc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+      fvc.attach(friend);
+      const radioNode={connect(){},disconnect(){}};
+
+      // Start with 5 m PA enabled in listen mode (no mic yet).
+      fvc.setRadioSource({node:radioNode,active:true,mode:'car',range:5});
+      assert.equal(linkC.localTrack,radioRtcTrack);
+      assert.equal(linkB.localTrack,null);
+
+      // (1) Switch PA off with no mic: B must NEVER receive radioRtcTrack.
+      logB.length=0;logC.length=0;
+      fvc.setRadioSource({node:radioNode,active:false,mode:'car',range:5});
+      assert.deepEqual(logB,[],'turning PA off with no mic must never touch distant B');
+      assert.deepEqual(logC,[null],'turning PA off clears C cleanly');
+
+      // (2) Re-enable PA, then deafen with no mic: B must NEVER receive radioRtcTrack.
+      fvc.setRadioSource({node:radioNode,active:true,mode:'car',range:5});
+      logB.length=0;logC.length=0;
+      fvc.setDeafened(true);
+      assert.deepEqual(logB,[],'deafening with PA on must never route radio to distant B');
+      assert.deepEqual(logC,[null],'deafening clears C cleanly');
+      fvc.setDeafened(false);
+      assert.equal(linkC.localTrack,radioRtcTrack);
+
+      // (3) First await fvc.setMode('open') while PA is active: C must NEVER receive micRtcTrack or micRawTrack!
+      logB.length=0;logC.length=0;
+      assert.equal(await fvc.setMode('open'),true);
+      assert.equal(linkB.localTrack,micRtcTrack,'teammate B gets mic track');
+      assert.equal(linkC.localTrack,null,'outsider C gets null');
+      assert.ok(!logC.includes(micRtcTrack)&&!logC.includes(micRawTrack),
+        'outsider C must NEVER receive mic track during PA->open transition');
+      assert.ok(!logB.includes(radioRtcTrack),'distant B must NEVER receive radio track during PA->open transition');
+
+      // (4) Late join flushPeerTeam sends current radio mode (both active hotdog and off).
+      fvc.mode='listen';fvc.syncAudioState();
+      fvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+      teamSent.length=0;
+      friend.flushPeerTeam('peerC');
+      assert.ok(teamSent.some(([to,m])=>to==='C'&&m.team==='radio'&&m.m==='hotdog'),
+        'flushPeerTeam must send active radio mode to late joiner');
+      fvc.setRadioSource({node:radioNode,active:false,mode:'hotdog',range:50});
+      teamSent.length=0;
+      friend.flushPeerTeam('peerC');
+      assert.ok(teamSent.some(([to,m])=>to==='C'&&m.team==='radio'&&m.m===''),
+        'flushPeerTeam must send off radio mode on reconnect');
+      fvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+      logB.length=0;logC.length=0;
+      fvc.detach();
+      assert.ok(!logB.includes(radioRtcTrack),'leaving must not assign the PA to distant teammates');
+      assert.ok(!logC.includes(micRtcTrack)&&!logC.includes(micRawTrack));
+      assert.equal(fvc.radioNode,null);
+      fvc.dispose();
+    }finally{
+      if(realNav)Object.defineProperty(globalThis,'navigator',realNav);
+      else delete globalThis.navigator;
+    }
+  }
+
+  // 9c. Public Campus PA capture starts cleanly, handles stale async completions, and supports stop/restart.
+  {
+    const sent=[];
+    let processor=null,connected=0;
+    const mockCtx={
+      state:'running',currentTime:1,sampleRate:16000,destination:{},listener:{},
+      createGain(){return {gain:{value:1,setTargetAtTime(v){this.value=v}},connect(){},disconnect(){}}},
+      createScriptProcessor(){
+        processor={onaudioprocess:null,connect(){},disconnect(){}};
+        return processor;
+      },
+    };
+    const radioNode={connect(dst){if(dst===processor)connected++},disconnect(){}};
+    const room={public:true,closed:false,voiceSupported:true,setVoiceListen(){},sendVoice(p){sent.push(p)}};
+    const pvc=new VoiceController({audio:{ctx:mockCtx,enabled:true}});
+    pvc.attach(room);
+    pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+    await new Promise(r=>setTimeout(r,0));
+    assert.equal(connected,0,'older servers do not support PA capture');
+    room.radioSupported=true;
+
+    // Start PA -> async worklet check falls back to ScriptProcessor and connects source.
+    pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+    await new Promise(r=>setTimeout(r,0));
+    assert.equal(connected,1,'public PA must connect radioNode to capture node');
+    assert.ok(pvc.radioCaptureNode,'public PA capture node must be active');
+
+    // Feed 640 samples -> produces a VOICE_CODEC_RADIO packet.
+    const samples=new Float32Array(VOICE_FRAME_SAMPLES).fill(0.25);
+    processor.onaudioprocess({inputBuffer:{getChannelData(){return samples}}});
+    assert.equal(sent.length,1,'public PA must send a radio packet');
+    assert.equal(unpackClientVoiceFrame(sent[0]).codec,VOICE_CODEC_RADIO);
+
+    const lateFrame=processor.onaudioprocess;
+    // Stop and restart cleanly without stale completion interference.
+    pvc.setRadioSource({node:radioNode,active:false,mode:'hotdog',range:50});
+    assert.equal(pvc.radioCaptureNode,null,'stopping PA clears capture node');
+    pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+    // Cancel before async resolves (stale completion must be ignored)
+    pvc.setRadioSource({node:radioNode,active:false,mode:'hotdog',range:50});
+    await new Promise(r=>setTimeout(r,0));
+    assert.equal(pvc.radioCaptureNode,null,'stale async completion must not install capture node');
+
+    // Restart again -> connects cleanly.
+    pvc.setRadioSource({node:radioNode,active:true,mode:'hotdog',range:50});
+    await new Promise(r=>setTimeout(r,0));
+    assert.equal(connected,2,'restarting PA connects capture node again');
+    lateFrame({inputBuffer:{getChannelData(){return samples}}});
+    assert.equal(sent.length,1,'queued samples from the old capture must not transmit on restart');
+    await pvc.setMode('off');
+    assert.equal(pvc.radioCaptureNode,null,'voice off must stop public PA');
+    pvc.dispose();
+  }
+}
+
+console.log('Spatial voice attenuation, stereo pan, floor/interior isolation, mu-law SNR, packet framing, volume mix, adaptive VAD, vehicle radio PA and audio SDP checks passed.');

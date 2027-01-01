@@ -50,8 +50,8 @@ type view struct {
 
 type player struct {
 	stamp
-	x, z, y, interior int
-	pose              poseData
+	x, z, y, interior, mode int
+	pose                    poseData
 	row               []byte // [id, frame], encoded once for all observers
 	out               chan []byte
 	chat              chan []byte
@@ -180,7 +180,7 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hotdog.driver = 0
 		w.hotdogIdleSince = now
 	}
-	p.seq, p.x, p.z, p.y, p.interior = frame[0], frame[1], frame[2], frame[3], frame[8]
+	p.seq, p.x, p.z, p.y, p.interior, p.mode = frame[0], frame[1], frame[2], frame[3], frame[8], frame[5]
 	p.pose = packPose(frame)
 	w.updateVoiceGrid(p)
 	p.onFoot = frame[5] == 0 && frame[8] == 0 && frame[12] == 0
@@ -320,9 +320,10 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 	if activities {
 		size += len(`,"activities":{}`)
 	}
+	const capabilities = `,"voice":true,"team":true,"bin":true,"radio":true`
 	advertiseVoice := p.last.online == 0
 	if advertiseVoice {
-		size += len(`,"voice":true,"team":true,"bin":true`)
+		size += len(capabilities)
 	}
 	b := append(make([]byte, 0, size), `{"self":`...)
 	b = strconv.AppendInt(b, int64(p.id), 10)
@@ -390,7 +391,7 @@ func (p *player) publish(now time.Time, online int, nearby []candidate, hd hotdo
 		b = append(b, '}')
 	}
 	if advertiseVoice {
-		b = append(b, `,"voice":true,"team":true,"bin":true`...)
+		b = append(b, capabilities...)
 	}
 	// A slow socket never blocks the simulation or grows an unbounded queue.
 	// Commit all stamps only when queued in socket order.

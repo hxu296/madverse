@@ -371,8 +371,13 @@ or forward even with the panel closed. Power turns the radio off and back on.
 The main sound switch mutes the radio too. Getting out, opening the map or
 hiding the tab pauses playback.
 
-Only you hear the music. Files you pick stay in this tab until you clear the
-queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
+Playback starts **Private**. In a compatible multiplayer room with voice enabled,
+click **Private** to send the playing audio to nearby listeners within 5 m of a
+car or motorcycle, or 50 m of the Hot Dog Mobile. Click **PA** to return to
+private playback. In Friend Rooms the microphone takes priority and PA resumes
+when you close the mic. Changing vehicles or leaving multiplayer resets the switch.
+Only share audio you have permission to broadcast. Your original files stay in
+this tab until you clear the queue or reload. Madison's [student radio](https://wsum.org/the-station/training/)
 inspired the feature. The station name and frequency are fictional.
 
 For a private offline copy with music built in, put your own MP3, M4A, OGG,
@@ -656,9 +661,9 @@ A link can add `&quality=high` after the starting point to try the highest setti
 
 **Settings → Ray tracing** adds nearby reflections, one bounce of diffuse light and short contact shadows on WebGPU and WebGL 2. Try the Terrace on High with [WebGPU](https://odysa.github.io/madverse/?renderer=webgpu&start=terrace&quality=high&rt=on) or [WebGL 2](https://odysa.github.io/madverse/?renderer=webgl2&start=terrace&quality=high&rt=on). Both accept `rt=on`, `rt=off` and `rt=auto`. Auto enables tracing on Balanced and High with hardware acceleration and the full texture set. Switching it off keeps the ordinary water reflections and shadow maps.
 
-The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a terrain result arrives late, the game builds that tile immediately in JavaScript. Custom grades and landings keep their original sampler. The district worker also generates lake textures and partitions large buildings. Both the client and worker can expand building panels and middle-distance tree crowns in batches. An asynchronous client module paints pavement, prepares leaf textures and bus routes, packs distant crowns, selects visible shoots and ground vegetation, refits dynamic reflection data and checks pedestrian conflicts in dense traffic. JavaScript handles updates while the module loads and when a kernel fails.
+The ray worker selects triangles, packs their materials and builds the static reflection tree with WebAssembly SIMD. The district worker prepares nearby terrain meshes along the direction of travel. If a result arrives late, the client builds the tile immediately using the local Rust kernel when available. Custom grades and landings keep their original sampler. The district worker also generates lake textures and partitions large buildings. Both the client and worker can expand building panels and middle-distance tree crowns in batches. An asynchronous client module paints pavement, prepares leaf textures and bus routes, packs distant crowns, selects visible shoots and ground vegetation, refits dynamic reflection data and checks pedestrian conflicts in dense traffic. JavaScript handles updates while the module loads and when a kernel fails.
 
-For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, `?walkWasm=off` for JavaScript pavement updates, or `?wasm=off` to disable all WASM paths. Use `?wasm=all` to try the additional grass tint, woodland alpha and Temin Path kernels. JavaScript remains available when the browser blocks WASM. See [the WASM benchmarks](devtool/wasm/README.md) for rebuild commands and test coverage.
+For comparisons, use `?rt=on&selection=off` for JavaScript triangle selection with the SIMD tree, `?walkWasm=off` for JavaScript pavement updates, or `?wasm=off` to disable all WASM paths. Use `?wasm=all` to try the standalone grass tint pass and packing more distant planted beds. JavaScript remains available when the browser blocks WASM. See the [browser measurements](devtool/wasm/measurements/README.md) for CPU times, frame captures and limitations, and the [benchmark instructions](devtool/wasm/README.md) for rebuild commands and test coverage.
 
 When the outdoor scene first opens in WebGL 2, the game checks whether the graphics driver can link the detailed facade shader. If the driver rejects it, the same walls, entrances and window meshes use simpler shading and reflections. Run `node tests/facade-fallback.mjs` against the development server to simulate this failure and verify two districts.
 

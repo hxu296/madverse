@@ -8,11 +8,17 @@ import (
 
 const (
 	// Proximity voice bounds in cm (35 m), matching VOICE_RANGE in src/voice-spatial.js.
-	voiceRadius       = 3500
-	voiceRadiusSq     = int64(voiceRadius) * int64(voiceRadius)
-	voiceVersion      = 1
-	voiceCodecUlaw    = 1 // 16 kHz 8-bit ITU-T G.711 mu-law mono
-	voiceClientHeader = 4 // version(1) + seq(u16 LE) + codec(1)
+	voiceRadius          = 3500
+	voiceRadiusSq        = int64(voiceRadius) * int64(voiceRadius)
+	// Vehicle radio broadcast bounds in cm: Hot Dog Mobile 50 m, other vehicles 5 m.
+	radioHotdogRadius    = 5000
+	radioHotdogRadiusSq  = int64(radioHotdogRadius) * int64(radioHotdogRadius)
+	radioVehicleRadius   = 500
+	radioVehicleRadiusSq = int64(radioVehicleRadius) * int64(radioVehicleRadius)
+	voiceVersion         = 1
+	voiceCodecUlaw       = 1 // 16 kHz 8-bit ITU-T G.711 mu-law mono (mic voice)
+	voiceCodecRadio      = 2 // 16 kHz 8-bit ITU-T G.711 mu-law mono (vehicle radio PA)
+	voiceClientHeader    = 4 // version(1) + seq(u16 LE) + codec(1)
 	voiceServerHeader = 8 // senderID(u32 LE) + clientHeader(4)
 	voiceMinPayload   = 160
 	voiceMaxPayload   = 960
@@ -99,7 +105,7 @@ func validVoicePacket(data []byte) bool {
 	return len(data) >= voiceClientHeader+voiceMinPayload &&
 		len(data) <= voiceMaxPacket &&
 		data[0] == voiceVersion &&
-		data[3] == voiceCodecUlaw
+		(data[3] == voiceCodecUlaw || data[3] == voiceCodecRadio)
 }
 
 func (p *player) allowSpeaker(speakerID int, distSq int64, now time.Time) bool {
@@ -166,6 +172,41 @@ func (w *world) handleVoice(p *player, data []byte, now time.Time) bool {
 	out := make([]byte, 4+len(data))
 	binary.LittleEndian.PutUint32(out[0:4], uint32(p.id))
 	copy(out[4:], data)
+
+	isRadio := data[3] == voiceCodecRadio
+	if isRadio {
+		isHotdog := p.mode == hotdogMode || w.hotdogDriver == p
+		radiusSq := radioVehicleRadiusSq
+		span := 1
+		if isHotdog {
+			radiusSq = radioHotdogRadiusSq
+			span = 2 // 50 m exceeds one 35 m voiceGrid cell
+		}
+		c := p.voiceCell
+		for x := c.x - span; x <= c.x+span; x++ {
+			for z := c.z - span; z <= c.z+span; z++ {
+				for _, q := range w.voiceGrid[cell{x, z, c.interior}] {
+					if q == p || !q.voiceEnabled || q.seq == 0 {
+						continue
+					}
+					dy := p.y - q.y
+					if p.interior == redGym && (dy <= -levelGap || dy >= levelGap) {
+						continue
+					}
+					dx, dz, dy64 := int64(p.x-q.x), int64(p.z-q.z), int64(dy)
+					d3Sq := dx*dx + dy64*dy64 + dz*dz
+					if d3Sq >= radiusSq {
+						continue
+					}
+					if !q.allowSpeaker(p.id, d3Sq, now) {
+						continue
+					}
+					q.queueVoice(out)
+				}
+			}
+		}
+		return true
+	}
 
 	// When in a team, always deliver voice to all teammates regardless of distance
 	// or interior/floor. Default voiceScope ("team") keeps voice strictly private

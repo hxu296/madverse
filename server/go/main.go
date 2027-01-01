@@ -202,7 +202,7 @@ func (w *world) readLoop(conn *websocket.Conn, p *player) string {
 	window := time.Now()
 	voiceWindow := window
 	conn.SetReadDeadline(window.Add(10 * time.Second))
-	count, voiceCount := 0, 0
+	count, voiceCount, radioCount := 0, 0, 0
 	for {
 		kind, data, err := conn.ReadMessage()
 		if err != nil {
@@ -211,11 +211,18 @@ func (w *world) readLoop(conn *websocket.Conn, p *player) string {
 		now := time.Now()
 		if kind == websocket.BinaryMessage {
 			if now.Sub(voiceWindow) >= time.Second {
-				voiceWindow, voiceCount = now, 0
+				voiceWindow, voiceCount, radioCount = now, 0, 0
 			}
-			voiceCount++
-			if voiceCount <= voiceRatePerSec {
-				w.handleVoice(p, data, now)
+			if len(data) >= voiceClientHeader && data[3] == voiceCodecRadio {
+				radioCount++
+				if radioCount <= voiceRatePerSec {
+					w.handleVoice(p, data, now)
+				}
+			} else {
+				voiceCount++
+				if voiceCount <= voiceRatePerSec {
+					w.handleVoice(p, data, now)
+				}
 			}
 			continue
 		}

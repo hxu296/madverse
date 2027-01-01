@@ -61,8 +61,9 @@
 .radio-library{border-top:1px solid #fff9ed2b;padding-top:4px;font-size:13px}
 #radio-add{color:var(--signal);margin-left:-6px;padding:0 6px}
 #radio-clear{padding:0 7px}
-#radio-queue{margin-left:auto;color:var(--signal);padding:0 9px}
-.radio-library small{margin-left:auto;font-size:11px;color:#fff9edb5}
+#radio-broadcast{margin-left:auto;padding:0 9px;font-size:11px;font-weight:700;letter-spacing:.04em;color:#fff9edb5}
+#radio-broadcast[aria-pressed=true]{color:var(--signal);background:#ffffff12}
+#radio-queue{color:var(--signal);padding:0 9px}
 @media(max-width:1199px),(pointer:coarse){
   #radio-button{left:var(--edge);bottom:calc(var(--btm) + var(--atlas-diameter) + 30px);height:44px}
   #radio-panel{bottom:calc(var(--btm) + var(--atlas-diameter) + 84px);max-height:calc(100% - var(--top) - var(--btm) - var(--atlas-diameter) - 97px)}

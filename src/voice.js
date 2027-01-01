@@ -3,10 +3,17 @@
 // Listens automatically on join; microphone is never requested until the player opens their mic.
 import {
   SpatialVoiceMixer,
+  VOICE_CODEC_RADIO,
+  VOICE_CODEC_ULAW,
   VOICE_FRAME_SAMPLES,
   VOICE_RATE,
+  RADIO_HOTDOG_FULL,
+  RADIO_HOTDOG_RANGE,
+  RADIO_VEHICLE_FULL,
+  RADIO_VEHICLE_RANGE,
   encodeUlaw,
-  packVoiceFrame
+  packVoiceFrame,
+  radioRangeFor
 } from './voice-spatial.js';
 
 const VAD_FLOOR_INIT=0.0025;
@@ -124,7 +131,24 @@ export class VoiceController{
     this.pendingInvites=[];
     this.outgoingInvites=new Map();
     this.remoteScopes=new Map();
+    this.remoteRadioModes=new Map();
+    this.remoteRadioAt=new Map();
+    this.hotdogRadioPeers=new Set();
+    this.radioNode=null;
+    this.radioActive=false;
+    this.radioMode='';
+    this.radioRange=0;
+    this.radioSeq=0;
+    this.radioCaptureNode=null;
+    this.radioSilentSink=null;
+    this.radioRtcDest=null;
+    this.radioRtcTrack=null;
+    this.radioRtcGate=null;
+    this.radioCapturing=null;
     this.onMuteSync=null;
+  }
+  get hotdogRadioActive(){
+    return this.enabled&&!this.deafened&&this.hotdogRadioPeers.size>0
   }
   get enabled(){return this.mode!=='off'}
   get micOpen(){return this.mode==='open'&&!this.deafened}
@@ -223,6 +247,12 @@ export class VoiceController{
       const id=String(event.id);
       if(event.scope==='team'||event.scope==='all')this.remoteScopes.set(id,event.scope);
       else this.remoteScopes.delete(id);
+      return
+    }
+    if(event.teamEvent==='peerRadio'){
+      const id=String(event.id);
+      if(event.mode==='hotdog'||event.mode==='car'||event.mode==='moto')this.remoteRadioModes.set(id,event.mode);
+      else this.remoteRadioModes.delete(id);
       return
     }
     if(event.teamEvent==='state'){
@@ -389,7 +419,7 @@ export class VoiceController{
     this.listenAudioCtx=null;
     room.onTeamEvent=event=>this.handleTeamEvent(event);
     if(room.public){
-      room.onVoice=(senderId,seq,payload)=>this.receiveWorldVoice(senderId,seq,payload);
+      room.onVoice=(senderId,seq,payload,codec)=>this.receiveWorldVoice(senderId,seq,payload,codec);
     }else{
       room.onAudioTrack=(id,stream)=>{
         if(stream){
@@ -403,6 +433,7 @@ export class VoiceController{
       };
     }
     this.syncAudioState();
+    this.syncRadioBroadcast();
     this.notify()
   }
   detach(){
@@ -413,6 +444,11 @@ export class VoiceController{
     this.listenTried=false;
     this.listenAudioCtx=null;
     this.removeUnlockListeners();
+    this.stopRadioCapture();
+    this.radioActive=false;
+    this.radioMode='';
+    this.radioRange=0;
+    this.radioNode=null;
     this.stopMic();
     this.speaking=false;
     this.vadUntil=0;
@@ -430,6 +466,9 @@ export class VoiceController{
     this.pendingInvites=[];
     this.outgoingInvites.clear();
     this.remoteScopes.clear();
+    this.remoteRadioModes.clear();
+    this.remoteRadioAt.clear();
+    this.hotdogRadioPeers.clear();
     if(room){
       room.onTeamEvent=null;
       if(room.public){
@@ -437,7 +476,12 @@ export class VoiceController{
         room.setVoiceListen?.(false);
       }else{
         room.onAudioTrack=null;
-        room.setLocalAudioTrack?.(null);
+        if(room.setAudioRoute)room.setAudioRoute();
+        else{
+          room.setLocalAudioTrack?.(null);
+          room.setRadioState?.('',0);
+          room.setMicActive?.(false)
+        }
       }
     }
     this.mixer.prune(new Set());
@@ -490,10 +534,180 @@ export class VoiceController{
     if(this.rtcGate&&this.mixer.ctx){
       this.rtcGate.gain.setTargetAtTime(open?1:0,this.mixer.ctx.currentTime,0.015)
     }
+    this.syncRadioBroadcast();
     if(nextSpeaking!==this.speaking){
       this.speaking=nextSpeaking;
       this.notify()
     }
+  }
+  setRadioSource({node=null,active=false,mode='',range=0}={}){
+    const nextMode=mode==='hotdog'||mode==='car'||mode==='moto'?mode:'';
+    const nextRange=nextMode?(range||radioRangeFor(nextMode)):0;
+    const nextActive=!!(active&&node&&nextRange>0);
+    const nodeChanged=this.radioNode!==node;
+    if(nodeChanged)this.stopRadioCapture();
+    this.radioNode=node||null;
+    this.radioActive=nextActive;
+    this.radioMode=nextActive?nextMode:'';
+    this.radioRange=nextActive?nextRange:0;
+    this.syncRadioBroadcast()
+  }
+  canBroadcastRadio(){
+    return this.active&&this.enabled&&
+      (!this.room.public||this.room.radioSupported===true)&&
+      this.radioActive&&
+      !!this.radioNode&&
+      this.radioRange>0&&
+      !this.deafened&&
+      this.audio?.enabled!==false&&
+      (typeof document==='undefined'||!document.hidden)
+  }
+  syncRadioBroadcast(){
+    const tx=this.canBroadcastRadio();
+    if(!this.active)return;
+    if(this.room.public){
+      if(!tx||this.room.voiceSupported===false){
+        this.stopRadioCapture();
+        return
+      }
+      if(!this.radioCaptureNode&&!this.radioCapturing){
+        const ctx=this.audio?.ctx||this.mixer.ctx;
+        if(ctx&&ctx.state!=='closed')this.startRadioCapture(ctx)
+      }
+      return
+    }
+    // Friend Rooms (WebRTC): fail closed on simultaneous mic + PA so team-only
+    // microphone audio can never share a MediaStreamTrack with public PA routing.
+    const micOpen=this.canTransmit();
+    const radioOnly=tx&&!micOpen;
+    const ctx=this.audio?.ctx||this.mixer.ctx;
+    if(radioOnly&&ctx&&ctx.state!=='closed'&&typeof ctx.createMediaStreamDestination==='function'){
+      if(!this.radioRtcDest){
+        this.radioRtcDest=ctx.createMediaStreamDestination();
+        this.radioRtcTrack=this.radioRtcDest.stream.getAudioTracks()[0]||null;
+      }
+      if(!this.radioRtcGate){
+        try{
+          const gate=ctx.createGain();
+          gate.gain.value=1;
+          this.radioNode.connect(gate);
+          gate.connect(this.radioRtcDest);
+          this.radioRtcGate=gate
+        }catch{}
+      }else{
+        this.radioRtcGate.gain.setTargetAtTime(1,ctx.currentTime,0.015)
+      }
+      if(this.room.setAudioRoute){
+        this.room.setAudioRoute({
+          track:this.radioRtcTrack||null,
+          micActive:false,
+          radioMode:this.radioMode,
+          radioRange:this.radioRange
+        })
+      }else{
+        this.room.setLocalAudioTrack?.(null);
+        this.room.setMicActive?.(false);
+        this.room.setRadioState?.(this.radioMode,this.radioRange);
+        if(this.radioRtcTrack)this.room.setLocalAudioTrack?.(this.radioRtcTrack)
+      }
+    }else{
+      if(this.radioRtcGate&&ctx&&ctx.state!=='closed'){
+        this.radioRtcGate.gain.setTargetAtTime(0,ctx.currentTime,0.015)
+      }
+      const micTrack=micOpen?(this.rtcTrack||this.micTrack):null;
+      if(this.room.setAudioRoute){
+        this.room.setAudioRoute({
+          track:micTrack,
+          micActive:micOpen,
+          radioMode:'',
+          radioRange:0
+        })
+      }else{
+        this.room.setLocalAudioTrack?.(null);
+        this.room.setRadioState?.('',0);
+        this.room.setMicActive?.(micOpen);
+        if(micTrack)this.room.setLocalAudioTrack?.(micTrack)
+      }
+    }
+  }
+  async startRadioCapture(ctx){
+    const source=this.radioNode,room=this.room;
+    if(!source||!room?.public)return;
+    const token=this.radioCapturing={source,room};
+    const stillValid=()=>this.radioCapturing===token&&this.radioNode===source&&this.room===room&&this.canBroadcastRadio();
+    const handleFrame=(node,samples)=>{
+      if(this.radioCaptureNode!==node||this.room!==room||!this.canBroadcastRadio())return;
+      this.radioSeq=(this.radioSeq+1)&0xffff;
+      const packet=packVoiceFrame(this.radioSeq,encodeUlaw(samples),VOICE_CODEC_RADIO);
+      if(packet)this.room.sendVoice(packet)
+    };
+    const ok=await loadWorklet(ctx);
+    if(!stillValid())return;
+    this.radioCapturing=null;
+    if(ok&&typeof AudioWorkletNode==='function'){
+      try{
+        const node=new AudioWorkletNode(ctx,WORKLET_NAME,{
+          numberOfInputs:1,numberOfOutputs:1,channelCount:1,
+          processorOptions:{targetRate:VOICE_RATE}
+        });
+        const sink=ctx.createGain();
+        sink.gain.value=0;
+        node.port.onmessage=e=>{if(e.data instanceof Float32Array)handleFrame(node,e.data)};
+        source.connect(node);
+        node.connect(sink);
+        sink.connect(ctx.destination);
+        this.radioCaptureNode=node;
+        this.radioSilentSink=sink;
+        return
+      }catch{}
+    }
+    if(typeof ctx.createScriptProcessor==='function'){
+      const node=ctx.createScriptProcessor(2048,1,1);
+      const sink=ctx.createGain();
+      sink.gain.value=0;
+      const step=ctx.sampleRate/VOICE_RATE;
+      let pos=0,idx=0;
+      const buf=new Float32Array(VOICE_FRAME_SAMPLES);
+      node.onaudioprocess=e=>{
+        const ch=e.inputBuffer.getChannelData(0);
+        while(pos<ch.length){
+          const i=pos|0,frac=pos-i;
+          const a=ch[i],b=i+1<ch.length?ch[i+1]:a;
+          buf[idx++]=a+(b-a)*frac;
+          if(idx===buf.length){handleFrame(node,buf);idx=0}
+          pos+=step
+        }
+        pos-=ch.length
+      };
+      source.connect(node);
+      node.connect(sink);
+      sink.connect(ctx.destination);
+      this.radioCaptureNode=node;
+      this.radioSilentSink=sink
+    }
+  }
+  stopRadioCapture(){
+    this.radioCapturing=null;
+    if(this.radioCaptureNode){
+      try{this.radioNode?.disconnect(this.radioCaptureNode)}catch{}
+      try{
+        if(this.radioCaptureNode.port)this.radioCaptureNode.port.onmessage=null;
+        this.radioCaptureNode.onaudioprocess=null;
+        this.radioCaptureNode.disconnect()
+      }catch{}
+      this.radioCaptureNode=null
+    }
+    if(this.radioSilentSink){try{this.radioSilentSink.disconnect()}catch{}this.radioSilentSink=null}
+    if(this.radioRtcGate){
+      try{this.radioNode?.disconnect(this.radioRtcGate)}catch{}
+      try{this.radioRtcGate.disconnect()}catch{}
+      this.radioRtcGate=null
+    }
+    if(this.radioRtcDest){
+      for(const track of this.radioRtcDest.stream.getTracks()){try{track.stop()}catch{}}
+      this.radioRtcDest=null
+    }
+    this.radioRtcTrack=null
   }
   computeLocalSpeaking(now){
     return this.canTransmit()&&now<this.vadUntil
@@ -581,9 +795,6 @@ export class VoiceController{
         this.mode='open';
         this.micUnavailable=false;
         this.deafened=false;
-        if(!targetRoom.public){
-          targetRoom.setLocalAudioTrack?.(this.rtcTrack||this.micTrack);
-        }
         this.toast(this.micOnToast,2800,'Mic');
       }else{
         this.mode='listen';
@@ -787,12 +998,17 @@ export class VoiceController{
     const packet=packVoiceFrame(this.seq,encodeUlaw(samples));
     if(packet)this.room.sendVoice(packet)
   }
-  receiveWorldVoice(senderId,seq,payload){
+  receiveWorldVoice(senderId,seq,payload,codec=VOICE_CODEC_ULAW){
     if(this.mode==='off'||this.deafened||this.audio?.enabled===false)return;
     if(typeof document!=='undefined'&&document.hidden)return;
     const key=String(senderId);
     if(this.mutedPeers.has(key))return;
     if(!this.mixer.ctx)this.activateListen();
+    if(codec===VOICE_CODEC_RADIO){
+      this.remoteRadioAt.set(key,performance.now());
+      this.mixer.pushPacket('radio:'+key,seq,payload);
+      return
+    }
     this.mixer.pushPacket(key,seq,payload)
   }
   stopMic(){
@@ -843,23 +1059,49 @@ export class VoiceController{
     const selfId=this.room?.id!==undefined?String(this.room.id):null;
     const updateOne=(key,pose,teammate)=>{
       seen.add(key);
-      const privateOutsider=!teammate&&!this.room.public&&this.remoteScopes.get(key)==='team';
+      const rMode=!this.room.public?this.remoteRadioModes.get(key):'';
+      const privateOutsider=!teammate&&!this.room.public&&!rMode&&this.remoteScopes.get(key)==='team';
+      const range=rMode==='hotdog'?RADIO_HOTDOG_RANGE:(rMode?RADIO_VEHICLE_RANGE:undefined);
+      const fullRange=rMode==='hotdog'?RADIO_HOTDOG_FULL:(rMode?RADIO_VEHICLE_FULL:undefined);
       const res=this.mixer.updatePeer(key,listenerPose,pose,{
         muted:this.mutedPeers.has(key)||privateOutsider,
         deafened:this.deafened,
         room:roomObj,
-        teammate
+        teammate:rMode?false:teammate,
+        isRadio:!!rMode,
+        range,
+        fullRange
       });
+      if(rMode==='hotdog'&&res.audible)this.hotdogRadioPeers.add(key);
       const was=this.speakingPeers.has(key);
       if(res.speaking&&!was){this.speakingPeers.add(key);changed=true}
       else if(!res.speaking&&was){this.speakingPeers.delete(key);changed=true}
     };
+    this.hotdogRadioPeers.clear();
     if(peerPoses){
       for(const [id,pose] of peerPoses){
         const key=String(id);
-        updateOne(key,pose,this.isTeammate(key))
+        updateOne(key,pose,this.isTeammate(key));
+        const radioAt=this.remoteRadioAt.get(key);
+        if(radioAt&&now-radioAt<650){
+          const isHotdog=pose?.mode==='hotdog';
+          const radioKey='radio:'+key;
+          seen.add(radioKey);
+          const mix=this.mixer.updatePeer(radioKey,listenerPose,pose,{
+            muted:this.mutedPeers.has(key),
+            deafened:this.deafened,
+            room:roomObj,
+            range:isHotdog?RADIO_HOTDOG_RANGE:RADIO_VEHICLE_RANGE,
+            fullRange:isHotdog?RADIO_HOTDOG_FULL:RADIO_VEHICLE_FULL,
+            isRadio:true
+          });
+          if(isHotdog&&mix.audible)this.hotdogRadioPeers.add(key);
+        }else if(radioAt){
+          this.remoteRadioAt.delete(key)
+        }
       }
     }
+    for(const key of this.remoteRadioAt.keys())if(!seen.has(key))this.remoteRadioAt.delete(key);
     // Always keep distant or indoor teammates active in the mixer even outside peerPoses.
     if(this.inTeam){
       for(const key of this.teamMembers.keys()){

@@ -168,7 +168,7 @@ const state={
   visited:new Set(Array.isArray(stored.visited)?stored.visited.filter(place):[])
 };
 const audio=new Outdoors(null,stored.sound!==false,settings.bgVolume);
-const radio=new VehicleRadio(hud,audio,canvas,()=>friends?.chat?.close());
+const radio=new VehicleRadio(hud,audio,canvas,()=>friends?.chat?.close(),state=>friends?.voice?.setRadioSource(state));
 // The motorcycle in the save as this tab last knew it.
 let savedBike=stored.bike;
 // Every open tab writes this save, so a tab catches up before a change or a save.
@@ -519,6 +519,7 @@ async function prepare(startsInside=!!initialVisit){
           fishing:game.fishing?.pose?.()}),toast,dismiss,popup,view:()=>view,
         travel:destination=>travel(destination,destination.mode)
       });
+      radio.notifyBroadcast();
       counters=new Counters({game,state,bag,catchUp,persist,popup,dismiss,atlas,target,toast,
         travel:place=>travel(place,'walk')
       });
@@ -1249,6 +1250,10 @@ function flightTelemetry(){
   pilot.update(drone);atlas.draw(at);audio.update({...at,mode:'walk'},player.sail,game?.hotdog?.sourcePosition(),false)
 }
 function telemetry(start=false){
+  const radioVoice=friends?.voice;
+  radio.setPAAvailable(!!(radioVoice?.supported&&radioVoice.enabled&&!radioVoice.deafened&&
+    radioVoice.room.status==='live'&&(!radioVoice.room.public||radioVoice.room.radioSupported)),
+    !!(radioVoice?.micOpen&&!radioVoice.room?.public));
   radio.vehicle(!flying()&&state.mode);
   if(flying()){
     for(const {button} of invitations)button.hidden=true;
@@ -1345,7 +1350,7 @@ function telemetry(start=false){
     $('#turn').style.transform='rotate('+(nav.bearing-bearing)+'deg)';
     $('#nav-info').textContent=(nav.water?'Shore near ':'')+state.target.name+' · '+(nav.distance>1000?(nav.distance/1000).toFixed(1)+' km':Math.ceil(nav.distance)+' m')
   }
-  audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first')
+  audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!friends?.voice?.hotdogRadioActive)
 }
 function physics(now){
   if(!active())return;
@@ -1401,7 +1406,7 @@ function update(){
   let uiMs=0;
   if(now-lastInfo>65){
     const uiT0=perf?performance.now():0;
-    if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first');
+    if(view==='game')telemetry();else if(!flying())audio.update(state,player.sail,game?.hotdog?.sourcePosition(),player?.hotdogView==='first',!!friends?.voice?.hotdogRadioActive);
     if(perf)uiMs+=performance.now()-uiT0;
     lastInfo=now
   }

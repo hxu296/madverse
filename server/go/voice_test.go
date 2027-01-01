@@ -323,3 +323,57 @@ func TestVoiceSocketAndLegacyCompatibility(t *testing.T) {
 	}
 	waitVoiceOpt(false)
 }
+
+func TestVehicleRadioRange(t *testing.T) {
+	for _, hot := range []bool{true, false} {
+		w := &world{players: make(map[*player]struct{})}
+		s := w.join(12)
+		row := pose(1, 3490, 0, 0)
+		if hot {
+			row[5] = hotdogMode
+		}
+		w.move(s, row)
+		rad := 500
+		if hot {
+			rad = 5000
+		}
+		var ps []*player
+		for i, dist := range []int{rad - 1, rad, rad + 10, 123, 387, 230} {
+			p := w.join(12)
+			f := pose(1, 3490+dist, 0, 0)
+			if i == 3 {
+				f[8] = 1
+			}
+			if i == 4 {
+				f[3] = rad
+			}
+			w.move(p, f)
+			if i != 5 {
+				w.handleVoiceOpt(p, []byte(`{"voice":true}`))
+			}
+			ps = append(ps, p)
+		}
+		w.broadcast(time.Now())
+		select {
+		case snapshot := <-s.out:
+			if !bytes.Contains(snapshot, []byte(`"radio":true`)) {
+				t.Fatal("initial snapshot did not advertise radio")
+			}
+		default:
+			t.Fatal("missing initial snapshot")
+		}
+		pkt := makeVoicePacket(4, 320, 255)
+		pkt[3] = voiceCodecRadio
+		if !w.handleVoice(s, pkt, time.Now()) {
+			t.Fatal("not handled")
+		}
+		for i, p := range ps {
+			if (len(p.voice) == 1) != (i == 0) {
+				t.Errorf("hot=%v i=%d deliveries=%d", hot, i, len(p.voice))
+			}
+			if i == 0 && len(p.voice) > 0 && (<-p.voice)[7] != voiceCodecRadio {
+				t.Error("wrong codec")
+			}
+		}
+	}
+}
