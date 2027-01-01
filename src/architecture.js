@@ -49,6 +49,8 @@ import {agriculture} from './district-agriculture.js';
 import {chazen,elvehjem} from './district-chazen.js';
 import {rennebohm} from './district-rennebohm.js';
 import {rennebohmId} from './rennebohm-site.js';
+import {hslc} from './district-hslc.js';
+import {hslcId} from './hslc-site.js';
 import {greenhouse} from './district-greenhouse.js';
 import {athletic} from './district-athletics.js';
 import {fieldHouse} from './district-field-house.js';
@@ -257,6 +259,7 @@ function buildFacade(m,b,w,lod){
   if(id===484383229&&rings[0].length===52)return hamel(m,lod);
   if(id===weeksId&&rings[0].length===22&&rings[1]?.length===14)return weeksHall(m,b,w,lod);
   if(id===rennebohmId&&rings[0].length===58)return rennebohm(m,b,w,lod);
+  if(id===hslcId&&rings[0].length===86)return hslc(m,b,w,lod);
   if(id===295708135&&rings[0].length===46)return chazen(m,b,w,lod);
   if(id===loftsId&&rings[0].length===26)return artLofts(m,b,lod);
   if(id===educationId&&rings[0].length===44)return educationalSciences(m,b,w,lod);
