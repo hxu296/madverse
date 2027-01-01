@@ -9,7 +9,10 @@ import {activityCode,checkActivity,receiveActivity,validActivity} from './presen
 import {unpackServerVoiceFrame} from './voice-spatial.js';
 
 export const WORLD_NEARBY=100;
+export const WORLD_BIN_VERSION=2;
 export const CHAT_LIMIT=160;
+const BIN_FULL=1<<0,BIN_HOTDOG=1<<1,BIN_PEERS=1<<2,BIN_GONE=1<<3,BIN_CONTROL=1<<4,BIN_MARKER=1<<7;
+const utf8Decoder=new TextDecoder('utf-8',{fatal:true});
 function validChat(text){
   return typeof text==='string'&&text.trim()&&Array.from(text).length<=CHAT_LIMIT&&
     !/[\p{Cc}\p{Bidi_Control}\u2028\u2029]/u.test(text)
@@ -58,26 +61,129 @@ function validHunt(h){
     !Array.isArray(h.players)&&Object.keys(h.players).length<=12&&
     Object.entries(h.players).every(([id,role])=>positive(+id)&&Number.isInteger(role)&&role>=-1&&role<=3)
 }
-function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,team,cars,hunt}){
+function validMap(map,valid,self,seen,allowSelf=false){
+  if(map===undefined)return true;
+  if(!map||typeof map!=='object'||Array.isArray(map))return false;
+  for(const [id,value] of Object.entries(map)){
+    if(String(+id)!==id||!allowSelf&&+id===self||!seen.has(+id)||!valid(value))return false
+  }
+  return true
+}
+function validSnapshot({self,online,nearby,profiles,activities,hotdog,voice,team,bin,cars,hunt}){
   if(!positive(self)||!positive(online)||!Array.isArray(nearby)||
     nearby.length>WORLD_NEARBY||nearby.length>=online||!validHotdog(hotdog)||
     (voice!==undefined&&typeof voice!=='boolean')||
-    (team!==undefined&&typeof team!=='boolean'))return false;
+    (team!==undefined&&typeof team!=='boolean')||
+    (bin!==undefined&&typeof bin!=='boolean'))return false;
   const seen=new Set([self]);
   for(const row of nearby){
     if(!Array.isArray(row)||row.length!==2||!positive(row[0])||seen.has(row[0])||
       !validSample(row[1])||row[1][11])return false;
     seen.add(row[0])
   }
-  function validMap(map,valid,allowSelf=false){
-    if(map===undefined)return true;
-    if(!map||typeof map!=='object'||Array.isArray(map))return false;
-    for(const [id,value] of Object.entries(map)){
-      if(String(+id)!==id||!allowSelf&&+id===self||!seen.has(+id)||!valid(value))return false
-    }
-    return true
+  return validHunt(hunt)&&validMap(cars,validCar,self,seen,true)&&
+    validMap(profiles,validProfile,self,seen)&&validMap(activities,validActivity,self,seen)
+}
+const CONTROL_KEYS=new Set(['hunt','cars','profiles','activities']);
+function validControl(ctrl,self,seen){
+  if(!ctrl||typeof ctrl!=='object'||Array.isArray(ctrl))return false;
+  for(const key of Object.keys(ctrl))if(!CONTROL_KEYS.has(key))return false;
+  return validHunt(ctrl.hunt)&&validMap(ctrl.cars,validCar,self,seen,true)&&
+    validMap(ctrl.profiles,validProfile,self,seen)&&validMap(ctrl.activities,validActivity,self,seen)
+}
+function readUvarint(bytes,state){
+  let val=0,mult=1;
+  for(let i=0;i<8;i++){
+    if(state.off>=bytes.byteLength)return -1;
+    const b=bytes[state.off++];
+    if(i===7&&(b&0xf0))return -1;
+    val+=(b&0x7f)*mult;
+    if((b&0x80)===0)return val;
+    mult*=128
   }
-  return validHunt(hunt)&&validMap(cars,validCar,true)&&validMap(profiles,validProfile)&&validMap(activities,validActivity)
+  return -1
+}
+export function unpackWorldDelta(buffer,prevPeers){
+  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
+  const len=bytes.byteLength;
+  if(len<5||len>snapshotLimit||bytes[0]!==WORLD_BIN_VERSION||bytes[1]!==0)return null;
+  const dv=new DataView(bytes.buffer,bytes.byteOffset,len);
+  const online=dv.getUint16(2,true);
+  const flags=bytes[4];
+  if(!positive(online)||!(flags&BIN_MARKER)||(flags&0x60))return null;
+  const full=!!(flags&BIN_FULL),hasHotdog=!!(flags&BIN_HOTDOG),
+    hasPeers=!!(flags&BIN_PEERS),hasGone=!!(flags&BIN_GONE),hasControl=!!(flags&BIN_CONTROL);
+  if(full&&hasGone)return null;
+  const state={off:5};
+  let hotdog;
+  if(hasHotdog){
+    const driver=readUvarint(bytes,state);
+    if(driver<0||state.off+12>len)return null;
+    const x=dv.getInt32(state.off,true),z=dv.getInt32(state.off+4,true),
+      y=dv.getInt16(state.off+8,true),yaw=dv.getUint16(state.off+10,true);
+    state.off+=12;
+    hotdog=[driver,x,z,y,yaw];
+    if(!validHotdog(hotdog))return null
+  }
+  const gone=[];
+  const goneSet=new Set();
+  if(hasGone){
+    if(state.off+2>len)return null;
+    const count=dv.getUint16(state.off,true);
+    state.off+=2;
+    if(count<1||count>WORLD_NEARBY)return null;
+    for(let i=0;i<count;i++){
+      const seat=readUvarint(bytes,state);
+      if(!positive(seat)||goneSet.has(seat))return null;
+      goneSet.add(seat);
+      gone.push(seat)
+    }
+  }
+  const changed=[];
+  if(hasPeers){
+    if(state.off+10>len)return null;
+    const baseX=dv.getInt32(state.off,true),baseZ=dv.getInt32(state.off+4,true),
+      count=dv.getUint16(state.off+8,true);
+    state.off+=10;
+    if(count<1||count>WORLD_NEARBY)return null;
+    const seen=new Set();
+    for(let i=0;i<count;i++){
+      const seat=readUvarint(bytes,state);
+      if(!positive(seat)||seen.has(seat)||goneSet.has(seat))return null;
+      seen.add(seat);
+      const rawSeq=readUvarint(bytes,state);
+      if(!positive(rawSeq)||state.off+14>len)return null;
+      const id=String(seat);
+      const prev=!full?prevPeers?.get(id):undefined;
+      const seq=prev?prev.lastSeq+rawSeq:rawSeq;
+      const dx=dv.getInt16(state.off,true),dz=dv.getInt16(state.off+2,true),
+        y=dv.getInt16(state.off+4,true),ymp=dv.getUint16(state.off+6,true),
+        vx=dv.getInt16(state.off+8,true),vz=dv.getInt16(state.off+10,true),
+        iaf=bytes[state.off+12],greeting=bytes[state.off+13];
+      state.off+=14;
+      const yaw=ymp&0x0fff,mode=(ymp>>12)&0x07,paused=(ymp>>15)&1;
+      const interior=iaf&0x1f,actTag=(iaf>>5)&0x03,far=!!(iaf&0x80);
+      const frame=[seq,baseX+dx,baseZ+dz,y,yaw,mode,vx,vz,interior,greeting,paused,0,actTag];
+      if(actTag===1||actTag===2){
+        if(state.off+10>len)return null;
+        for(let j=0;j<5;j++)frame.push(dv.getInt16(state.off+j*2,true));
+        state.off+=10
+      }
+      if(!validSample(frame)||frame[11])return null;
+      changed.push({seat,id,frame,far})
+    }
+  }
+  let control;
+  if(hasControl){
+    const ctrlLen=readUvarint(bytes,state);
+    if(ctrlLen<2||state.off+ctrlLen!==len)return null;
+    try{
+      control=JSON.parse(utf8Decoder.decode(bytes.subarray(state.off,state.off+ctrlLen)))
+    }catch{return null}
+    if(!control||typeof control!=='object'||Array.isArray(control))return null;
+    state.off+=ctrlLen
+  }else if(state.off!==len)return null;
+  return {full,online,hotdog,gone,changed,control}
 }
 const TEAM_RESULTS=new Set(['sent','accepted','declined','expired','full','busy','offline']);
 function validTeamEvent(data){
@@ -109,6 +215,8 @@ export class World{
   voiceListening=false;
   voiceSent=false;
   teamSupported=false;
+  binSupported=false;
+  binSent=false;
   constructor({endpoint,read,change}){
     Object.assign(this,{endpoint,read,change});
     this.onHide=()=>this.leave()
@@ -129,7 +237,12 @@ export class World{
     ws.onopen=()=>this.send();
     ws.onmessage=event=>{
       if(event.data instanceof ArrayBuffer){
-        const packet=unpackServerVoiceFrame(event.data);
+        const bytes=new Uint8Array(event.data);
+        if(bytes.byteLength>=5&&bytes[0]===WORLD_BIN_VERSION&&(bytes[4]&BIN_MARKER)){
+          this.receiveBinary(bytes);
+          return
+        }
+        const packet=unpackServerVoiceFrame(bytes);
         if(packet)this.onVoice?.(packet.senderId,packet.seq,packet.payload);
         return
       }
@@ -184,6 +297,12 @@ export class World{
       ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>1024)return;
     ws.send(JSON.stringify({voice:this.voiceListening}));
     this.voiceSent=this.voiceListening
+  }
+  syncBin(){
+    const ws=this.socket;
+    if(!this.binSupported||this.binSent||ws?.readyState!==WebSocket.OPEN||ws.bufferedAmount>1024)return;
+    ws.send(JSON.stringify({bin:true}));
+    this.binSent=true
   }
   sendVoice(packet){
     const ws=this.socket;
@@ -283,7 +402,7 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog,voice,team,cars,hunt}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice,team,bin,cars,hunt}){
     this.hunt=hunt;
     this.carsSupported=cars!==undefined;
     this.cars=cars??{};
@@ -292,6 +411,7 @@ export class World{
     if(voice===true)this.voiceSupported=true;
     if(team===true)this.teamSupported=true;
     this.syncVoiceListen();
+    if(bin===true)this.binSupported=true;
     if(profiles&&!this.profile){
       this.profile=blankProfile;
       this.syncProfile(this.read().profile)
@@ -318,9 +438,63 @@ export class World{
       }
       if(activities?.[id]!==undefined)receiveActivity(peer,activities[id],now);
       if(peer.activity)checkActivity(peer,frame,now);
-      peer.motion.receive(frame,now,true);
+      peer.lastSeq=frame[0];
+      peer.motion.receive(frame,now,true,0,!!this.cars?.[id]?.[4]);
       peer.age=now-peer.motion.samples.at(-1).at;
       next.set(id,peer)
+    }
+    this.peers=next;
+    this.syncBin();
+    this.change(this)
+  }
+  receiveBinary(bytes){
+    if(!this.seat)return this.retry();
+    const delta=unpackWorldDelta(bytes,this.peers);
+    if(!delta)return this.retry();
+    const {full,online,hotdog,gone,changed,control}=delta;
+    for(const seat of gone)if(seat===this.seat)return this.retry();
+    for(const item of changed)if(item.seat===this.seat)return this.retry();
+    const next=full?new Map():new Map(this.peers);
+    if(!full)for(const seat of gone)next.delete(String(seat));
+    const now=this.received=performance.now();
+    const updated=[];
+    for(const {seat,id,frame,far} of changed){
+      const peer=this.peers.get(id)??{id,seat,...worldIdentity(seat),motion:new FriendMotion()};
+      next.set(id,peer);
+      updated.push({peer,frame,far})
+    }
+    if(next.size>WORLD_NEARBY||next.size>=online)return this.retry();
+    if(control){
+      const seen=new Set([this.seat]);
+      for(const peer of next.values())seen.add(peer.seat);
+      if(!validControl(control,this.seat,seen))return this.retry()
+    }
+    this.online=online;
+    if(hotdog!==undefined){this.hotdog=hotdog;this.hotdogSupported=true}
+    if(control?.hunt!==undefined)this.hunt=control.hunt;
+    if(control?.cars!==undefined){this.carsSupported=true;this.cars=control.cars}
+    if(control?.profiles){
+      for(const [id,choice] of Object.entries(control.profiles)){
+        const peer=next.get(id);
+        if(!peer)continue;
+        peer.name=choice.name||worldIdentity(peer.seat).name;
+        peer.character=choice.character||undefined
+      }
+    }
+    if(control?.activities){
+      for(const [id,code] of Object.entries(control.activities)){
+        const peer=next.get(id);
+        if(peer)receiveActivity(peer,code,now)
+      }
+    }
+    for(const {peer,frame,far} of updated){
+      if(peer.activity)checkActivity(peer,frame,now);
+      peer.lastSeq=frame[0];
+      peer.motion.receive(frame,now,!far,0,!!this.cars?.[peer.id]?.[4])
+    }
+    for(const peer of next.values()){
+      const last=peer.motion.samples.at(-1);
+      if(last)peer.age=now-last.at
     }
     this.peers=next;
     this.change(this)
@@ -337,6 +511,7 @@ export class World{
     this.hotdog=null;this.hotdogSupported=false;
     this.voiceSupported=false;this.voiceSent=false;
     this.teamSupported=false;
+    this.binSupported=false;this.binSent=false;
     this.id=this.seat=undefined
   }
   retry(){
