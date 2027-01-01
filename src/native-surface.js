@@ -67,6 +67,7 @@ export function classify(material,geometry,object){
      object.name==='Rain streaks'||object.name==='Lights at night'||
      (!material.depthWrite&&material.side===1&&u.skyDome&&!a.tint))return {skip:true};
   const kind=(material.userData?.raySurface==='enamel'||material.userData?.terraceEnamel)?24:u.notices?25:object.name==='Hearths'?11:
+    object.name==='Alumni Park sculpture'?32:
     material.userData?.fieldWire?30:
     object.name==='Terrace tree wells and cast iron grates'?29:
     object.name==='Limestone coping and mulched beds'?26:
@@ -116,7 +117,7 @@ export function classify(material,geometry,object){
   }else if(kind===9){
     const paint=u.bodyColor?.value;
     x=paint?.r??paint?.x??paint?.[0]??1;y=paint?.g??paint?.y??paint?.[1]??1;z=paint?.b??paint?.z??paint?.[2]??1
-  }else if((kind===0||kind===13)&&(material.isMeshStandardMaterial||material.isMeshBasicMaterial||material.userData?.bookstore)){
+  }else if((kind===0||kind===13)&&(material.isMeshStandardMaterial||material.isMeshBasicMaterial||material.userData?.bookstore||material.userData?.fugu)){
     const map=material.uniforms?.map?.value||material.map||material.emissiveMap,basic=material.isMeshBasicMaterial?1:0;
     const emMap=material.emissiveMap?1:0;
     const rx=map?Math.max(1,Math.min(15,Math.round(map.repeat.x))):1;
@@ -546,11 +547,14 @@ fn glassColor(i:Vary,n:vec3f,view:vec3f)->vec3f {
   let reflected=campusSky(reflect(-view,n));
   let r=paneSpecular(d,lit);
   let indoor=room*select(.81,.94,shop);
-  // Use the exact quantized pane seed and onset used by ClusterLight.
+  // Use the exact quantized pane seed and onset used by ClusterLight,
+  // matching WebGL 2's warm golden litRoom() radiance after dark.
   let onset=select(.18+.57*fract(17.37*lit),.09,shop);
   let occupancy=step(.34,fract(lit*7.31));
-  let gain=select(.76*occupancy,1.06,shop)*smoothstep(onset,onset+.19,frame.climate.w);
-  let lamp=room*vec3f(1.19,1.07,.88)*(.074+gain);
+  let litMask=smoothstep(onset,onset+.19,frame.climate.w);
+  let warmGlow=mix(vec3f(.98,.67,.34),vec3f(.87,.84,.71),fract(lit*23.7))*(.62+.5*fract(lit*3.17));
+  let roomGlow=select(warmGlow*occupancy,mix(room*vec3f(1.19,1.07,.88)*1.06,warmGlow,.45),shop)*litMask;
+  let lamp=room*vec3f(.55,.58,.64)*.24+roomGlow;
   let inside=mix(indoor*indoor,lamp*lamp,frame.climate.w);
   let outside=reflected*reflected*mix(1.,.21*.21,frame.climate.w);
   return sqrt(mix(inside,outside,r));
@@ -1018,7 +1022,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       let towards=dot(n,sunDir);
       let key=keyRadiance()*vec3f(1.083,.962,.834)*shStd;
       let overcast=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
-      let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.009,.017,.043),night)*(.72+.33*saturate(n.y)+.11*towards);
+      let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*saturate(n.y)+.11*towards);
       var litStd=albedo*(1.-metal)*(fill*indirect(point,n)+key*pow(saturate(towards),.74)+localLights(point,n));
       let nv=saturate(dot(n,view));
       let nl=saturate(towards);
@@ -1048,12 +1052,103 @@ fn surface(i:Vary,front:bool)->vec4f {
     let a=abs(uv);
     let d=select(length(max(a-.58,vec2f(0.)))+.58,length(a),i.local.x<0.);
     return vec4f(vec3f(.002),(1.-smoothstep(abs(i.local.x),1.,d))*i.local.y);
-  }else if(k==16||k==17){
+  }else if(k==16){
     let d=uv*2.-1.;
     let mask=saturate(1.-dot(d,d));
-    return vec4f(vec3f(.002),mask*mask*select(i.tile,.47,k==17));
+    return vec4f(vec3f(.002),mask*mask*i.tile);
+  }else if(k==17){
+    // Mirror indoor-visitors.js soft contact shadow in linear framebuffer space:
+    // linear alpha a*(2-a) reproduces display-space (1-a) blend attenuation.
+    let d=uv*2.-1.;
+    let a=.47*(1.-smoothstep(0.,1.,dot(d,d)));
+    return vec4f(vec3f(.004,.001,.0004),a*(2.-a));
+  }else if(k==32){
+    // Mirror src/terrace-bronze.js sculptureMaterial() for the Alumni Park sculpture.
+    let pSculpt=point.xy+point.z*vec2f(.48,-.71);
+    let stain=paletteAt(37,pSculpt*.37).r;
+    let grain=paletteAt(37,pSculpt*1.79).r;
+    var albedo=color;
+    var sRough=.39;
+    var sMetal=.83;
+    let nearby=1.-smoothstep(6.,19.,dist);
+    if(id==2||id==6){
+      let f=fract(uv);
+      let cell=min(f,1.-f);
+      let fw=max(fwidth(uv),vec2f(.001));
+      let aa=max(fw.x,fw.y);
+      let joint=min(cell.x,cell.y);
+      let stripe=1.-abs((uv.x-4.*floor(uv.x/4.))-2.);
+      let blend=mix(smoothstep(-fw.x*.55,fw.x*.55,stripe),.5,smoothstep(1.,3.,fw.x));
+      let edge=(1.-smoothstep(.024,.075+.11*aa,joint))*(1.-smoothstep(.19,.85,aa));
+      let tileRand=campusHash(floor(uv))-.5;
+      var paint=mix(vec3f(.827,.039,.089),vec3f(1.,.965,.883),blend);
+      if(id==6){paint=vec3f(.63,.064,.091);}
+      paint*=.97+tileRand*.16*(1.-smoothstep(.3,.8,aa));
+      albedo=albedo.r*mix(paint,vec3f(.38,.335,.296),edge*.79);
+      sMetal=.095;sRough=.24+edge*.45;
+    }else if(id==4){
+      sMetal=0.;sRough=.83;
+      albedo*=.77+.24*grain+.16*stain;
+    }else if(id==3){
+      let lines=uv.y*15.+.22*stain;
+      let seam=pow(.5+.5*cos(lines*6.283),3.)*(1.-smoothstep(.2,.55,fwidth(lines)));
+      albedo*=(1.-.48*seam)*(.48+.52*smoothstep(0.,.14,min(uv.y,1.-uv.y)));
+    }else if(id==1||id==7){
+      sRough=.44;
+    }else if(id==5){
+      sMetal=.41;sRough=.55;
+    }
+    var shS=1.;
+    if(frame.sun.w>0.){shS=visibility(point,n);}
+    let patina=smoothstep(.15,.58,grain)*.15+.85;
+    let refl=reflect(-view,n);
+    let fres=pow(1.-saturate(dot(view,n)),5.);
+    let variation=stain+.5*grain-.66;
+    albedo*=1.+.56*variation;
+    let linS=albedo*albedo;
+    let towardsS=dot(n,sunDir);
+    let keyS=keyRadiance()*vec3f(1.083,.962,.834)*shS;
+    let overcastS=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
+    let fillS=mix(vec3f(.277,.317,.388)*overcastS,vec3f(.064,.081,.140),night)*(.72+.33*saturate(n.y)+.11*towardsS);
+    var baseS=sqrt(max(linS*(fillS*indirect(point,n)+keyS*pow(saturate(towardsS),.74)+localLights(point,n)),vec3f(0.)));
+    let groundS=vec3f(.28,.203,.134)*(.87+.22*refl.y);
+    let envS=mix(groundS,campusSky(refl),smoothstep(-.1,.38,refl.y));
+    let tintS=mix(vec3f(1.),normalize(albedo+.001)*1.67,sMetal*.75);
+    let sheenS=smoothstep(.024,.42,max(albedo.r,albedo.b));
+    let polishS=envS*tintS*(.38*sMetal+.40*fres+.023)*(1.-sRough*.56)*patina*(.43+.57*sheenS);
+    var resS=baseS+polishS*(.68+.32*nearby);
+    let excessS=max(resS-vec3f(.74),vec3f(0.));
+    resS-=excessS-excessS/(1.+3.85*excessS);
+    let hazeS=1.-exp(-max(0.,dist-7.)*(.00114+frame.weather.z));
+    let fogS=mix(resS,skyTint,hazeS);
+    return vec4f(fogS*fogS,1.);
   }else if(k==18){
     return vehicleShade(i);
+  }else if(k==19&&id==3){
+    // Mirror roadside-material.js roadMask() + road-surface.js asphaltBase/slab.
+    let p=point.xz;
+    let detail=paletteAt(31,p*.026).rgb-.5;
+    let fineStone=paletteAt(37,p/1.94).rgb;
+    let asphaltUV=(p+.277*detail.rg)/3.62;
+    let grit=paletteAt(45,mat2x2f(.862,.507,-.507,.862)*p/1.93+detail.rg*.036).rgb;
+    var asphalt=mix(paletteAt(3,asphaltUV).rgb,grit,.471);
+    asphalt*=vec3f(.954,.966,.981)*(.995+.211*detail.y+.129*detail.x);
+    let nearby=1.-smoothstep(11.,24.,dist);
+    if(nearby>0.){
+      let hit=textureSample(closeUp,repeating,asphaltUV,3);
+      let rolled=hit.rgb*(.897+.168*hit.a);
+      asphalt=mix(asphalt,rolled*vec3f(1.038,1.035,1.036)*(.983+.179*detail.y+.127*detail.r),.674*nearby);
+    }
+    let binder=paletteAt(31,mat2x2f(.795,.607,-.607,.795)*p*.168+detail.gr*.078).rgb-.579;
+    let resurfaced=smoothstep(-.097,.097,binder.y+.43*detail.x);
+    asphalt+=max(.342-asphalt.g,0.)*(.241+.602*resurfaced);
+    let langdonSlab=step(121.,p.y)*step(p.y,140.)*(1.-smoothstep(3.62,3.82,abs(p.x+.022*(p.y-128.)-51.82)));
+    if(langdonSlab>.5){
+      let stone=fineStone*vec3f(.877,.909,.974);
+      asphalt=mix(mix(stone,grit*1.21,.214),vec3f(.633,.615,.59),.319)*(.99+.105*detail.y+.108*binder.r);
+    }
+    color=asphalt*(1.+detail.y*.17);
+    rough=.76;
   }else if(k==19&&id== -12){
     // Crossing aprons and curb ramps use the same cast concrete as WebGL.
     // Filter the saw cut over the pixel footprint so it fades at a distance.
@@ -1065,20 +1160,38 @@ fn surface(i:Vary,front:bool)->vec4f {
     rough=.782;
   }else if(k==19&&id<0){
     let p=point.xz;
-    let grain=paletteAt(37,p*1.61).rgb;
-    color*=.769+.35*grain;
-    if(id== -3){
-      let peak=max(color.r,max(color.g,color.b));
-      let excess=max(0.,peak-.88);
-      color*=1.-excess*excess/((.076+excess)*max(.001,peak));
-    }
     if(id== -1||id== -2){
-      let wear=paletteAt(45,p*1.934).r;
-      color*=.71+.422*wear;
-      let peak=max(color.r,max(color.g,color.b));
-      let excess=max(0.,peak-.88);
-      color*=1.-excess*excess/((.076+excess)*max(.001,peak));
-      rough=.69;
+      // Mirror roadside-material.js marking() for crosswalk & lane paint.
+      let stone=paletteAt(45,p/1.93).rgb-.425;
+      let grains=paletteAt(37,p*.916).rgb-.627;
+      let close=1.-smoothstep(7.,24.,dist);
+      let area=paletteAt(31,p*.32).rg-.581;
+      let grit=paletteAt(31,p*2.916).rg-.581;
+      let edge=select(0.,smoothstep(.43,1.02,abs(uv.y)),id== -2);
+      var holes=.188*area.g+.426*grit.r+.736*stone.r+.207*grains.g-.019;
+      holes+=edge*(.099+.343*grit.g+.142*area.r);
+      let scar=smoothstep(.084,.273,holes)*close;
+      if(holes*close>.247){discard;return vec4f(0.);}
+      let dirt=.049+max(0.,.096*area.x+.154*area.y+.113*grit.r);
+      var baseM=min(vec3f(.862,.855,.836),color*vec3f(.748,.734,.705));
+      if(color.g<.54||color.r<.61){baseM=mix(baseM,color,.61);}
+      color=baseM*(1.-dirt-.337*scar-.091*edge)*(1.+.214*grains.y+.156*stone.x);
+      rough=.745;
+    }else if(id== -3||id== -4||id== -5){
+      let rockUV=select(select(point.xy,point.zy,abs(n.x)>.66),p,abs(n.y)>.7);
+      let rock=paletteAt(37,rockUV/1.38).rgb;
+      let grit=paletteAt(31,rockUV*3.867).gb-.557;
+      let age=paletteAt(31,p*.697).rgb-.572;
+      color=rock*color*vec3f(.987,1.014,1.051);
+      let pits=clamp((.561-rock.r)*4.16+.491*grit.x,0.,1.);
+      let abrasion=smoothstep(.03,.271,age.x+.443*grit.y+.072);
+      color*=1.+.239*age.g+.142*age.b-.101*pits-.092*abrasion;
+      if(id== -4){
+        let wheel=1.-smoothstep(.006,.074,abs(uv.y-.041+.031*grit.x));
+        let damage=smoothstep(.206,.346,.34*age.x+.51*grit.y+.257*pits+.228*wheel);
+        color=mix(mix(color,vec3f(.942,.638,.119),.57),rock*.893,damage);
+      }
+      rough=.769;
     }else if((id<= -6&&id>= -9)||id== -13){
       if(id== -9&&length(uv)>.97){discard;return vec4f(0.);}
       let q=uv*vec2f(9.,7.);
@@ -1087,6 +1200,9 @@ fn surface(i:Vary,front:bool)->vec4f {
     }else if(id== -10){
       let stud=length(fract(uv*17.)-.5);
       color*=.75+.34*(1.-smoothstep(.21,.34,stud));
+    }else{
+      let grain=paletteAt(37,p*1.61).rgb;
+      color*=.769+.35*grain;
     }
   }else if(k==1){
     if(point.y<.001||(point.x>= -24.&&point.x<=144.&&point.z>= -20.&&point.z<select(40.,10.22,point.x>64.))){discard;return vec4f(0.);}
@@ -1159,7 +1275,7 @@ fn surface(i:Vary,front:bool)->vec4f {
       color*=leaf.rgb/max(.114,leaf.a);
     }
     if(k==4){color*=1.37;n=normalize(view+vec3f(0.,1.,0.));}
-    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(.928,.814,.919);if(frame.counts.w==0.){opacity=.208;}}
+    if(k==2){n=normalize(.4*n+vec3f(0.,1.,0.));color*=vec3f(1.06,1.18,1.02);if(frame.counts.w==0.){opacity=.208;}}
     if(distant||(k==3&&id>=48&&id<=69)){color=seasonCrown(color);}
     if(k==2||(k==20&&(id==3||id==4||id==5||id==7))||(k==3&&id>=40&&id<=43)){color=seasonTurf(color);}
     if(k==21){color=mix(color,vec3f(.52,.41,.29)*(.35+.75*dot(color,vec3f(.33,.52,.15))),.88*frame.foliageYear.x);}
@@ -1532,7 +1648,7 @@ fn surface(i:Vary,front:bool)->vec4f {
     if(enamelMask(i.tile,uv)<.5){discard;return vec4f(0.);}
     if(i.tile>47.5){color*=paletteAt(id,uv).rgb;}
     else{
-      color=mix(vec3f(dot(color,vec3f(.2126,.7152,.0722))),color,.88)*.933;
+      color=mix(vec3f(dot(color,vec3f(.2126,.7152,.0722))),color,.94)*1.12;
       rough=.372+.104*paletteAt(37,point.xz*3.56+point.y*vec2f(.357,2.88)).r;
     }
   }else if(k==25){
@@ -1760,8 +1876,13 @@ fn surface(i:Vary,front:bool)->vec4f {
     }
     if((k!=19&&(id==0||id== -2))||(k==12&&id== -3)){
       let peak=max(color.r,max(color.g,color.b));
-      let excess=max(0.,peak-.82);
-      color*=1.-excess*excess/((.112+excess)*max(.001,peak));
+      // Preserve intentional >1.2 emissive/bright cutout signage tints (e.g.
+      // TERRACE STAGE lettering [1.52, 1.5, 1.42]) while gently rolling off
+      // bright architectural surfaces in [0.82, 1.2].
+      if(peak<=1.2){
+        let excess=max(0.,peak-.82);
+        color*=1.-excess*excess/((.112+excess)*max(.001,peak));
+      }
     }
   }
   var sh=1.;
@@ -1790,7 +1911,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   let key=keyRadiance()*vec3f(1.083,.962,.834)*sh;
   // A cloud deck replaces the lost direct key with diffuse skylight.
   let overcast=mix(vec3f(1.),vec3f(1.46,1.51,1.56),cloud);
-  let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.009,.017,.043),night)*(.72+.33*up+.11*towards);
+  let fill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*up+.11*towards);
   let direct=key*pow(saturate(towards),.74);
   // Diffuse skylight in deep shadow. Keep a little blue sky bounce on
   // vertical walls rather than raising exposure on the illuminated windows.
@@ -1798,7 +1919,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;
   if(k==31&&i.tile> -.5){
     let backSh=select(1.,visibility(point-.11*n,-n),frame.sun.w>0.);
-    let backFill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.009,.017,.043),night)*(.72+.33*saturate(-n.y)-.11*towards);
+    let backFill=mix(vec3f(.277,.317,.388)*overcast,vec3f(.064,.081,.140),night)*(.72+.33*saturate(-n.y)-.11*towards);
     let backDirect=keyRadiance()*vec3f(1.083,.962,.834)*backSh*pow(saturate(-towards),.74);
     let backLit=lin*(backFill*indirect(point,-n)+backDirect+localLights(point,-n))+skyBounce;
     lit=mix(lit,backLit,.22);

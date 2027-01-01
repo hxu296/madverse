@@ -287,13 +287,14 @@ fn interior(i:Vary)->vec3f{
   if(emissive){
     return pigment*pigment*select(select(2.25,3.78,k==23 && room!=2),1.18,print);
   }
-  let metal=k==9 || (room!=2 && (k==3 || k==16 || k==18)) || (room==2 && k==19);
+  let metalBase=k==9 || (room!=2 && (k==3 || k==16 || k==18)) || (room==2 && k==19);
+  var metalAmount=select(0.,1.,metalBase);
   let wood=k==1 || k==2 || (room==0 && (k==12 || k==13 || k==19 || k==28 || k==29)) ||
     (room==1 && (k==11 || k==12 || k==30 || k==31 || k==29)) || (room==2 && k==37);
   let axis=rot*n.xz;
   let wall=select(select(p.xy,p.xz,abs(n.y)>abs(axis.y)),p.zy,abs(axis.x)>.666);
-  var polish=select(select(.009,.05,wood || k==17),.315,metal);
-  var rough=select(select(.82,.41,wood || k==17),.23,metal);
+  var polish=select(select(.009,.05,wood || k==17),.315,metalBase);
+  var rough=select(select(.82,.41,wood || k==17),.23,metalBase);
   if(upper && k==6){
     pigment=upperMasonry(wall,pigment);
   }else if(upper && k==42){
@@ -368,9 +369,37 @@ fn interior(i:Vary)->vec3f{
     let grain=specimen(st*vec2f(.71,1.82),select(vec2f(0.),vec2f(2.,1.),room==0 && (k==19 || k==13)));
     pigment*=mix(vec3f(1.),grain*1.68874,.71);
   }else if(!print){
-    let cell=select(vec2f(1.,0.),vec2f(1.,1.),metal);
-    let grain=specimen(uv*select(1.19,3.44,metal),cell);
+    let cell=select(vec2f(1.,0.),vec2f(1.,1.),metalBase);
+    let grain=specimen(uv*select(1.19,3.44,metalBase),cell);
     pigment*=mix(vec3f(1.),grain*1.68874,.29);
+    if(room==1 && k==3){
+      // Two propped swing doors at the food line: narrow wood rails and
+      // reflective safety glass panes inset into each leaf.
+      if(abs(abs(p.x-12.606)-1.48)<.051 && abs(axis.x)>.987 &&
+         abs(p.z+.55)<.469 && abs(p.y-1.655)<.412){
+        let q=p.zy+vec2f(.55,-1.655);
+        let inset=vec2f(.468,.4105)-abs(q);
+        let depth=min(inset.x,inset.y);
+        let edge=1.-smoothstep(.038,.047,depth);
+        let bevel=smoothstep(.018,.025,depth)*(1.-smoothstep(.024,.034,depth));
+        let cellQ=abs(fract(q/vec2f(.282,.244))-.5);
+        let lead=1.-smoothstep(.022,.046,min(cellQ.x,cellQ.y));
+        let rail=max(edge,lead);
+        let ribs=sin(q.x*438.)*(1.-smoothstep(.003,.016,fwidth(q.x)));
+        pigment=mix(vec3f(.267,.312,.282),vec3f(.493,.353,.217),rail);
+        pigment*=1.+bevel*.51+.056*ribs;
+        polish=mix(.207,.119,rail);
+        metalAmount=.212+.532*rail;
+        rough=.183+.092*rail;
+      }else if(p.y>.982 && p.y<1.921){
+        let bar=abs(p.x-36.89)<1.21 && abs(p.z+17.128)<.461;
+        let stift=abs(p.x+13.52)<.768 && abs(p.z-1.796)<.334;
+        let passDoor=abs(p.x-15.014)<.35 && abs(p.z-4.94)<.433;
+        if(bar||stift||passDoor){
+          metalAmount=1.;polish=.771;rough=.146;
+        }
+      }
+    }
   }
 
   // Store diffuse transport and the two solar directions in independent
@@ -392,6 +421,7 @@ fn interior(i:Vary)->vec3f{
   }
   white*=mix(vec3f(1.),vec3f(.796,.704,.58),late*openSky);
   var energy=baked*baked*6.5*white+direct*key;
+  var roomContrast=0.;
   if(room==0){
     let stair=smoothstep(-8.166,-7.058,p.z);
     let gallery=1.-smoothstep(-18.523,-17.329,p.z);
@@ -419,6 +449,7 @@ fn interior(i:Vary)->vec3f{
       energy+=vec3f(1.,.761,.512)*bulb*(2.233+3.089*exp2(-56.*d*d));
     }
     energy*=(1.04-old*.238+pool*.221-lounge*.338+service*.397)*(.978-.048*late);
+    roomContrast=.152+.278*old+.135*lounge;
   }else{
     energy*=.925-.075*late;
     if(k==11){
@@ -426,13 +457,19 @@ fn interior(i:Vary)->vec3f{
       energy=mix(energy,vec3f(brightness),.514)+vec3f(.114,.134,.149)*(1.-.713*smoothstep(.42,.911,brightness));
     }else if(k==0 && p.y>select(3.171,2.769,upper)){energy=mix(energy,vec3f(.79,.768,.719),.467);}
   }
-  var color=pigment*pigment*mix(vec3f(1.),pigment,.143)*max(energy,vec3f(.011))*select(1.,.516,metal);
+  var color=pigment*pigment*mix(vec3f(1.),pigment,.143)*max(energy,vec3f(.011))*(1.-metalAmount*.471);
 
   if(!sheer && (polish>.015 || grazing>.33)){
     let lod=clamp(.34+6.72*rough,1.,4.);
-    let sheen=roomReflection(probe,p,reflection,lod)*mix(vec3f(1.),pigment,select(0.,.82,metal));
+    let sheen=roomReflection(probe,p,reflection,lod)*mix(vec3f(1.),pigment,metalAmount*.82);
     let lit=smoothstep(.055,1.24,dot(energy,vec3f(.23,.71,.06)));
     color+=sheen*(polish+grazing*(1.-rough)*.331)*(.26+.74*lit);
+  }
+  if(room==1 && roomContrast>0.){
+    // Mirror rathskeller-material.js shadow contrast curve in linear space.
+    let lum=sqrt(max(0.,dot(color,vec3f(.234,.704,.062))));
+    let cScale=1.-roomContrast*(1.-smoothstep(.09,.579,lum));
+    color*=cScale*cScale;
   }
   if(sheer){return color*select(1.,1.4,k==46);}
   return color;

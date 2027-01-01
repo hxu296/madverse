@@ -90,22 +90,20 @@ const MODE_GATED_KINDS=new Map([
   [87,'Red Gym opal lamp bulb card (covered in tests/native-outlook.mjs)']
 ]);
 
-// Known pre-existing cross-backend baseline gaps on main (tracked with tight floors
-// so they cannot regress further while follow-up parity PRs tighten them).
-const KNOWN_OP_FLOORS=new Map([
-  // Fugu uses Three.js MeshStandardMaterial; WebGL 2 Optics.roomFinish does not
-  // apply linear->sRGB encoding to offscreen MeshStandardMaterial draws.
-  ['indoor|k=0|t=0|std|none',{minPsnr:18,minRatio:0.2,maxRatio:10,note:'fugu WebGL2 sRGB gap'}],
-  ['indoor|k=0|t=1|std|none',{minPsnr:12,minRatio:0.5,maxRatio:2.0,note:'fugu WebGL2 glass sRGB gap'}],
-  ['indoor|k=13|t=0|std|srgb',{minPsnr:13,minRatio:0.2,maxRatio:10,note:'fugu WebGL2 sRGB gap'}],
-  // Alumni Park sculpture (k=0 shader) reflection/shadow delta on WebGPU vs WebGL 2.
-  ['outdoor|k=0|t=0|shader|none',{minPsnr:7,minRatio:0.15,maxRatio:2.0,note:'sculpture k=0 parity gap'}],
-  // Soft interior contacts blend in linear space on WebGPU vs sRGB in WebGL 2 roomFinish.
-  ['indoor|k=17|t=1|shader|none',{minPsnr:9.5,minRatio:0.5,maxRatio:2.0,note:'linear vs sRGB blend over white'}],
-  // Lawn tufts & curbs have small micro-shadow / cascade deltas at close probe range.
-  ['outdoor|k=2|t=0|shader|none',{minPsnr:12,minRatio:0.45,maxRatio:2.0,note:'lawn close probe shadow delta'}],
-  ['outdoor|k=19|t=0|shader|none',{minPsnr:11.5,minRatio:0.5,maxRatio:2.0,note:'curb close probe delta'}]
-]);
+// Strict, general, zero-waiver parity bars applied uniformly across all
+// auto-discovered Tier 1 shader ops and Tier 2 full-scene viewpoints.
+const TIER1_BAR={
+  minPsnr:18.0,        // ops with >= 256 foreground pixels
+  minSmallPsnr:15.5,   // sub-256 px silhouettes (single-pixel edge sensitivity)
+  maxMae:32,
+  maxSmallMae:35,
+  minRatio:0.62,maxRatio:1.38,           // general (mean luma > 20)
+  minBrightRatio:0.75,maxBrightRatio:1.25 // bright surfaces (mean luma > 100)
+};
+const TIER2_BAR={
+  indoor:{minPsnr:22.5,maxMae:16,minRatio:0.85,maxRatio:1.18},
+  outdoor:{minPsnr:17.5,minGeomPsnr:19.0,maxMae:26,minRatio:0.82,maxRatio:1.18,minGeomRatio:0.76,maxGeomRatio:1.20}
+};
 
 // Discovery stops for Tier 1 (outdoor stops + every registered interior in INDOORS).
 const TIER1_OUTDOOR_STOPS=['terrace','bascom','library','avenue','mendota','garden','lakeshore'].map(place);
@@ -116,24 +114,12 @@ for(const site of INDOORS){
 }
 
 // Tier 2 canonical viewpoints: outdoor day/sunset/night + all auto-discovered INDOORS.
-const TIER2_INDOOR_FLOORS={
-  union:{minPsnr:23,minRatio:0.8,maxRatio:1.3},
-  college:{minPsnr:23,minRatio:0.8,maxRatio:1.3},
-  redgym:{minPsnr:21,minRatio:0.8,maxRatio:1.3},
-  // Fugu WebGL 2 roomFinish misses linear->sRGB on MeshStandardMaterial (~17.0 dB baseline).
-  fugu:{minPsnr:14.5,minRatio:0.3,maxRatio:4.0,note:'fugu WebGL2 sRGB gap'}
-};
 const TIER2_VIEWPOINTS=[
-  // Outdoor sky intentionally differs (WebGPU physical scattering sky vs WebGL 2 baked skyDome).
-  {name:'terrace-day',kind:'outdoor',spot:place('terrace'),time:'morning',minPsnr:15.5,minRatio:0.8,maxRatio:1.25},
-  {name:'bascom-day',kind:'outdoor',spot:place('bascom'),time:'morning',minPsnr:15.5,minRatio:0.8,maxRatio:1.25},
-  {name:'terrace-sunset',kind:'outdoor',spot:place('terrace'),time:'sunset',minPsnr:14.5,minRatio:0.7,maxRatio:1.35},
-  // Night fill/windows are currently dimmer on WebGPU (~19.3 dB baseline).
-  {name:'library-night',kind:'outdoor',spot:place('library'),time:'night',minPsnr:16.5,minRatio:0.45,maxRatio:1.4,note:'night fill gap'},
-  ...INDOORS.map(site=>({
-    name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning',
-    ...(TIER2_INDOOR_FLOORS[site.slug]||{minPsnr:20,minRatio:0.75,maxRatio:1.35})
-  }))
+  {name:'terrace-day',kind:'outdoor',spot:place('terrace'),time:'morning'},
+  {name:'bascom-day',kind:'outdoor',spot:place('bascom'),time:'morning'},
+  {name:'terrace-sunset',kind:'outdoor',spot:place('terrace'),time:'sunset'},
+  {name:'library-night',kind:'outdoor',spot:place('library'),time:'night'},
+  ...INDOORS.map(site=>({name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning'}))
 ];
 
 function launchArgs(backend){
@@ -267,11 +253,63 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         return btoa(s)
       };
 
+      // Direct GPU-texture readback for WebGPU avoids Chromium headless Linux
+      // SwiftShader's blank 2D-canvas blit from a WebGPU swapchain canvas.
+      const gpuCapture=g.native?(()=>{
+        const d=g.native.device,fmt=g.native.format,bgra=fmt==='bgra8unorm';
+        let tex=null,buf=null,tw=0,th=0,bpr=0;
+        const ensure=(w,h)=>{
+          if(tex&&tw===w&&th===h)return;
+          tex?.destroy();buf?.destroy();
+          tw=w;th=h;bpr=Math.ceil(w*4/256)*256;
+          tex=d.createTexture({size:[w,h],format:fmt,usage:GPUTextureUsage.RENDER_ATTACHMENT|GPUTextureUsage.COPY_SRC});
+          buf=d.createBuffer({size:bpr*h,usage:GPUBufferUsage.COPY_DST|GPUBufferUsage.MAP_READ});
+        };
+        return {
+          async capture(w,h,draw){
+            ensure(w,h);
+            const ctx=g.native.context,orig=ctx.getCurrentTexture.bind(ctx);
+            ctx.getCurrentTexture=()=>tex;
+            try{draw()}
+            finally{ctx.getCurrentTexture=orig}
+            const enc=d.createCommandEncoder();
+            enc.copyTextureToBuffer({texture:tex},{buffer:buf,bytesPerRow:bpr},[w,h]);
+            d.queue.submit([enc.finish()]);
+            await buf.mapAsync(GPUMapMode.READ);
+            const mapped=new Uint8Array(buf.getMappedRange());
+            const out=new Uint8Array(w*h*4);
+            for(let y=0;y<h;y++){
+              const srcRow=y*bpr,dstRow=y*w*4;
+              if(bgra){
+                for(let x=0;x<w;x++){
+                  const s=srcRow+x*4,t=dstRow+x*4;
+                  out[t]=mapped[s+2];out[t+1]=mapped[s+1];out[t+2]=mapped[s];out[t+3]=255
+                }
+              }else{
+                out.set(mapped.subarray(srcRow,srcRow+w*4),dstRow);
+                for(let x=3;x<w*4;x+=4)out[dstRow+x]=255
+              }
+            }
+            buf.unmap();
+            return out
+          },
+          destroy(){tex?.destroy();buf?.destroy()}
+        }
+      })():null;
+
       settings.reduce=true;
       settings.quality='1';
       settings.season='fall';
       settings.weather='clear';
       state.mode='walk';
+
+      // Freeze main.js's background requestAnimationFrame(update) loop while
+      // capturing probes/viewpoints so slow GPU readbacks (e.g. SwiftShader
+      // mapAsync) never race with background sim ticks that mutate g.time,
+      // g.camera, or dynamic meshes like FloatingLeaves mid-capture.
+      const origRaf=window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame=cb=>cb?.name==='update'?-1:origRaf(cb);
+      await new Promise(r=>origRaf(()=>origRaf(r)));
 
       const setTime=async time=>{
         settings.time=time;
@@ -282,7 +320,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
       // ---- TIER 1: Auto-discovered per-op micro-probes ----
       const tier1Discovered=tier1Plan?null:{};
       const tier1Results={};
+      const tier2Results={};
 
+      try{
       if(runTier1){
         await setTime('morning');
 
@@ -331,14 +371,18 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             mat.copy(o.matrixWorld)
           }
 
-          const triCount=idx?Math.floor(idx.count/3):Math.floor(posAttr.count/3);
+          const totalIdx=idx?idx.count:posAttr.count;
+          const startIdx=Math.max(0,geo.drawRange.start||0);
+          const endIdx=Math.min(totalIdx,startIdx+(Number.isFinite(geo.drawRange.count)?geo.drawRange.count:totalIdx));
+          const triCount=Math.floor(Math.max(0,endIdx-startIdx)/3);
           const stride=Math.max(1,Math.floor(triCount/256));
           let bestScore=Infinity,bestC=null,bestN=null,bestSpan=1;
           const isTerrain=o.name.startsWith('g')&&/^g-?\d+_-?\d+$/.test(o.name);
           for(let t=0;t<triCount;t+=stride){
-            const i0=idx?idx.getX(t*3):t*3;
-            const i1=idx?idx.getX(t*3+1):t*3+1;
-            const i2=idx?idx.getX(t*3+2):t*3+2;
+            const base=startIdx+t*3;
+            const i0=idx?idx.getX(base):base;
+            const i1=idx?idx.getX(base+1):base+1;
+            const i2=idx?idx.getX(base+2):base+2;
             vA.fromBufferAttribute(posAttr,i0).applyMatrix4(mat);
             vB.fromBufferAttribute(posAttr,i1).applyMatrix4(mat);
             vC.fromBufferAttribute(posAttr,i2).applyMatrix4(mat);
@@ -390,7 +434,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         const backingGeo=new T.PlaneGeometry(80,80);
         const backingMat=new T.MeshBasicMaterial({color:0xffffff,side:T.DoubleSide});
 
-        function renderProbe(o,mat,camSpec,isIndoor,transparent,sourceScene){
+        async function renderProbe(o,mat,camSpec,isIndoor,transparent,sourceScene){
           const probeScene=new T.Scene();
           probeScene.matrixWorldAutoUpdate=false;
           if(sourceScene.environment)probeScene.environment=sourceScene.environment;
@@ -423,10 +467,10 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
 
           if(transparent){
             const back=new T.Mesh(backingGeo,backingMat);
-            if(camSpec.target[1]>=0&&camSpec.target[1]<.15){
-              // Keep lake-surface backing strictly horizontal and above y=0 so
-              // WebGPU's y=0 lake pass never clips or occludes it.
-              back.position.set(camSpec.target[0],Math.max(.0006,camSpec.target[1]-.002),camSpec.target[2]);
+            if(camSpec.target[1]>-.1&&camSpec.target[1]<.15){
+              // Keep lake-surface backing strictly horizontal and well below
+              // wave-curled water meshes (lake.draw is disabled for probes).
+              back.position.set(camSpec.target[0],camSpec.target[1]-.05,camSpec.target[2]);
               back.rotation.set(-Math.PI/2,0,0)
             }else{
               const offset=Math.min(.25,camSpec.dist*.25);
@@ -445,18 +489,21 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
           g.optics.temporal.reset();
           g.time=12;g.weatherTick=null;
 
-          function snap(bgHex){
+          async function snap(bgHex){
             probeScene.background=bgHex!=null?new T.Color(bgHex):null;
             g.optics.temporal.reset();
             if(g.native){
               const prevLake=transparent?g.native.p.lake.draw:null;
               if(prevLake)g.native.p.lake.draw=()=>{};
               try{
-                g.native.begin();g.native.render(probeScene,probeCam);g.native.finish()
+                return await gpuCapture.capture(probeSize,probeSize,()=>{
+                  g.native.begin();g.native.render(probeScene,probeCam);g.native.finish()
+                })
               }finally{
                 if(prevLake)g.native.p.lake.draw=prevLake
               }
-            }else if(isIndoor){
+            }
+            if(isIndoor){
               g.optics.renderInterior(probeScene,probeCam,1)
             }else{
               g.optics.render(probeScene,probeCam,12,1)
@@ -468,9 +515,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
           let rgba,mask=null;
           try{
             if(g.native){
-              rgba=snap(null)
+              rgba=await snap(null)
             }else if(!transparent){
-              const a=snap(0x000000),b=snap(0xff00ff);
+              const a=await snap(0x000000),b=await snap(0xff00ff);
               rgba=a;
               mask=new Uint8Array(probeSize*probeSize);
               for(let p=0;p<mask.length;p++){
@@ -478,9 +525,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
                 if(Math.abs(a[i]-b[i])<=2&&Math.abs(a[i+1]-b[i+1])<=2&&Math.abs(a[i+2]-b[i+2])<=2)mask[p]=1
               }
             }else{
-              rgba=snap(0x000000);
+              rgba=await snap(0x000000);
               probeScene.remove(proxy);
-              const bgOnly=snap(0x000000);
+              const bgOnly=await snap(0x000000);
               mask=new Uint8Array(probeSize*probeSize);
               for(let p=0;p<mask.length;p++){
                 const i=p*4;
@@ -528,7 +575,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
               if(tier1Discovered[item.key])continue;
               const camSpec=frameMesh(item.o,item.geo,g.camera.position);
               if(!camSpec)continue;
-              const {rgba,mask}=renderProbe(item.o,item.m,camSpec,!!g.interior,!!item.info.transparent,scene);
+              const {rgba,mask}=await renderProbe(item.o,item.m,camSpec,!!g.interior,!!item.info.transparent,scene);
               const cov=mask?mask.reduce((a,b)=>a+b,0):0;
               if(cov<16)continue;
               const sig=meshSignature(item.o,item.geo);
@@ -554,7 +601,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
                   +(s.verts===spec.sig.verts?0:100)+(s.inst===spec.sig.inst?0:50);
                 if(d<bestDist){bestDist=d;item=cand}
               }
-              const {rgba}=renderProbe(item.o,item.m,spec.camSpec,spec.isIndoor,spec.transparent,scene);
+              const {rgba}=await renderProbe(item.o,item.m,spec.camSpec,spec.isIndoor,spec.transparent,scene);
               tier1Results[spec.key]={rgba:toB64(rgba)}
             }
           }
@@ -566,7 +613,6 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
       }
 
       // ---- TIER 2: Full-scene canonical viewpoints ----
-      const tier2Results={};
       if(runTier2){
         const shotCanvas=document.createElement('canvas');
         shotCanvas.width=width;shotCanvas.height=height;
@@ -577,13 +623,42 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
 
         for(const vp of tier2Viewpoints){
           await setTime(vp.time);
+          let rgba,geomMask=null;
           if(vp.kind==='outdoor'){
             if(g.interior)indoors.leave();
             g.time=12;g.weatherTick=null;
             await g.arrive(vp.spot,()=>{});
             g.time=12;g.weatherTick=null;
             g.optics.temporal.reset();
-            g.render(0,{force:true,primed:true})
+            if(g.native){
+              rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true,primed:true}))
+            }else{
+              g.render(0,{force:true,primed:true});
+              shotCtx.drawImage(g.canvas,0,0,width,height);
+              rgba=new Uint8Array(shotCtx.getImageData(0,0,width,height).data);
+              // Extract an exact non-sky (scene geometry + water) mask by
+              // rendering without the sky dome over two contrasting clears.
+              const sky=g.weather?.sky,prevBg=g.scene.background,prevVis=sky?.visible;
+              if(sky)sky.visible=false;
+              try{
+                const readBg=hex=>{
+                  g.scene.background=new T.Color(hex);
+                  g.optics.temporal.reset();
+                  g.optics.render(g.scene,g.camera,12,1);
+                  shotCtx.drawImage(g.canvas,0,0,width,height);
+                  return new Uint8Array(shotCtx.getImageData(0,0,width,height).data)
+                };
+                const bg0=readBg(0x000000),bg1=readBg(0xff00ff);
+                geomMask=new Uint8Array(width*height);
+                for(let p=0;p<geomMask.length;p++){
+                  const i=p*4;
+                  if(Math.abs(bg0[i]-bg1[i])<=2&&Math.abs(bg0[i+1]-bg1[i+1])<=2&&Math.abs(bg0[i+2]-bg1[i+2])<=2)geomMask[p]=1
+                }
+              }finally{
+                if(sky)sky.visible=prevVis;
+                g.scene.background=prevBg
+              }
+            }
           }else{
             const site=findSite(vp.site);
             if(!site)throw Error('Unknown indoor site '+vp.site);
@@ -591,18 +666,27 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
             if(!ok)throw Error('Failed to enter indoor site '+vp.site);
             g.time=12;g.weatherTick=null;
             g.optics.temporal.reset();
-            g.render(0,{force:true})
+            if(g.native){
+              rgba=await gpuCapture.capture(width,height,()=>g.render(0,{force:true}))
+            }else{
+              g.render(0,{force:true});
+              shotCtx.drawImage(g.canvas,0,0,width,height);
+              rgba=new Uint8Array(shotCtx.getImageData(0,0,width,height).data)
+            }
           }
-          shotCtx.drawImage(g.canvas,0,0,width,height);
-          const rgba=new Uint8Array(shotCtx.getImageData(0,0,width,height).data);
           tier2Results[vp.name]={
             width:g.canvas.width,height:g.canvas.height,
-            rgba:toB64(rgba)
+            rgba:toB64(rgba),
+            ...(geomMask?{geomMask:toB64(geomMask)}:{})
           }
         }
       }
 
       if(g.native)await g.native.device.queue.onSubmittedWorkDone();
+      }finally{
+        window.requestAnimationFrame=origRaf;
+        gpuCapture?.destroy()
+      }
       return {
         tier1Discovered,tier1Results,tier2Results,
         nativeErrors:g.native?[...g.native.errors]:[],
@@ -793,6 +877,9 @@ if(!baseUrl.endsWith('/'))baseUrl+='/';
 try{
   const probe=await probeWebGPU(baseUrl);
   if(!probe.available){
+    if(process.env.CI||process.env.REQUIRE_WEBGPU==='1'){
+      throw Error(`WebGPU adapter required in CI but unavailable: ${probe.reason}`)
+    }
     console.log(`Skipping renderer parity: ${probe.reason}`);
     process.exit(0)
   }
@@ -834,7 +921,11 @@ try{
       const stA=lumaStats(a,mask),stB=lumaStats(b,mask);
       const m=comparePixels(a,b,mask);
       const ratio=stB.mean>1?stA.mean/stB.mean:1;
-      const floor=KNOWN_OP_FLOORS.get(spec.key)||{minPsnr:14,minRatio:0.5,maxRatio:2.0};
+      const small=m.count<256;
+      const minPsnr=small?TIER1_BAR.minSmallPsnr:TIER1_BAR.minPsnr;
+      const maxMae=small?TIER1_BAR.maxSmallMae:TIER1_BAR.maxMae;
+      const minRatio=stB.mean>100?TIER1_BAR.minBrightRatio:TIER1_BAR.minRatio;
+      const maxRatio=stB.mean>100?TIER1_BAR.maxBrightRatio:TIER1_BAR.maxRatio;
       sheetItems.push({key:spec.key,a,b,mask});
 
       tier1Rows.push({
@@ -845,21 +936,26 @@ try{
         mae:+m.mae.toFixed(1),
         p99:m.p99,
         ratio:+ratio.toFixed(2),
-        luma:`${stA.mean.toFixed(0)}/${stB.mean.toFixed(0)}`,
-        note:floor.note||''
+        luma:`${stA.mean.toFixed(0)}/${stB.mean.toFixed(0)}`
       });
 
+      if(!Number.isFinite(stA.mean)||!Number.isFinite(stB.mean)){
+        failures.push(`Tier 1 ${spec.key}: non-finite pixel statistics`)
+      }
       if(stB.mean>12&&stA.mean<2){
         failures.push(`Tier 1 ${spec.key}: WebGPU black frame (luma ${stA.mean.toFixed(1)} vs WebGL2 ${stB.mean.toFixed(1)})`)
       }
       if(stA.mean>12&&stB.mean<2){
         failures.push(`Tier 1 ${spec.key}: WebGL 2 black frame (luma ${stB.mean.toFixed(1)} vs WebGPU ${stA.mean.toFixed(1)})`)
       }
-      if(m.psnr<floor.minPsnr){
-        failures.push(`Tier 1 ${spec.key} (${spec.where}): PSNR ${m.psnr.toFixed(2)} dB < ${floor.minPsnr} dB (MAE=${m.mae.toFixed(1)}, p99=${m.p99})`)
+      if(m.psnr<minPsnr){
+        failures.push(`Tier 1 ${spec.key} (${spec.where}): PSNR ${m.psnr.toFixed(2)} dB < ${minPsnr} dB (MAE=${m.mae.toFixed(1)}, p99=${m.p99})`)
       }
-      if(stB.mean>10&&(ratio<floor.minRatio||ratio>floor.maxRatio)){
-        failures.push(`Tier 1 ${spec.key} (${spec.where}): lumaRatio ${ratio.toFixed(2)} outside [${floor.minRatio}, ${floor.maxRatio}]`)
+      if(m.mae>maxMae){
+        failures.push(`Tier 1 ${spec.key} (${spec.where}): MAE ${m.mae.toFixed(1)}/255 > ${maxMae}/255`)
+      }
+      if(stB.mean>20&&(ratio<minRatio||ratio>maxRatio)){
+        failures.push(`Tier 1 ${spec.key} (${spec.where}): lumaRatio ${ratio.toFixed(2)} outside [${minRatio}, ${maxRatio}]`)
       }
     }
 
@@ -885,27 +981,46 @@ try{
       const stA=lumaStats(a),stB=lumaStats(b);
       if(stA.std<=4)failures.push(`Tier 2 ${vp.name}: WebGPU frame looks blank/flat (std=${stA.std.toFixed(2)})`);
       if(stB.std<=4)failures.push(`Tier 2 ${vp.name}: WebGL 2 frame looks blank/flat (std=${stB.std.toFixed(2)})`);
+      const bar=TIER2_BAR[vp.kind];
       const m=comparePixels(a,b);
+      const geomMask=rGL.geomMask?new Uint8Array(Buffer.from(rGL.geomMask,'base64')):null;
+      const gm=geomMask?comparePixels(a,b,geomMask):null;
+      const gStA=geomMask?lumaStats(a,geomMask):null;
+      const gStB=geomMask?lumaStats(b,geomMask):null;
+      const gRatio=gStB&&gStB.mean>1?gStA.mean/gStB.mean:null;
       const ratio=stB.mean>1?stA.mean/stB.mean:1;
       tier2Rows.push({
         view:vp.name,
         psnr:`${Number.isFinite(m.psnr)?m.psnr.toFixed(2):'inf'} dB`,
-        min:`${vp.minPsnr} dB`,
+        geomPsnr:gm?`${Number.isFinite(gm.psnr)?gm.psnr.toFixed(2):'inf'} dB`:'—',
+        min:`${bar.minPsnr} dB`,
         mae:`${m.mae.toFixed(2)}/255`,
         p95:`${m.p95}/255`,
         p99:`${m.p99}/255`,
         lumaRatio:+ratio.toFixed(2),
-        meanLuma:`${stA.mean.toFixed(1)} vs ${stB.mean.toFixed(1)}`,
-        note:vp.note||''
+        geomRatio:gRatio!=null?+gRatio.toFixed(2):'—',
+        meanLuma:`${stA.mean.toFixed(1)} vs ${stB.mean.toFixed(1)}`
       });
       if(process.env.OUT){
         writeSideBySide(join(process.env.OUT,`${vp.name}.png`),WIDTH,HEIGHT,a,b)
       }
-      if(m.psnr<vp.minPsnr){
-        failures.push(`Tier 2 ${vp.name}: PSNR ${m.psnr.toFixed(2)} dB < ${vp.minPsnr} dB (MAE=${m.mae.toFixed(2)}/255, p95=${m.p95}/255)`)
+      if(!Number.isFinite(stA.mean)||!Number.isFinite(stB.mean)){
+        failures.push(`Tier 2 ${vp.name}: non-finite pixel statistics`)
       }
-      if(ratio<vp.minRatio||ratio>vp.maxRatio){
-        failures.push(`Tier 2 ${vp.name}: lumaRatio ${ratio.toFixed(2)} outside [${vp.minRatio}, ${vp.maxRatio}]`)
+      if(m.psnr<bar.minPsnr){
+        failures.push(`Tier 2 ${vp.name}: PSNR ${m.psnr.toFixed(2)} dB < ${bar.minPsnr} dB (MAE=${m.mae.toFixed(2)}/255, p95=${m.p95}/255)`)
+      }
+      if(m.mae>bar.maxMae){
+        failures.push(`Tier 2 ${vp.name}: MAE ${m.mae.toFixed(2)}/255 > ${bar.maxMae}/255`)
+      }
+      if(ratio<bar.minRatio||ratio>bar.maxRatio){
+        failures.push(`Tier 2 ${vp.name}: lumaRatio ${ratio.toFixed(2)} outside [${bar.minRatio}, ${bar.maxRatio}]`)
+      }
+      if(gm&&bar.minGeomPsnr!=null&&gm.psnr<bar.minGeomPsnr){
+        failures.push(`Tier 2 ${vp.name}: non-sky geomPsnr ${gm.psnr.toFixed(2)} dB < ${bar.minGeomPsnr} dB (MAE=${gm.mae.toFixed(2)}/255)`)
+      }
+      if(gRatio!=null&&bar.minGeomRatio!=null&&(gRatio<bar.minGeomRatio||gRatio>bar.maxGeomRatio)){
+        failures.push(`Tier 2 ${vp.name}: non-sky geomRatio ${gRatio.toFixed(2)} outside [${bar.minGeomRatio}, ${bar.maxGeomRatio}]`)
       }
     }
     console.log(`\n[Tier 2] Full-scene canonical parity (${WIDTH}x${HEIGHT}) across ${TIER2_VIEWPOINTS.length} viewpoints:`);
