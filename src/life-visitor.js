@@ -18,7 +18,7 @@ const cast=[
 // lookalikes from passing one another next to the Terrace tables. Slots
 // are fixed for each trip so a visitor remains recognizable after a turn.
 const shoreline=[
-  'f09','f05','f09','f05','m11','m06','m11','m07','m06','m07','m20','m16','m20'
+  'f09','f05','f09','f05','m11','m06','m11','m07','m06','m07','m20','m04','m20'
 ];
 const guests={3:'f04',6:'f07',10:'m17',12:'m20',14:'m09',17:'f05'};
 // These hairstyles fit under the foam liner without intersecting it.
