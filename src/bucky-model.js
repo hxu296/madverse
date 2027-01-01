@@ -307,44 +307,93 @@ export function createBuckyMaterials(light) {
     buckyMap: {value: map}
   };
   const surface = material(uniforms, buckyVertex, buckyFragment, {side: T.FrontSide});
-  const depth = material({pose: uniforms.pose}, buckyDepthVertex, buckyDepthFragment, {side: T.DoubleSide});
-  return {surface, depth, pose, emote, placeholderMap: map};
+  return {surface, pose, emote, placeholderMap: map};
 }
 
-// Lightweight terrain-conforming ground contact shadow under Bucky (1 draw call, 72 tris)
+// 60-FPS sun-projected articulated mascot shadow + per-foot/per-paw contact AO
+// modeled directly on src/life-shadows.js (1 draw call, 128 tris, zero world shadow-map rebuilds).
 export function createBuckyShadow(light) {
-  const segs = 6;
-  const g = new T.PlaneGeometry(2.1, 2.1, segs, segs);
+  const segs = 8;
+  const g = new T.PlaneGeometry(1, 1, segs, segs);
   g.rotateX(-PI * 0.5);
+  const buckySegs = Array.from({length: 10}, () => new T.Vector4());
+  const buckyContacts = Array.from({length: 4}, () => new T.Vector4());
+  const buckySignSeg = new T.Vector4();
   const shadowUniforms = {
     ...light.u,
-    buckyCenter: {value: new T.Vector3()},
-    buckyShadow: {value: new T.Vector4(0.55, 0.55, 0.48, 0.0)}
+    buckySegs: {value: buckySegs},
+    buckyContacts: {value: buckyContacts},
+    buckySignSeg: {value: buckySignSeg},
+    buckySignAlpha: {value: 0.0}
   };
   const mat = material(
     shadowUniforms,
     `
-    varying vec2 vLocalXZ;
     varying vec3 vWorldPos;
     void main() {
-      vLocalXZ = uv * 2.0 - 1.0;
       vec4 w = modelMatrix * vec4(position, 1.0);
       vWorldPos = w.xyz;
       gl_Position = projectionMatrix * viewMatrix * w;
     }`,
     common + `
-    uniform vec4 buckyShadow;
-    varying vec2 vLocalXZ;
+    uniform vec4 buckySegs[10];
+    uniform vec4 buckyContacts[4];
+    uniform vec4 buckySignSeg;
+    uniform float buckySignAlpha;
     varying vec3 vWorldPos;
+
+    float segDist(vec2 p, vec4 s) {
+      vec2 a = p - s.xy;
+      vec2 b = s.zw - s.xy;
+      return length(a - b * clamp(dot(a, b) / max(1e-6, dot(b, b)), 0.0, 1.0));
+    }
+
     void main() {
-      vec2 q = vLocalXZ / max(vec2(0.15), buckyShadow.xy);
-      float r = length(q);
-      float core = 1.0 - smoothstep(0.18, 0.92, r);
-      float soft = 1.0 - smoothstep(0.0, 1.0, r);
+      vec2 p = vWorldPos.xz;
+      // Compress silhouette slightly along the sun axis at low sun angles (matching life-shadows.js)
+      vec2 axis = normalize(sun.xz + vec2(1e-6));
+      mat2 squash = mat2(1.0) - 0.50 * lowSun() * outerProduct(axis, axis);
+      vec2 sp = squash * p;
+
+      float d = segDist(sp, vec4(squash * buckySegs[0].xy, squash * buckySegs[0].zw)) - 0.255; // torso
+      d = min(d, segDist(sp, vec4(squash * buckySegs[1].xy, squash * buckySegs[1].zw)) - 0.235); // head
+      d = min(d, segDist(sp, vec4(squash * buckySegs[2].xy, squash * buckySegs[2].zw)) - 0.105); // L upper arm
+      d = min(d, segDist(sp, vec4(squash * buckySegs[3].xy, squash * buckySegs[3].zw)) - 0.092); // L forearm/paw
+      d = min(d, segDist(sp, vec4(squash * buckySegs[4].xy, squash * buckySegs[4].zw)) - 0.105); // R upper arm
+      d = min(d, segDist(sp, vec4(squash * buckySegs[5].xy, squash * buckySegs[5].zw)) - 0.092); // R forearm/paw
+      d = min(d, segDist(sp, vec4(squash * buckySegs[6].xy, squash * buckySegs[6].zw)) - 0.130); // L thigh
+      d = min(d, segDist(sp, vec4(squash * buckySegs[7].xy, squash * buckySegs[7].zw)) - 0.108); // L shin/foot
+      d = min(d, segDist(sp, vec4(squash * buckySegs[8].xy, squash * buckySegs[8].zw)) - 0.130); // R thigh
+      d = min(d, segDist(sp, vec4(squash * buckySegs[9].xy, squash * buckySegs[9].zw)) - 0.108); // R shin/foot
+      if (buckySignAlpha > 0.05) {
+        float sd = segDist(sp, vec4(squash * buckySignSeg.xy, squash * buckySignSeg.zw)) - 0.165 * buckySignAlpha;
+        d = min(d, sd);
+      }
+
+      float shadow = 1.0 - smoothstep(-0.07, 0.11, d);
+
+      // Per-foot & per-paw ground contact AO in world meters (raised limbs lose contact AO cleanly)
+      float occ = 0.0;
+      float minDist = 9.0;
+      for (int i = 0; i < 4; i++) {
+        vec4 c = buckyContacts[i];
+        if (c.w > 0.001) {
+          float len = length(p - c.xy);
+          float r = len / max(0.05, c.z);
+          float closeAO = 1.0 - smoothstep(0.28, 0.95, r);
+          float softAO = 1.0 - smoothstep(0.35, 1.85, r);
+          occ = max(occ, (0.44 * closeAO + 0.15 * softAO) * c.w);
+          minDist = min(minDist, len);
+        }
+      }
+      float penumbra = 0.07 * (1.0 - smoothstep(0.05, 0.42, minDist));
+
       float sh = visibility(vWorldPos, vec3(0.0, 1.0, 0.0));
-      float a = (0.34 * core + 0.16 * soft) * buckyShadow.z * (0.45 + 0.55 * sh) * (1.0 - 0.45 * climate.y);
-      if (a < 0.004) discard;
-      gl_FragColor = vec4(0.04, 0.042, 0.055, a);
+      float castAlpha = 0.50 * shadow * (0.07 + 0.93 * sh) * (1.0 - 0.55 * climate.y);
+      float contactAlpha = (1.0 - (1.0 - occ) * (1.0 - penumbra)) * (1.0 - 0.45 * climate.y);
+      float alpha = 1.0 - (1.0 - castAlpha) * (1.0 - contactAlpha);
+      if (alpha < 0.003) discard;
+      gl_FragColor = vec4(0.039, 0.042, 0.059, alpha);
     }`,
     {
       transparent: true,
@@ -357,8 +406,162 @@ export function createBuckyShadow(light) {
     }
   );
   const mesh = new T.Mesh(g, mat);
-  mesh.name = 'Bucky contact shadow';
+  mesh.name = 'Bucky articulated shadow';
   mesh.frustumCulled = false;
   mesh.renderOrder = 10;
   return {mesh, uniforms: shadowUniforms, segs};
+}
+
+// Offset a simple CCW 2D polygon outward by `pad` meters along clamped miter normals.
+function offsetPolygonCCW(pts, pad) {
+  const n = pts.length;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const prev = pts[(i + n - 1) % n];
+    const curr = pts[i];
+    const next = pts[(i + 1) % n];
+    const e1x = curr[0] - prev[0], e1y = curr[1] - prev[1];
+    const e2x = next[0] - curr[0], e2y = next[1] - curr[1];
+    const l1 = Math.hypot(e1x, e1y) || 1;
+    const l2 = Math.hypot(e2x, e2y) || 1;
+    // Outward normals for CCW polygon: (ey, -ex) / len
+    const n1x = e1y / l1, n1y = -e1x / l1;
+    const n2x = e2y / l2, n2y = -e2x / l2;
+    let mx = n1x + n2x, my = n1y + n2y;
+    const ml = Math.hypot(mx, my) || 1;
+    mx /= ml; my /= ml;
+    const denom = Math.max(0.45, mx * n1x + my * n1y);
+    const scale = Math.min(pad * 1.9, pad / denom);
+    out.push([curr[0] + mx * scale, curr[1] + my * scale]);
+  }
+  return out;
+}
+
+// Append an extruded 2D CCW polygon layer into flat position/normal/color arrays.
+function pushExtrudedLayer(pts, halfDepth, color, pos, nrm, col) {
+  const shape = pts.map(([x, y]) => new T.Vector2(x, y));
+  const tris = T.ShapeUtils.triangulateShape(shape, []);
+  const pushV = (x, y, z, nx, ny, nz) => {
+    pos.push(x, y, z);
+    nrm.push(nx, ny, nz);
+    col.push(color[0], color[1], color[2]);
+  };
+  // Front (+Z) face (CCW)
+  for (const [a, b, c] of tris) {
+    pushV(pts[a][0], pts[a][1], halfDepth, 0, 0, 1);
+    pushV(pts[b][0], pts[b][1], halfDepth, 0, 0, 1);
+    pushV(pts[c][0], pts[c][1], halfDepth, 0, 0, 1);
+  }
+  // Back (-Z) face (reversed winding -> -Z normal)
+  for (const [a, b, c] of tris) {
+    pushV(pts[a][0], pts[a][1], -halfDepth, 0, 0, -1);
+    pushV(pts[c][0], pts[c][1], -halfDepth, 0, 0, -1);
+    pushV(pts[b][0], pts[b][1], -halfDepth, 0, 0, -1);
+  }
+  // Side walls (outward normals)
+  const n = pts.length;
+  for (let i = 0; i < n; i++) {
+    const a = pts[i], b = pts[(i + 1) % n];
+    const dx = b[0] - a[0], dy = b[1] - a[1];
+    const len = Math.hypot(dx, dy) || 1;
+    const nx = dy / len, ny = -dx / len;
+    pushV(a[0], a[1], halfDepth, nx, ny, 0);
+    pushV(a[0], a[1], -halfDepth, nx, ny, 0);
+    pushV(b[0], b[1], halfDepth, nx, ny, 0);
+    pushV(b[0], b[1], halfDepth, nx, ny, 0);
+    pushV(a[0], a[1], -halfDepth, nx, ny, 0);
+    pushV(b[0], b[1], -halfDepth, nx, ny, 0);
+  }
+}
+
+// Lightweight 3D crimson-and-white Wisconsin Motion "W" stadium sign (~100 tris, 1 draw call).
+// Hidden in all states except wiscPose so idle mascot draw calls remain 2.
+export function buildWiscSignGeometry() {
+  // Bold athletic 13-vertex CCW Motion "W" (~0.52 m wide x 0.35 m tall) with forward-right slant
+  const baseW = [
+    [-0.255, 0.165],
+    [-0.172, -0.165],
+    [-0.084, -0.165],
+    [0.000, -0.010],
+    [0.084, -0.165],
+    [0.172, -0.165],
+    [0.255, 0.165],
+    [0.168, 0.165],
+    [0.114, -0.045],
+    [0.038, 0.115],
+    [-0.038, 0.115],
+    [-0.114, -0.045],
+    [-0.168, 0.165]
+  ];
+  const slant = pts => pts.map(([x, y]) => [x + 0.026 * (y / 0.165), y]);
+  const crimsonPts = slant(baseW);
+  const whitePts = slant(offsetPolygonCCW(baseW, 0.028));
+  // Center horizontally so the slanted Motion "W" sits symmetrically between Bucky's paws
+  let minX = Infinity, maxX = -Infinity;
+  for (const [x] of whitePts) { if (x < minX) minX = x; if (x > maxX) maxX = x; }
+  const cx = (minX + maxX) * 0.5;
+  for (const p of crimsonPts) p[0] -= cx;
+  for (const p of whitePts) p[0] -= cx;
+
+  const pos = [], nrm = [], col = [];
+  // Crisp white outline backing (0.052 m deep)
+  pushExtrudedLayer(whitePts, 0.026, [0.96, 0.96, 0.97], pos, nrm, col);
+  // Twin integrated white stadium-sign grip handles extending cleanly into Bucky's left & right paws
+  const leftHandle = [
+    [-0.195, -0.150],
+    [-0.295, -0.355],
+    [-0.252, -0.365],
+    [-0.148, -0.165]
+  ];
+  const rightHandle = [
+    [0.148, -0.165],
+    [0.252, -0.365],
+    [0.295, -0.355],
+    [0.195, -0.150]
+  ];
+  pushExtrudedLayer(leftHandle, 0.020, [0.93, 0.93, 0.95], pos, nrm, col);
+  pushExtrudedLayer(rightHandle, 0.020, [0.93, 0.93, 0.95], pos, nrm, col);
+  // Proud Badger Crimson inner relief (+5 mm proud front & back -> 0.062 m deep)
+  pushExtrudedLayer(crimsonPts, 0.031, [0.79, 0.045, 0.085], pos, nrm, col);
+
+  const geo = new T.BufferGeometry();
+  geo.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
+  geo.setAttribute('normal', new T.Float32BufferAttribute(nrm, 3));
+  geo.setAttribute('aColor', new T.Float32BufferAttribute(col, 3));
+  geo.computeBoundingSphere();
+  return geo;
+}
+
+export function createWiscSign(light) {
+  const geo = buildWiscSignGeometry();
+  const mat = material(
+    {...light.u},
+    `
+    attribute vec3 aColor;
+    varying vec3 vP, vN, vColor;
+    void main() {
+      vec4 w = modelMatrix * vec4(position, 1.0);
+      vP = w.xyz;
+      vN = normalize(mat3(modelMatrix) * normal);
+      vColor = aColor;
+      gl_Position = projectionMatrix * viewMatrix * w;
+    }`,
+    common + physicallyBased + `
+    varying vec3 vP, vN, vColor;
+    void main() {
+      exposedSurface = 0.0;
+      vec3 n = normalize(vN);
+      float sh = visibility(vP, n);
+      vec3 col = daylight(vColor, n, vP, sh, 0.44, 1.0, 0.36);
+      float wrapN = clamp((dot(n, sun) + 0.35) / 1.35, 0.0, 1.0);
+      col += vColor * 0.08 * wrapN * (0.14 + 0.16 * sh) * (1.0 - 0.65 * climate.y);
+      gl_FragColor = vec4(fogged(col, vP), 1.0);
+    }`,
+    {side: T.FrontSide}
+  );
+  const mesh = new T.Mesh(geo, mat);
+  mesh.name = 'Bucky Motion W sign';
+  mesh.visible = false;
+  mesh.frustumCulled = false;
+  return {mesh};
 }

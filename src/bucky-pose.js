@@ -11,6 +11,7 @@ export function createPose() {
     groundAlign: 0,     // 0 = vertical standing, 1 = aligned to terrain slope (push-ups)
     pawCurl: 0,         // 0..1 curl fingers into fist (flex)
     pawSpread: 0,       // 0..1 fan fingers wide (W pose, high-five, wave)
+    wiscSign: 0,        // 0..1 pop-in scale for 3D Motion "W" stadium sign during wiscPose
     happy: 0.4,
     joints
   };
@@ -22,6 +23,7 @@ function zeroPose(p) {
   p.groundAlign = 0;
   p.pawCurl = 0;
   p.pawSpread = 0;
+  p.wiscSign = 0;
   p.happy = 0.4;
   for (const name of BUCKY_JOINTS) {
     const j = p.joints[name];
@@ -82,62 +84,66 @@ export function evaluatePose(out, state, phase, opts = {}) {
   }
 
   if (state === 'strut') {
-    // Classic proud Bucky Badger swagger walk!
-    const w = phase * 5.8;
+    // Classic proud Bucky Badger walk matched to stride length (w=5.6 -> 1.78 steps/s, ~1.12 m/s).
+    const w = phase * 5.6;
     const s = Math.sin(w), c = Math.cos(w);
-    const bounce = Math.abs(s);
-    out.rootPos[1] = -0.035 + 0.075 * bounce;
-    setJ(out, 'root', 0.04, 0.14 * s, -0.065 * s);
-    setJ(out, 'torso', -0.08 + 0.04 * bounce, -0.24 * s, 0.085 * s);
-    setJ(out, 'head', -0.06 + lp - 0.06 * Math.cos(w * 2), ly + 0.12 * s, 0.08 * c);
-    setJ(out, 'tail', 0.12 + 0.14 * bounce, 0.42 * s, 0);
-    // Big cheerful mascot arm swing
-    setJ(out, 'lUpperArm', 0.62 * s - 0.12, 0, 0.24 + 0.08 * Math.max(0, -s));
-    setJ(out, 'lForearm', -0.62 - 0.34 * Math.max(0, -s), 0, -0.08);
-    setJ(out, 'lPaw', -0.10, 0, 0);
-    setJ(out, 'rUpperArm', -0.62 * s - 0.12, 0, -0.24 - 0.08 * Math.max(0, s));
-    setJ(out, 'rForearm', -0.62 - 0.34 * Math.max(0, s), 0, 0.08);
-    setJ(out, 'rPaw', -0.10, 0, 0);
-    // Striding legs with proud knee lift
-    const lSwing = s, rSwing = -s;
-    setJ(out, 'lThigh', -0.48 * lSwing - 0.08, 0.04, 0.04);
-    setJ(out, 'lShin', 0.12 + 0.62 * Math.max(0, -c), 0, 0);
-    setJ(out, 'lFoot', -0.12 * Math.max(0, lSwing) - 0.18 * Math.max(0, -c), 0, 0);
-    setJ(out, 'rThigh', -0.48 * rSwing - 0.08, -0.04, -0.04);
-    setJ(out, 'rShin', 0.12 + 0.62 * Math.max(0, c), 0, 0);
-    setJ(out, 'rFoot', -0.12 * Math.max(0, rSwing) - 0.18 * Math.max(0, c), 0, 0);
+    const stancePeak = Math.abs(c);
+    // Natural compass-gait bounce: peaks at mid-stance (y=0), gentle dip at double support.
+    out.rootPos[1] = -0.034 + 0.034 * stancePeak;
+    setJ(out, 'root', 0.03, 0.08 * s, -0.035 * s);
+    setJ(out, 'torso', -0.05 + 0.02 * stancePeak, -0.12 * s, 0.04 * s);
+    setJ(out, 'head', -0.04 + lp - 0.03 * stancePeak, ly + 0.06 * s, 0.04 * c);
+    setJ(out, 'tail', 0.10 + 0.08 * stancePeak, 0.36 * s, 0);
+    // Cheerful arm swing in opposition to legs (left arm forward when right leg swings forward).
+    setJ(out, 'lUpperArm', 0.52 * s - 0.08, 0, 0.22 + 0.06 * Math.max(0, -s));
+    setJ(out, 'lForearm', -0.48 - 0.28 * Math.max(0, -s), 0, -0.06);
+    setJ(out, 'lPaw', -0.08, 0, 0);
+    setJ(out, 'rUpperArm', -0.52 * s - 0.08, 0, -0.22 - 0.06 * Math.max(0, s));
+    setJ(out, 'rForearm', -0.48 - 0.28 * Math.max(0, s), 0, 0.06);
+    setJ(out, 'rPaw', -0.08, 0, 0);
+    // Natural knee flexion during forward swing (c>0 for left, c<0 for right); straight in stance!
+    const lKnee = 0.09 + 0.64 * Math.pow(Math.max(0, c), 1.2);
+    const rKnee = 0.09 + 0.64 * Math.pow(Math.max(0, -c), 1.2);
+    setJ(out, 'lThigh', -0.44 * s - 0.04, 0.04, 0.04);
+    setJ(out, 'lShin', lKnee, 0, 0);
+    setJ(out, 'lFoot', 0.10 * Math.max(0, -s) - 0.18 * Math.max(0, c) + 0.08 * Math.max(0, s), 0, 0);
+    setJ(out, 'rThigh', 0.44 * s - 0.04, -0.04, -0.04);
+    setJ(out, 'rShin', rKnee, 0, 0);
+    setJ(out, 'rFoot', 0.10 * Math.max(0, s) - 0.18 * Math.max(0, -c) + 0.08 * Math.max(0, -s), 0, 0);
     return out;
   }
 
   if (state === 'sprint') {
-    // Full-speed playful dash across Bascom lawn!
-    const w = phase * 10.6;
+    // Energetic mascot jog/sprint across Bascom lawn (w=8.8 -> 2.8 steps/s, ~2.50 m/s).
+    const w = phase * 8.8;
     const s = Math.sin(w), c = Math.cos(w);
     const flight = Math.abs(s);
-    out.rootPos[1] = -0.075 + 0.135 * flight;
-    setJ(out, 'root', 0.24, 0.18 * s, -0.05 * s);
-    setJ(out, 'torso', 0.16, -0.32 * s, 0.06 * s);
-    setJ(out, 'head', -0.30 + lp, ly + 0.08 * s, 0.04 * c);
-    setJ(out, 'tail', 0.26, 0.55 * s, 0);
-    // Pumping athletic arms
-    setJ(out, 'lUpperArm', 0.98 * s - 0.15, 0, 0.22);
-    setJ(out, 'lForearm', -1.25 - 0.25 * Math.max(0, -s), 0, -0.14);
-    setJ(out, 'rUpperArm', -0.98 * s - 0.15, 0, -0.22);
-    setJ(out, 'rForearm', -1.25 - 0.25 * Math.max(0, s), 0, 0.14);
+    out.rootPos[1] = -0.012 + 0.105 * flight;
+    setJ(out, 'root', 0.18, 0.11 * s, -0.035 * s);
+    setJ(out, 'torso', 0.12, -0.18 * s, 0.04 * s);
+    setJ(out, 'head', -0.22 + lp, ly + 0.05 * s, 0.03 * c);
+    setJ(out, 'tail', 0.22, 0.48 * s, 0);
+    // Pumping athletic arms in opposition to legs
+    setJ(out, 'lUpperArm', 0.86 * s - 0.12, 0, 0.20);
+    setJ(out, 'lForearm', -1.08 - 0.24 * Math.max(0, -s), 0, -0.10);
+    setJ(out, 'rUpperArm', -0.86 * s - 0.12, 0, -0.20);
+    setJ(out, 'rForearm', -1.08 - 0.24 * Math.max(0, s), 0, 0.10);
     out.pawCurl = 0.65;
-    // High-knee sprint stride
-    setJ(out, 'lThigh', -0.82 * s - 0.18, 0, 0.03);
-    setJ(out, 'lShin', 0.25 + 1.05 * Math.max(0, -c), 0, 0);
-    setJ(out, 'lFoot', -0.25 * Math.max(0, -c) + 0.15 * Math.max(0, -s), 0, 0);
-    setJ(out, 'rThigh', 0.82 * s - 0.18, 0, -0.03);
-    setJ(out, 'rShin', 0.25 + 1.05 * Math.max(0, c), 0, 0);
-    setJ(out, 'rFoot', -0.25 * Math.max(0, c) + 0.15 * Math.max(0, s), 0, 0);
+    // High-knee sprint stride: bend knee during forward swing (c>0 left, c<0 right)
+    const lKnee = 0.16 + 0.92 * Math.pow(Math.max(0, c), 1.15);
+    const rKnee = 0.16 + 0.92 * Math.pow(Math.max(0, -c), 1.15);
+    setJ(out, 'lThigh', -0.72 * s - 0.12, 0, 0.03);
+    setJ(out, 'lShin', lKnee, 0, 0);
+    setJ(out, 'lFoot', -0.22 * Math.max(0, c) + 0.14 * Math.max(0, -s), 0, 0);
+    setJ(out, 'rThigh', 0.72 * s - 0.12, 0, -0.03);
+    setJ(out, 'rShin', rKnee, 0, 0);
+    setJ(out, 'rFoot', -0.22 * Math.max(0, -c) + 0.14 * Math.max(0, s), 0, 0);
     return out;
   }
 
   if (state === 'pushups') {
     // Iconic Bucky Badger Touchdown Push-Ups! Ground-aligned on Bascom lawn!
-    // Timeline: 0..0.75s drop down -> 0.75..(dur-0.75)s rhythmic reps -> last 0.75s hop back up
+    // Timeline: 0..0.72s drop down -> 0.72..(dur-0.72)s rhythmic reps -> last 0.72s hop back up
     const downEnd = 0.72;
     const upStart = Math.max(downEnd + 1.8, duration - 0.72);
     const inDown = smooth(0, downEnd, phase);
@@ -149,9 +155,8 @@ export function evaluatePose(out, state, phase, opts = {}) {
     const repTime = Math.max(0, phase - downEnd);
     const repWave = plank > 0.85 ? 0.5 - 0.5 * Math.cos(repTime * 5.6) : 0; // 0 = arms straight (top), 1 = chest down (bottom)
     // Root drops down onto hands & toes!
-    // Calibrated for the 1.86 m sculpted skeleton (root y=0.68, shoulder y=1.185, arm 0.43 m).
-    const rootPitch = mix(0, 1.26 + 0.20 * repWave, plank);
-    const rootY = mix(0, -0.365 - 0.05 * repWave, plank);
+    const rootPitch = mix(0, 1.24 + 0.16 * repWave, plank);
+    const rootY = mix(0, -0.36 - 0.045 * repWave, plank);
     out.rootPos[1] = rootY;
     out.rootPos[2] = mix(0, -0.12, plank);
 
@@ -161,12 +166,12 @@ export function evaluatePose(out, state, phase, opts = {}) {
     setJ(out, 'head', mix(-0.04, -1.04 + 0.08 * repWave, plank), ly * 0.45, 0);
     setJ(out, 'tail', mix(0.1, 0.32 + 0.12 * repWave, plank), 0.35 * Math.sin(phase * 7.5), 0);
 
-    // Push-up arms: hands plant forward onto Bascom grass throughout each rep!
-    const armPitch = mix(-0.10, mix(-1.26, -0.82, repWave), plank);
-    const armFlare = mix(0.24, mix(0.26, 0.88, repWave), plank);
-    const forePitch = mix(-0.22, mix(-0.10, -1.16, repWave), plank);
-    const foreRoll = mix(0, mix(-0.10, -0.62, repWave), plank);
-    const pawX = mix(0, mix(-0.85, -0.75, repWave), plank);
+    // Clean, natural push-up sleeve bending with gentle elbow roll so stripes stay smooth
+    const armPitch = mix(-0.10, mix(-1.32, -0.96, repWave), plank);
+    const armFlare = mix(0.22, mix(0.24, 0.56, repWave), plank);
+    const forePitch = mix(-0.20, mix(-0.14, -0.84, repWave), plank);
+    const foreRoll = mix(0, mix(-0.06, -0.22, repWave), plank);
+    const pawX = mix(0, mix(-0.78, -0.62, repWave), plank);
     setJ(out, 'lUpperArm', armPitch, 0, armFlare);
     setJ(out, 'lForearm', forePitch, 0, foreRoll);
     setJ(out, 'lPaw', pawX, 0, 0);
@@ -230,15 +235,17 @@ export function evaluatePose(out, state, phase, opts = {}) {
   }
 
   if (state === 'wiscPose') {
-    // ICONIC WISCONSIN "W" HAND POSE!
-    // Brings both paws together in front of chest/chin with thumbs touching cleanly at x=0
-    // and both sets of fanned fingers angled upward-and-outward forming an unmistakable "W"!
+    // ICONIC WISCONSIN "W" POSE!
+    // Bucky raises both arms proudly overhead-forward, gripping the bottom-left and bottom-right
+    // edges of his big crimson-and-white 3D Motion "W" stadium sign above his head!
     const groove = Math.sin(phase * 2.6);
     const bounce = Math.sin(phase * 5.2) * 0.5 + 0.5;
-    out.rootPos[1] = -0.035 + 0.022 * bounce;
-    setJ(out, 'root', 0.03, 0.12 * groove, 0.035 * groove);
-    setJ(out, 'torso', -0.05, 0.10 * groove, -0.03 * groove);
-    setJ(out, 'head', -0.06 + lp + 0.03 * bounce, ly - 0.06 * groove, 0.09 * groove);
+    const popOut = Math.max(0.5, duration - 0.25);
+    out.wiscSign = smooth(0, 0.25, phase) * (1 - smooth(popOut, duration, phase));
+    out.rootPos[1] = -0.005 + 0.020 * bounce;
+    setJ(out, 'root', 0.02, 0.08 * groove, 0.025 * groove);
+    setJ(out, 'torso', -0.10, 0.06 * groove, -0.02 * groove);
+    setJ(out, 'head', 0.05 + lp + 0.02 * bounce, ly - 0.04 * groove, 0.05 * groove);
     setJ(out, 'tail', 0.18, 0.48 * Math.sin(phase * 6.5), 0);
 
     // Wide confident Badger power stance
@@ -249,15 +256,14 @@ export function evaluatePose(out, state, phase, opts = {}) {
     setJ(out, 'rShin', 0.24, 0, 0);
     setJ(out, 'rFoot', -0.10, -0.08, 0.16);
 
-    // Arms frame the iconic Wisconsin "W" hand pose right in front of upper chest!
-    // Both paws meet in front of the sweater crest with thumbs touching and fingers fanned outward!
+    // Both arms raised high & forward gripping the left & right handles of the 3D "W" overhead!
     const lift = 0.04 * bounce;
-    setJ(out, 'lUpperArm', -1.02 - lift, 0.0, 0.20);
-    setJ(out, 'lForearm', -1.42, -1.08, -0.10);
-    setJ(out, 'lPaw', 0.42, 0.15, -0.28);
-    setJ(out, 'rUpperArm', -1.02 - lift, 0.0, -0.20);
-    setJ(out, 'rForearm', -1.42, 1.08, 0.10);
-    setJ(out, 'rPaw', 0.42, -0.15, 0.28);
+    setJ(out, 'lUpperArm', -2.42 - lift, 0.0, 0.18);
+    setJ(out, 'lForearm', -0.08, 0.0, -0.20);
+    setJ(out, 'lPaw', 0.05, 0.0, -0.15);
+    setJ(out, 'rUpperArm', -2.42 - lift, 0.0, -0.18);
+    setJ(out, 'rForearm', -0.08, 0.0, 0.20);
+    setJ(out, 'rPaw', 0.05, 0.0, 0.15);
     out.pawSpread = 0.95;
     out.happy = 1.0;
     return out;
@@ -440,6 +446,7 @@ export function blendPose(current, target, alpha) {
   current.groundAlign = mix(current.groundAlign, target.groundAlign, t);
   current.pawCurl = mix(current.pawCurl, target.pawCurl, t);
   current.pawSpread = mix(current.pawSpread, target.pawSpread, t);
+  current.wiscSign = mix(current.wiscSign, target.wiscSign, Math.min(1, t * 1.4));
   current.happy = mix(current.happy, target.happy, t);
   for (const name of BUCKY_JOINTS) {
     const a = current.joints[name], b = target.joints[name];

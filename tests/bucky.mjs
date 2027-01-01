@@ -8,6 +8,7 @@ import * as T from 'three';
 import {Campus, dist} from '../src/geo.js';
 import {
   decodeBuckyBinary,
+  buildWiscSignGeometry,
   buckyFragment,
   buckyVertex,
   buckyDepthVertex,
@@ -131,14 +132,29 @@ test('every mascot pose produces finite rig matrices, grounded pushups, and Wisc
     }
   }
 
-  // Wisconsin "W" hand pose: paws meet in front of upper chest!
-  evaluatePose(pose, 'wiscPose', 0.0, {});
+  // Wisconsin "W" pose: arms raised proudly overhead-forward gripping the 3D Motion "W" sign!
+  evaluatePose(pose, 'wiscPose', 1.0, {duration: 4.8});
   applyRig(pose, mats, skinMats);
-  const lPaw = pt('lPaw', 0, -0.07, 0);
-  const rPaw = pt('rPaw', 0, -0.07, 0);
-  assert.ok(lPaw.z > 0.16 && rPaw.z > 0.16, `W-pose paws must be in front of chest, got z=${lPaw.z}`);
-  assert.ok(lPaw.distanceTo(rPaw) < 0.36, `W-pose paws should frame together in front of chest, dist=${lPaw.distanceTo(rPaw)}`);
+  const lPaw = pt('lPaw', 0, -0.06, 0);
+  const rPaw = pt('rPaw', 0, -0.06, 0);
+  assert.ok(lPaw.y > 1.55 && rPaw.y > 1.55, `W-pose paws must raise overhead, got y=${lPaw.y}`);
+  assert.ok(lPaw.z > 0.10 && rPaw.z > 0.10, `W-pose paws must hold W forward of head, got z=${lPaw.z}`);
+  const pawSpan = lPaw.distanceTo(rPaw);
+  assert.ok(pawSpan >= 0.40 && pawSpan <= 0.72, `W-pose paws should grip left/right edges of W sign, dist=${pawSpan}`);
+  assert.ok(pose.wiscSign > 0.95, `3D W sign should scale to 1.0 mid-pose, got ${pose.wiscSign}`);
   assert.ok(pose.pawSpread >= 0.9, 'W-pose must fan fingers open');
+
+  const signGeo = buildWiscSignGeometry();
+  const signTris = signGeo.attributes.position.count / 3;
+  assert.ok(signTris >= 60 && signTris <= 220, `3D Motion W sign should be lightweight, got ${signTris} tris`);
+  signGeo.dispose();
+
+  // Strut & sprint knee flexion phase: swinging leg bends MORE than planted stance leg!
+  for (const state of ['strut', 'sprint']) {
+    evaluatePose(pose, state, 0, {}); // cos(0)=+1 -> left leg swinging forward, right leg in stance
+    assert.ok(pose.joints.lShin[0] > pose.joints.rShin[0] + 0.35,
+      `${state} left swing knee (${pose.joints.lShin[0]}) must flex more than right stance knee (${pose.joints.rShin[0]})`);
+  }
 
   // Pushups: body aligns to ground, hands and toes rest near y=0 without sinking underground!
   evaluatePose(pose, 'pushups', 1.2, {duration: 6.4});

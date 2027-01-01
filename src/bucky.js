@@ -1,6 +1,13 @@
 import * as T from 'three';
 import {PI, TAU, clamp, dist, mix, random, wrap} from './geo.js';
-import {BUCKY_JOINT_COUNT, loadBuckyAssets, createBuckyMaterials, createBuckyShadow} from './bucky-model.js';
+import {
+  BUCKY_JOINT_COUNT,
+  JOINT_INDEX,
+  loadBuckyAssets,
+  createBuckyMaterials,
+  createBuckyShadow,
+  createWiscSign
+} from './bucky-model.js';
 import {createPose, evaluatePose, applyRig, blendPose} from './bucky-pose.js';
 
 // Bascom Hill turf center & sleep threshold (0 perf overhead everywhere else on campus).
@@ -126,8 +133,8 @@ export class BuckyBrain {
       name === 'silly' ? 4.6 :
       name === 'highFive' ? 3.4 :
       name === 'greet' ? 3.6 :
-      name === 'strut' ? 14.0 :
-      name === 'sprint' ? 9.0 : 4.5
+      name === 'strut' ? 20.0 :
+      name === 'sprint' ? 13.0 : 4.5
     );
     if (variant !== undefined) this.variant = variant;
     if (targetWaypoint !== undefined) this.targetWaypoint = targetWaypoint;
@@ -308,7 +315,7 @@ export class BuckyBrain {
           this.pickNextActivity();
         } else {
           this.targetYaw = Math.atan2(dx, dz);
-          const speed = this.state === 'sprint' ? 3.85 : 1.75;
+          const speed = this.state === 'sprint' ? 2.50 : 1.12;
           const move = Math.min(remain, speed * step);
           const nx = this.x + Math.sin(this.yaw) * move;
           const nz = this.z + Math.cos(this.yaw) * move;
@@ -367,9 +374,16 @@ export class BuckyBrain {
 
 /**
  * Bucky Badger 3D Campus Mascot on Bascom Hill!
- * Renders in 2 draw calls total (1 GPU-skinned mascot mesh + 1 terrain-conforming contact shadow)
+ * Renders in 2 draw calls when idle/walking (1 GPU-skinned mascot mesh + 1 silky 60-FPS
+ * sun-projected articulated shadow; +1 temporary draw call for the 3D Motion "W" sign in wiscPose)
  * and sleeps with 0 draw/CPU cost when > 180 m from Bascom Hill.
  */
+const DEFAULT_SUN = new T.Vector3(0.654, 0.602, 0.458).normalize();
+const _vA = new T.Vector3();
+const _vB = new T.Vector3();
+const _vLPaw = new T.Vector3();
+const _vRPaw = new T.Vector3();
+
 export class Bucky {
   constructor(scene, world, light) {
     this.scene = scene;
@@ -378,9 +392,8 @@ export class Bucky {
     this.brain = new BuckyBrain(world);
 
     this.geometry = new T.BufferGeometry();
-    const {surface, depth, pose, emote, placeholderMap} = createBuckyMaterials(light);
+    const {surface, pose, emote, placeholderMap} = createBuckyMaterials(light);
     this.surface = surface;
-    this.depth = depth;
     this.poseMatrices = Array.from({length: BUCKY_JOINT_COUNT}, () => new T.Matrix4());
     this.skinMatrices = pose;
     this.emote = emote;
@@ -388,14 +401,14 @@ export class Bucky {
     this._sharedAssets = false;
     this._disposed = false;
     this.ready = false;
-    this._needsShadowRefresh = false;
 
     this.mesh = new T.Mesh(this.geometry, surface);
     this.mesh.name = 'Bascom Hill · Bucky Badger';
     this.mesh.frustumCulled = false;
     this.mesh.visible = false;
-    this.mesh.layers.enable(1); // Cast real sun shadows onto Bascom Hill!
-    this.mesh.userData.depth = depth;
+
+    this.wiscSign = createWiscSign(light);
+    this.mesh.add(this.wiscSign.mesh);
 
     this.shadow = createBuckyShadow(light);
     this.shadow.mesh.visible = false;
@@ -405,9 +418,6 @@ export class Bucky {
     scene.add(this.group);
 
     this._proj = new T.Vector3();
-    this._shadowTimer = 0;
-    this._lastShadowX = this.brain.x;
-    this._lastShadowZ = this.brain.z;
     this.sleeping = false;
     this.syncVisuals(true);
 
@@ -422,7 +432,6 @@ export class Bucky {
         this.ready = true;
         this.mesh.visible = !this.sleeping;
         this.shadow.mesh.visible = !this.sleeping;
-        this._needsShadowRefresh = true;
         this.syncVisuals(true);
       }).catch(() => {});
     }
@@ -455,7 +464,8 @@ export class Bucky {
 
   headPosition(out = new T.Vector3()) {
     const b = this.brain;
-    const h = mix(2.12 + Math.max(0, b.pose.rootPos[1]), 1.12, b.pose.groundAlign);
+    const signLift = 0.36 * (b.pose.wiscSign || 0);
+    const h = mix(2.12 + Math.max(0, b.pose.rootPos[1]) + signLift, 1.12, b.pose.groundAlign);
     return out.set(b.x, b.y + h, b.z);
   }
 
@@ -499,39 +509,126 @@ export class Bucky {
       this.mesh.rotation.set(0, b.yaw, 0, 'YXZ');
     }
 
+    // Position & smoothly pop-in/out the 3D crimson-and-white Motion "W" sign during wiscPose
+    const signScale = b.pose.wiscSign || 0;
+    const signMesh = this.wiscSign.mesh;
+    const showSign = !this.sleeping && this.ready && signScale > 0.01;
+    signMesh.visible = showSign;
+    if (signScale > 0.01) {
+      _vLPaw.set(0, -0.06, 0).applyMatrix4(this.poseMatrices[JOINT_INDEX.lPaw]);
+      _vRPaw.set(0, -0.06, 0).applyMatrix4(this.poseMatrices[JOINT_INDEX.rPaw]);
+      const midX = (_vLPaw.x + _vRPaw.x) * 0.5;
+      const midY = (_vLPaw.y + _vRPaw.y) * 0.5;
+      const midZ = (_vLPaw.z + _vRPaw.z) * 0.5;
+      const tilt = Math.atan2(_vLPaw.y - _vRPaw.y, Math.max(0.15, _vLPaw.x - _vRPaw.x));
+      signMesh.position.set(midX, midY + 0.33, midZ + 0.02);
+      signMesh.rotation.set(-0.04, 0, tilt);
+      signMesh.scale.setScalar(signScale);
+    }
+
+    this.mesh.updateMatrix();
+
     if (conformShadow) {
       const {mesh, uniforms, segs} = this.shadow;
+      const sun = this.light?.sun || DEFAULT_SUN;
+      const sunY = Math.max(0.18, sun.y);
+      const ux = -sun.x / sunY;
+      const uz = -sun.z / sunY;
+      const worldMat = this.mesh.matrix;
+      const pm = this.poseMatrices;
+      const baseGroundY = b.y;
+
+      let minX = b.x - 0.35, maxX = b.x + 0.35;
+      let minZ = b.z - 0.35, maxZ = b.z + 0.35;
+      const expand = (wx, wz) => {
+        if (wx < minX) minX = wx;
+        if (wx > maxX) maxX = wx;
+        if (wz < minZ) minZ = wz;
+        if (wz > maxZ) maxZ = wz;
+      };
+
+      const worldPt = (out, jointIdx, lx, ly, lz) =>
+        out.set(lx, ly, lz).applyMatrix4(pm[jointIdx]).applyMatrix4(worldMat);
+
+      const projectXZ = (pt) => {
+        const h0 = Math.max(0, pt.y - baseGroundY);
+        const x0 = pt.x + h0 * ux;
+        const z0 = pt.z + h0 * uz;
+        const gAt = groundHeight(this.world, x0, z0);
+        const h = clamp(pt.y - gAt, 0, Math.max(0.12, h0 * 1.45));
+        const sx = pt.x + h * ux;
+        const sz = pt.z + h * uz;
+        expand(sx, sz);
+        return [sx, sz];
+      };
+
+      const setSeg = (slot, jA, ax, ay, az, jB, bx, by, bz) => {
+        worldPt(_vA, jA, ax, ay, az);
+        worldPt(_vB, jB, bx, by, bz);
+        const [pAx, pAz] = projectXZ(_vA);
+        const [pBx, pBz] = projectXZ(_vB);
+        uniforms.buckySegs.value[slot].set(pAx, pAz, pBx, pBz);
+      };
+
+      const J = JOINT_INDEX;
+      setSeg(0, J.torso, 0, 0.0, 0, J.torso, 0, 0.46, 0);
+      setSeg(1, J.head, 0, 0.18, 0.03, J.head, 0, 0.38, 0.02);
+      setSeg(2, J.lUpperArm, 0, -0.02, 0, J.lForearm, 0, 0, 0);
+      setSeg(3, J.lForearm, 0, 0, 0, J.lPaw, 0, -0.08, 0);
+      setSeg(4, J.rUpperArm, 0, -0.02, 0, J.rForearm, 0, 0, 0);
+      setSeg(5, J.rForearm, 0, 0, 0, J.rPaw, 0, -0.08, 0);
+      setSeg(6, J.lThigh, 0, -0.02, 0, J.lShin, 0, 0, 0);
+      setSeg(7, J.lShin, 0, 0, 0, J.lFoot, 0, -0.08, 0.02);
+      setSeg(8, J.rThigh, 0, -0.02, 0, J.rShin, 0, 0, 0);
+      setSeg(9, J.rShin, 0, 0, 0, J.rFoot, 0, -0.08, 0.02);
+
+      // Project the 3D Motion "W" sign into the ground shadow while active
+      uniforms.buckySignAlpha.value = showSign ? signScale : 0.0;
+      if (showSign) {
+        const sp = signMesh.position;
+        _vA.set(sp.x - 0.24 * signScale, sp.y, sp.z).applyMatrix4(worldMat);
+        _vB.set(sp.x + 0.24 * signScale, sp.y, sp.z).applyMatrix4(worldMat);
+        const [sAx, sAz] = projectXZ(_vA);
+        const [sBx, sBz] = projectXZ(_vB);
+        uniforms.buckySignSeg.value.set(sAx, sAz, sBx, sBz);
+      }
+
+      // Per-foot and per-paw ground contact AO (raised foot cleanly loses its contact AO)
+      const setContact = (slot, jIdx, lx, ly, lz, radius) => {
+        worldPt(_vA, jIdx, lx, ly, lz);
+        const gY = groundHeight(this.world, _vA.x, _vA.z);
+        const lift = Math.max(0, _vA.y - gY);
+        const alpha = clamp(1 - lift / 0.14);
+        uniforms.buckyContacts.value[slot].set(_vA.x, _vA.z, radius, alpha);
+        if (alpha > 0.02) expand(_vA.x, _vA.z);
+      };
+      setContact(0, J.lFoot, 0, -0.115, 0.035, 0.16);
+      setContact(1, J.rFoot, 0, -0.115, 0.035, 0.16);
+      setContact(2, J.lPaw, 0, -0.07, 0, 0.11);
+      setContact(3, J.rPaw, 0, -0.07, 0, 0.11);
+
+      const margin = 0.70;
+      const x0 = minX - margin, x1 = maxX + margin;
+      const z0 = minZ - margin, z1 = maxZ + margin;
       const posAttr = mesh.geometry.attributes.position;
-      const span = 2.1;
-      const half = span * 0.5;
-      const sin = Math.sin(b.yaw), cos = Math.cos(b.yaw);
-      const shiftZ = mix(0.0, 0.12, b.pose.groundAlign);
       let idx = 0;
       for (let r = 0; r <= segs; r++) {
-        const vz = -half + (r / segs) * span + shiftZ;
+        const wz = z0 + (r / segs) * (z1 - z0);
         for (let c = 0; c <= segs; c++) {
-          const vx = -half + (c / segs) * span;
-          const wx = b.x + vx * cos + vz * sin;
-          const wz = b.z - vx * sin + vz * cos;
-          const wy = groundHeight(this.world, wx, wz) + 0.018;
+          const wx = x0 + (c / segs) * (x1 - x0);
+          const wy = groundHeight(this.world, wx, wz) + 0.012;
           posAttr.setXYZ(idx++, wx, wy, wz);
         }
       }
       posAttr.needsUpdate = true;
-      const lift = Math.max(0, b.pose.rootPos[1]);
-      const scale = clamp(1 - lift * 0.75, 0.52, 1.0);
-      const rx = mix(0.46, 0.56, b.pose.groundAlign) * scale;
-      const rz = mix(0.42, 0.86, b.pose.groundAlign) * scale;
-      const alpha = mix(0.85, 1.0, b.pose.groundAlign) * clamp(1 - lift * 1.15, 0.35, 1.0);
-      uniforms.buckyShadow.value.set(rx, rz, alpha, 0);
     }
   }
 
   /**
-   * Advance Bucky's AI, animation, and shadow. Returns true if the world shadow map
-   * should refresh (throttled when close and moving on hardware GPUs).
+   * Advance Bucky's AI, animation, and 60-FPS articulated shadow.
+   * Always returns false (never triggers expensive static world shadow-map rebuilds).
    */
-  update(dt, viewerPos, playerInfo = null, software = false) {
+  update(dt, viewerPos, playerInfo = null) {
     const viewDist = dist(viewerPos.x, viewerPos.z, BASCOM_HOME.x, BASCOM_HOME.z);
     if (viewDist > BUCKY_SLEEP_RADIUS) {
       if (!this.sleeping) {
@@ -552,34 +649,19 @@ export class Bucky {
     }
     this.brain.update(dt, playerInfo);
     this.syncVisuals(true);
-
-    if (this._needsShadowRefresh) {
-      this._needsShadowRefresh = false;
-      return !software && viewDist < 80;
-    }
-
-    // Periodically refresh real sun shadow map when viewer is close to Bucky on hardware GPUs
-    if (!software && viewDist < 55) {
-      this._shadowTimer += dt;
-      const moved = dist(this.brain.x, this.brain.z, this._lastShadowX, this._lastShadowZ);
-      if (this._shadowTimer >= 0.22 && (moved > 0.08 || this.brain.state === 'pushups' || this.brain.state === 'jumpAround')) {
-        this._shadowTimer = 0;
-        this._lastShadowX = this.brain.x;
-        this._lastShadowZ = this.brain.z;
-        return true;
-      }
-    }
     return false;
   }
 
   stats() {
     const buckyTris = this.geometry.index ? this.geometry.index.count / 3 : (this.geometry.attributes.position?.count ?? 0) / 3;
     const shadowTris = this.shadow.mesh.geometry.index.count / 3;
+    const signTris = this.wiscSign.mesh.visible ? this.wiscSign.mesh.geometry.attributes.position.count / 3 : 0;
     return {
       triangles: Math.round(buckyTris),
       shadowTriangles: Math.round(shadowTris),
-      totalTriangles: Math.round(buckyTris + shadowTris),
-      drawCalls: 2
+      signTriangles: Math.round(signTris),
+      totalTriangles: Math.round(buckyTris + shadowTris + signTris),
+      drawCalls: 2 + (this.wiscSign.mesh.visible ? 1 : 0)
     };
   }
 
@@ -589,7 +671,8 @@ export class Bucky {
     if (!this._sharedAssets) this.geometry.dispose();
     this._placeholderMap.dispose();
     this.surface.dispose();
-    this.depth.dispose();
+    this.wiscSign.mesh.geometry.dispose();
+    this.wiscSign.mesh.material.dispose();
     this.shadow.mesh.geometry.dispose();
     this.shadow.mesh.material.dispose();
   }
