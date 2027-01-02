@@ -58,6 +58,7 @@ import {DronePilot} from './drone-pilot.js';
 import {defaultCharacter} from './characters.js';
 import {FrameGate} from './frame-gate.js';
 import {warmupShaders} from './shader-warmup.js';
+import {filmScale} from '../devtool/perf/film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
@@ -568,6 +569,9 @@ export class Runtime{
     const targetDPR=Math.max(devicePixelRatio||1,this.q===2&&!this.software?1.334:1.);
     let k=Math.min(targetDPR,density,Math.sqrt(pixels/(w*h)))*(auto&&!photo?this.scale:1);
     if(save)k=Math.min(3,Math.max(k,Math.min(2560/Math.max(w,h),Math.sqrt((this.compact?2.23e6:4.2e6)/(w*h)))));
+    if(profiling&&this.settings.film&&!this.software&&!this.compact){
+      k=filmScale(w,h,this.settings.filmHeight)
+    }
     const W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k));
     if(this.canvas.width!==W||this.canvas.height!==H){
       this.renderer.setSize(W,H,false);
@@ -593,6 +597,7 @@ export class Runtime{
     this.size(dt,photo,save,force);
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
+    if(profiling&&!this.native)this.optics.film=this.settings.film&&!this.software&&!this.compact;
     this.optics.lens=photo?this.focus:null;
     this.optics.capturing=save;this.optics.photo=photo;
     this.optics.autoAA=q===0&&!this.software&&this.settings.quality==='auto';

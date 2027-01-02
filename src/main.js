@@ -1,6 +1,7 @@
 import {initAnalytics,track} from './posthog.js';
 import './style.css';
 import './hud.css';
+import {FilmClock,filmHeight} from '../devtool/perf/film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './bug-report.css';
@@ -134,6 +135,15 @@ const settings={
   otelEnabled:profiling&&(linkOtelOn||(!linkOtelOff&&savedOtelEnabled)),
   otelEndpoint:savedOtelEndpoint
 };
+// Film is a local session choice. Keep it out of saves and guest defaults.
+const filmClock=profiling?new FilmClock():null;
+if(profiling){
+  Object.defineProperties(settings,{
+    film:{value:link.get('quality')==='film',writable:true},
+    filmHeight:{value:filmHeight(link.get('filmHeight'))}
+  });
+  if(settings.film)settings.quality='2'
+}
 const climate=new ClimateSession(settings,()=>updateScenery());
 // Which of the two baked lights suits the sun. Invitations and older saves use it.
 settings.afternoon=climate.read().afternoon;
@@ -1449,6 +1459,10 @@ function update(){
     queued=requestAnimationFrame(update);
     return
   }
+  if(profiling&&settings.film&&view==='game'&&!filmClock.ready(document.timeline.currentTime??now)){
+    queued=requestAnimationFrame(update);
+    return
+  }
   banners?.follow(game.stream);
   if(view==='photo'){
     const rayChanged=photoSession.field!==game.rays.generation;
@@ -1847,7 +1861,14 @@ panel.addEventListener('change',e=>{
     settings.rays=savedRays=e.target.value;persist();game?.apply()
   }
   if(e.target.id==='quality'){
-    settings.quality=savedQuality=e.target.value;persist();game?.apply();rayOptions()
+    if(profiling){
+      settings.film=e.target.value==='film';
+      filmClock.reset();
+      game?.perf?.resetPacing()
+    }
+    if(profiling&&settings.film)settings.quality='2';
+    else settings.quality=savedQuality=e.target.value;
+    persist();game?.apply();rayOptions()
   }
   if(e.target.id==='otel-endpoint'){
     const clean=localOtlp(e.target.value);

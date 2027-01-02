@@ -1475,7 +1475,8 @@ export class PerfProbe{
         :latestSpike.tag==='gpu'?'gpu':'cpu';
       return {text:`Stutter · ${latestSpike.title} (${fmtMs(latestSpike.dt)} ms)`,cls};
     }
-    if(this.hasGpuSample&&this.emaGpu.total>14&&this.emaGpu.total>=this.emaCpu.total){
+    const film=this.runtime.settings?.film;
+    if(this.hasGpuSample&&this.emaGpu.total>(film?1000/30:14)&&this.emaGpu.total>=this.emaCpu.total){
       if(this.hasGpuPerPass){
         let top=PASS_DEFS[0],best=0;
         for(const p of PASS_DEFS){if(this.emaGpu[p.id]>best){best=this.emaGpu[p.id];top=p}}
@@ -1483,12 +1484,13 @@ export class PerfProbe{
       }
       return {text:`GPU busy · ${fmtMs(this.emaGpu.total)} ms`,cls:'gpu'};
     }
-    if(this.emaCpu.total>13){
+    if(this.emaCpu.total>(film?1000/30:13)){
       let top=CPU_DEFS[0],best=0;
       for(const c of CPU_DEFS){if(this.emaCpu[c.id]>best){best=this.emaCpu[c.id];top=c}}
       return {text:`CPU busy · ${top.label} (${fmtMs(best)} ms)`,cls:'cpu'};
     }
-    if(avgDt>21&&!this.hasGpuSample&&this.emaCpu.total<avgDt*.55){
+    if(film&&avgDt>34.5)return {text:`Below target · ${fmtMs(avgDt)} ms per frame`,cls:'stream'};
+    if(!film&&avgDt>21&&!this.hasGpuSample&&this.emaCpu.total<avgDt*.55){
       return {text:`GPU busy · ${fmtMs(avgDt)} ms`,cls:'gpu'};
     }
     if(p95Dt>Math.max(24,this.baselineMs*1.6)){

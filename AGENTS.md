@@ -42,3 +42,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
 
 - Team map positions are game coordinates only. Public Campus clients advertise support with `?teamMap=1`. Keep this team-only feed separate from nearby avatars, collision and voice. Check `node tests/team-bearings.mjs` and the Go team tests when changing it.
+
+## Film
+
+Keep Film behind the development/performance build gate in `devtool/perf/enabled.js`. Check `node tests/film-pacing.mjs` and see `devtool/perf/README.md` for capture measurements. Ordinary builds must ignore Film in URLs and saves.
