@@ -1,8 +1,11 @@
 package main
 
 import (
+	"bytes"
+	"github.com/gorilla/websocket"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"testing"
 	"time"
 )
@@ -78,4 +81,61 @@ func TestCampusMapHealth(t *testing.T) {
 			t.Fatal("missing public capability announcement")
 		}
 	}
+}
+
+// A client requesting just one of the two features must not be listed,
+// even when its first movement and the initial roster arrive in one tick.
+func TestCampusMapHandshake(t *testing.T) {
+	w := &world{players: make(map[*player]struct{})}
+	s := httptest.NewServer(w.handler(4, "https://game.example"))
+	defer s.Close()
+	var viewer *websocket.Conn
+	for i, query := range []string{"", "?roster=1", "?campusMap=1", "?roster=1&teamMap=1&campusMap=1"} {
+		c, _, err := websocket.DefaultDialer.Dial("ws"+strings.TrimPrefix(s.URL, "http")+path+query, http.Header{"Origin": {"https://game.example"}})
+		if err != nil {
+			t.Fatal(err)
+		}
+		defer c.Close()
+		if err := c.WriteJSON(pose(1, i*30000, 0, 0)); err != nil {
+			t.Fatal(err)
+		}
+		viewer = c
+	}
+	until := time.Now().Add(3 * time.Second)
+	for {
+		w.mu.Lock()
+		ready := 0
+		for p := range w.players {
+			if p.seq > 0 {
+				ready++
+			}
+		}
+		w.mu.Unlock()
+		if ready == 4 {
+			break
+		}
+		if time.Now().After(until) {
+			t.Fatal("missing local movement frames")
+		}
+		time.Sleep(time.Millisecond)
+	}
+	w.broadcast(time.Now())
+	viewer.SetReadDeadline(until)
+	var snapshot struct{ Self, Online int }
+	if err := viewer.ReadJSON(&snapshot); err != nil || snapshot.Self != 4 || snapshot.Online != 4 {
+		t.Fatalf("first packet %+v %v", snapshot, err)
+	}
+	for i := 0; i < 2; i++ {
+		_, data, err := viewer.ReadMessage()
+		if err != nil {
+			t.Fatal(err)
+		}
+		if bytes.HasPrefix(data, []byte(`{"campusMap":`)) {
+			if string(data) != `{"campusMap":[[4,90000,0]]}` {
+				t.Fatalf("unexpected shared players: %s", data)
+			}
+			return
+		}
+	}
+	t.Fatal("missing authorized map")
 }
