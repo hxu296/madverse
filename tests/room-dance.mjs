@@ -54,7 +54,7 @@ for(const {id} of CHARACTERS){
       assert([...actor.u.pose.value,...actor.visitor.pose].every(m=>m.elements.every(Number.isFinite)));
       assert.equal(actor.mesh.position.length(),0,'root must stay still');
       const wrist=sides.map(s=>point(m[s+'fore'],.279)),hip=point(m.body);
-      height=Math.max(height,...wrist.map(p=>p.y));
+      height=Math.max(height,...wrist.map(p=>p.y-point(m.head).y));
       twist=Math.max(twist,Math.abs(m.body.elements[8]));
       x=Math.max(x,Math.abs(hip.x));
       if(last){
@@ -99,7 +99,7 @@ for(const {id} of CHARACTERS){
     }
     if(kind==='step')assert(x>.20,'lateral weight transfer');
     if(kind==='twist')assert(twist>.4,'counter-rotation');
-    if(kind==='groove')assert(height>1.9,'hands overhead');
+    if(kind==='groove')assert(height>.23,'wrist rises to the crown');
     settings.reduce=true;
     fresh(kind);
     const still=draw(1800),hold=point(still.matrices.body);
@@ -146,7 +146,8 @@ assert.equal(danceBeat(old,true,false,start+DANCE_MS),0);
 for(const event of [{forward:1.2},{x:.4},{mode:'bike'},{mode:'kayak'},{mode:'recumbent'},
   {piloting:{x:0,y:6,z:4}},{fishing:{dx:2,dz:-13,dy:-.8,pitch:16,tension:.1}}]){
   fresh('groove');
-  assert(point(draw(1800).matrices.rfore,.279).y>1.82);
+  const {rfore,head}=draw(1800).matrices;
+  assert(point(rfore,.279).y>point(head).y+.18);
   draw(1840,event);
   assert.equal(danceBeat(peer.dance,true,false,start+1900),0);
   assert(point(draw(2000).matrices.rfore,.279).y<1.12,'interrupted dance resumed')

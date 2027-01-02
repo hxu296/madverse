@@ -23,6 +23,7 @@ export function crewMember(light,seat){
 }
 const V=T.Vector3;
 const forearmTurn=new T.Matrix4();
+const WAVE_SECONDS=1.87;
 const smooth=t=>clamp(t)**2*(3-2*clamp(t));
 const breath=actor=>actor.u.motion.value.y;
 function hand(actor,side,position,swivel=0){
@@ -33,14 +34,15 @@ function hand(actor,side,position,swivel=0){
 }
 function wave(actor,seconds){
   actor.wave=0;
-  if(seconds<0||seconds>=1.87)return;
+  if(seconds<0||seconds>=WAVE_SECONDS)return;
   // One hand leaves the bars. For a standard bicycle front and rear
   // are wheel transforms, so the gesture must leave them alone.
   const shoulder=shoulderPoint(actor,1,actor.style,breath(actor));
-  const swing=.36*Math.sin(13.7*seconds);
+  const amount=smooth(seconds/.36)*smooth((WAVE_SECONDS-seconds)/.38);
+  // Lift before the first wave and let the oscillation settle into the lowering arm.
+  const swing=.34*amount*Math.sin(11.5*(seconds-.27));
   const target=shoulder.add(new V(.248+.279*Math.sin(swing),-.118+.279*Math.cos(swing),.13));
   const before=new V(0,.279,0).applyMatrix4(actor.matrices.rfore);
-  const amount=smooth(seconds/.29)*smooth((1.87-seconds)/.31);
   actor.wave=amount;
   hand(actor,1,before.lerp(target,amount),.89*amount);
   // Turning the palm forward at the wrist alone would wring the cuff.
@@ -197,7 +199,12 @@ export class Company{
     // Honor Company.draw's 12/6 close-peer crowd budget: only promote to the
     // high-poly Hero mesh when quality > 0 (within close budget and range).
     const heroAsset=quality>0&&!s.ownEyes?selectHeroAsset(this.game.light,character,d,!!r.actor.hero):null;
-    const targetSource=heroAsset||actor.crowdSource;
+    // Finishing an emote on the same mesh avoids a silhouette pop if its
+    // more detailed version arrives after the gesture has already started.
+    const gesturing=!!beat||(since>=0&&since<WAVE_SECONDS);
+    const holdCrowd=r.gesturing&&gesturing&&actor.source===actor.crowdSource;
+    const targetSource=(!holdCrowd&&heroAsset)||actor.crowdSource;
+    r.gesturing=gesturing;
     if(targetSource&&actor.source!==targetSource){
       this.people.swapSource(actor,targetSource,quality);
       if(this.game.interior)indoorVisitor(actor)

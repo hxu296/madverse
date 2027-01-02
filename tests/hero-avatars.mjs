@@ -258,6 +258,41 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
       }
     }
   }
+  // A slow detail download must not change the mesh during a wave.
+  const mixed=new T.Matrix4();
+  for(const [i,id] of updated.entries()){
+    const key=PAIRED[id],hero=heroes.get(key),crowd=crowdModels.get(id);
+    const peer={id:'gesture-'+id,name:id,seat:i,character:id};
+    const pose={mode:'walk',x:0,z:0,y:0,yaw:180,forward:0,side:0,interior:0,character:id};
+    const gesture=(since,time)=>{
+      company.begin();
+      company.draw(peer,pose,since,time,.016,3,2);
+      company.end();
+      return company.records.get(peer.id).actor;
+    };
+    heroes.delete(key);
+    assert.equal(gesture(.12,2).source,crowd);
+    heroes.set(key,hero);
+    assert.equal(gesture(.84,2.72).source,crowd,'detail arrived mid-wave');
+    assert.equal(gesture(Infinity,4).source,hero,'detail appears after the wave');
+    for(const [asset,library] of [[hero,heroes],[crowd,new Map()]]){
+      light.heroVisitors=library;
+      peer.dance={kind:'groove',started:performance.now()-1840};
+      for(let elapsed=600;elapsed<=4000;elapsed+=40){
+        peer.dance.started=performance.now()-elapsed;
+        const dancer=gesture(Infinity,5+elapsed/1000);
+        assert.equal(dancer.source,asset);
+        const skin=dancer.visitor.pose;
+        for(const upper of [6,11]){
+          for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
+          assert(mixed.determinant()>.26,`${id} sleeve collapses during overhead lift`);
+        }
+      }
+      delete peer.dance;
+      gesture(Infinity,10);
+    }
+    light.heroVisitors=heroes;
+  }
   company.dispose();
 }
 

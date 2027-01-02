@@ -1,6 +1,6 @@
 // Original eight-count gestures. Time starts on receipt in this browser.
 // The same standing rig is used by the local view and nearby players.
-import {Matrix4,Vector3} from 'three';
+import {Matrix4,Quaternion,Vector3} from 'three';
 import {danceMs as DANCE_MS} from './presence.js';
 import {clamp,mix} from './geo.js';
 import {reachTarget,shoulderPoint} from './people.js';
@@ -42,7 +42,22 @@ const sides=[['l',-1],['r',1]];
 const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
 const center=new Vector3(),elbow=new Vector3();
-const turn=new Matrix4(),wrist=new Matrix4();
+const turn=new Matrix4(),wrist=new Matrix4(),armBasis=new Matrix4();
+const armAcross=new Vector3(),armAlong=new Vector3(),armBack=new Vector3();
+const back=new Vector3(0,0,-1);
+const fromArm=new Quaternion(),toArm=new Quaternion();
+
+// Raise the arm out from the shoulder before moving it overhead. Rolling
+// around a forward swing through the full arc pinches the upper sleeve.
+function liftLimb(bone,joint,x,y,z,amount){
+  armAlong.set(x,y,z).normalize();
+  armAcross.crossVectors(armAlong,back).normalize();
+  armBack.crossVectors(armAcross,armAlong);
+  armBasis.makeBasis(armAcross,armAlong,armBack).premultiply(turn);
+  fromArm.setFromRotationMatrix(bone);
+  toArm.setFromRotationMatrix(armBasis);
+  bone.makeRotationFromQuaternion(fromArm.slerp(toArm,amount)).setPosition(joint)
+}
 
 function stepSpace(dir,e,w){
   // A ledge under either landing turns this count into a tap in place.
@@ -195,12 +210,15 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       bend=1.93+.43*side*sin(phase-.47);across=-.341+.205*side*pulse;
       palm=.428+.22*side*pulse
     }else{
-      // The shoulders lead. The wrists trail slightly behind each accent.
+      // The forearms trail the upper arms and alternate overhead.
       const lead=.5-.5*cos(phase+.236*side);
       const lift=ease((b-.09)/.97)*ease((7.97-b)/1.13)*(.53+.41*lead+.084*side*sin(half));
-      up=.313+2.286*lift;out=.49-.172*lift;
-      bend=1.821+1.247*lift-.135*sin(phase);across=-.158+.147*side*sin(half-.49);
-      palm=.45+.81*lift
+      const follow=sin(phase-.42);
+      liftLimb(arm,shoulder,side*(.66+.12*lift),-.52+.89*lift,.24+.12*lift,amount);
+      liftLimb(fore,elbow.set(0,.31,0).applyMatrix4(arm),
+        side*(.12-.16*lift+.15*follow),.34+1.14*lift,.46-.32*lift,amount);
+      hand.copy(fore).multiply(wrist.makeRotationY(side*(.30+.52*lift)*amount));
+      continue
     }
     // Keep fingertips clear of pockets as the elbows leave the hips.
     swing(arm,shoulder,up,side*(out+.33*(1-amount)),amount,turn);
