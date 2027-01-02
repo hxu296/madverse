@@ -38,3 +38,5 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - Keep the same-job JS fallback and compare its output against Rust. Rebuild checked-in binaries with `node scripts/build-walk-wasm.mjs` (client), `node scripts/build-terrain-wasm.mjs` (district worker) or `node scripts/build-atlas-wasm.mjs` (texture sheets) using Rust with the `wasm32-unknown-unknown` target.
 - Run the matching `tests/*-wasm.mjs` checks. For CPU comparisons use `CHROME=/path/to/chromium node devtool/wasm/browser-replay.mjs`. Distinguish these measurements from in-game frame rates.
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
+
+- Team map positions are game coordinates only. Public Campus clients advertise support with `?teamMap=1`. Keep this team-only feed separate from nearby avatars, collision and voice. Check `node tests/team-bearings.mjs` and the Go team tests when changing it.

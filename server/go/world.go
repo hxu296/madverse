@@ -63,6 +63,7 @@ type player struct {
 	team              *team
 	voiceScope        string
 	nextTeamInvite    time.Time
+	teamMap           bool
 	binEnabled        bool
 	binNeedFull       bool
 	binLen            int
@@ -452,6 +453,9 @@ func (w *world) broadcast(now time.Time) {
 	for p := range w.players {
 		if p.seq == 0 {
 			continue
+		}
+		if p.teamMap && p.team != nil && w.tickSeq%2 == 0 {
+			w.sendTeamPositionsLocked(p, now)
 		}
 		near := p.nearest(w.grid, w.scratch, &w.hunt, limit)
 		hunt := w.hunt.view(p, now)

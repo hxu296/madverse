@@ -15,7 +15,7 @@ try{
   for(const p of [game,other]){
     p.setDefaultTimeout(90000);
     p.on('pageerror',e=>{errors.push(e.message);console.error(e.message)});
-    p.on('websocket',ws=>{if(ws.url().endsWith('/api/world/v1'))sockets.push(ws)})
+    p.on('websocket',ws=>{if(new URL(ws.url()).pathname==='/api/world/v1')sockets.push(ws)})
   }
   await game.goto(new URL('?quality=performance&rt=off&start=terrace&mode=walk',url).href);
   const chatButton=game.locator('[data-do="chat"]');
@@ -226,7 +226,7 @@ try{
   await game.click('#panel[open][data-name="pause"] [data-do="home"]');
   await game.goto(new URL('?quality=performance&rt=off&start=lakeview-lounge&inside=union&mode=walk',url).href);
   await game.waitForSelector('#play-online:enabled');
-  await game.routeWebSocket('**/api/world/v1',ws=>ws.close({code:1011}));
+  await game.routeWebSocket(u=>u.pathname==='/api/world/v1',ws=>ws.close({code:1011}));
   await game.click('#play-online');
   await confirm.click();
   await game.waitForSelector('#play-online:disabled');

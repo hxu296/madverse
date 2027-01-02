@@ -134,6 +134,13 @@ func (w *world) handler(limit int, origins string) http.Handler {
 			return
 		}
 		defer w.leave(p)
+		// Legacy clients disconnect on unknown team events. The query only
+		// advertises decoding support. Membership always comes from the server.
+		if r.URL.Query().Get("teamMap") == "1" {
+			w.mu.Lock()
+			p.teamMap = true
+			w.mu.Unlock()
+		}
 		start := time.Now()
 		w.diag.record("join", 1)
 		slog.Debug("world_join", "session", p.id)

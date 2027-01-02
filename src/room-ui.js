@@ -232,6 +232,7 @@ export class Friends{
     const callbacks={read:()=>forFriends(this.read()),change:room=>this.changed(room)};
     this.room=code?new FriendRoom({...callbacks,code,endpoint:this.endpoint,direct}):
       new World({...callbacks,endpoint:this.worldEndpoint});
+    this.room.onTeamMap=()=>this.updateMap(performance.now());
     this.lastStatus=this.room.status;
     if(this.room.public){
       this.chat=new WorldChat(this.room);
@@ -329,6 +330,11 @@ export class Friends{
     if(this.view()==='game')this.toast('Near '+p.name,2100,'Navigation')
   }
   voiceChanged(){
+    const key=[...this.voice.teamMembers.keys()].join(',');
+    if(this.teamKey!==key&&this.room){
+      this.teamKey=key;
+      this.updateMap(performance.now())
+    }
     this.voiceHud?.render();
     if(this.open)this.refresh()
   }
@@ -554,12 +560,21 @@ export class Friends{
     return list
   }
   updateMap(now){
-    const peers=[];
-    for(const [id,p] of this.room?.peers||[]){
+    const room=this.room,peers=[],team=[];
+    for(const [id,p] of room?.peers||[]){
       const s=p.motion.read(now,this.game.interior??this.game.outdoorChairs);
-      if(s&&p.age<19000&&!disguised(this.room.hunt,id))peers.push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw})
+      if(!s||p.age>=19000||disguised(room.hunt,id))continue;
+      const mate=room.status==='live'&&this.voice.isTeammate(id);
+      (mate?team:peers).push({id,name:p.name,color:p.color,x:s.x,z:s.z,yaw:s.yaw,team:mate})
     }
-    this.atlas.setPeers?.(peers)
+    // The far feed never enters room.peers, voice, collisions or the avatar renderer.
+    // Prefer interpolated nearby poses. A team member gets exactly one pin.
+    if(room?.status==='live')for(const [id,s] of room.teamPositions||[]){
+      if(!this.voice.isTeammate(id)||disguised(room.hunt,id)||team.some(p=>p.id===id))continue;
+      team.push({id,...s,name:this.voice.teamMembers.get(id).name,color:worldIdentity(+id).color,team:true})
+    }
+    this.teamPins=team;
+    this.atlas.setPeers?.(team.length?team.concat(peers):peers)
   }
   projectChat(labels,camera,photo){
     if(!this.chat)return;
@@ -673,6 +688,7 @@ export class Friends{
     for(const {label} of this.records.values())label.remove();
     this.records.clear();
     this.company?.dispose();this.company=null;
+    this.teamPins=[];
     this.atlas.setPeers?.([])
   }
   leave(){

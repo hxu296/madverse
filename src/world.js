@@ -197,6 +197,11 @@ function validTeamEvent(data){
   if(data.teamEvent==='inviteResult'){
     return positive(data.target)&&TEAM_RESULTS.has(data.status)
   }
+  if(data.teamEvent==='positions'){
+    return positive(data.teamId)&&Array.isArray(data.points)&&data.points.length<=7&&
+      data.points.every(p=>Array.isArray(p)&&p.length===4&&p.every(Number.isSafeInteger)&&
+        positive(p[0])&&p[1]>=-358400&&p[1]<=179200&&p[2]>=-179200&&p[2]<=128000&&p[3]>=0&&p[3]<3600)
+  }
   if(data.teamEvent==='state'){
     return Number.isSafeInteger(data.teamId)&&data.teamId>=0&&
       (data.scope==='team'||data.scope==='all')&&
@@ -219,6 +224,9 @@ export class World{
   voiceListening=false;
   voiceSent=false;
   teamSupported=false;
+  teamPositions=new Map();
+  mapTeamId=0;
+  mapMembers=new Set();
   binSupported=false;
   binSent=false;
   constructor({endpoint,read,change}){
@@ -233,7 +241,11 @@ export class World{
   }
   connect(){
     let ws;
-    try{ws=this.socket=new WebSocket(this.endpoint)}
+    try{
+      const url=new URL(this.endpoint);
+      url.searchParams.set('teamMap','1');
+      ws=this.socket=new WebSocket(url.href)
+    }
     catch{this.retry();return}
     ws.binaryType='arraybuffer';
     this.previous=null;
@@ -336,7 +348,26 @@ export class World{
       });
       return
     }
+    if(data.teamEvent==='positions'){
+      if(data.teamId!==this.mapTeamId||this.status!=='live')return;
+      this.teamPositions.clear();
+      for(const [seat,x,z,yaw] of data.points){
+        if(this.mapMembers.has(seat)&&String(seat)!==this.id)this.teamPositions.set(String(seat),{x:x/100,z:z/100,yaw:yaw/10})
+      }
+      // A stalled location stream must not leave stale pins on an open map.
+      clearTimeout(this.mapExpiry);
+      this.mapExpiry=setTimeout(()=>{
+        this.teamPositions.clear();
+        this.onTeamMap?.()
+      },3000);
+      this.onTeamMap?.();
+      return
+    }
     if(data.teamEvent==='state'){
+      clearTimeout(this.mapExpiry);
+      this.mapTeamId=data.teamId;
+      this.mapMembers=new Set(data.members.map(m=>m.id));
+      this.teamPositions.clear();
       this.onTeamEvent?.({
         teamEvent:'state',
         teamId:data.teamId,
@@ -519,6 +550,9 @@ export class World{
     this.hotdog=null;this.hotdogSupported=false;
     this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
     this.teamSupported=false;
+    clearTimeout(this.mapExpiry);
+    if(this.mapTeamId)this.onTeamEvent?.({teamEvent:'state',teamId:0,scope:'team',members:[]});
+    this.mapTeamId=0;this.mapMembers.clear();this.teamPositions.clear();
     this.binSupported=false;this.binSent=false;
     this.id=this.seat=undefined
   }
