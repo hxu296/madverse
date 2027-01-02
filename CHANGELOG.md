@@ -61,6 +61,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ### Fixed
 - Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
+- Restore the developer Lighting Lab build and its WebGPU material and color grading views (#582).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
 - Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. Long lists keep your place when players join or leave. This needs the updated public server and clients (#576).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
