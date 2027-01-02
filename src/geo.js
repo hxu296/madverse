@@ -276,7 +276,7 @@ export class Campus {
       if(b[0]===larkId){
         const p=b[6][0],{front,side,column}=larkCorner(p);
         b.groundRings=[[...p.slice(0,2),...front,...side,...p.slice(4)]];
-        this.circle(...column,columnRadius,'building')
+        this.circle(...column,columnRadius)
       }
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
       if(b[0]===-21128419)this.stadiumField=b[6][1];

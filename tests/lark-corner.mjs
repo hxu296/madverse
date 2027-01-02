@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import {Campus} from '../src/geo.js';
+import {patches} from '../src/lamp-gi.js';
 import {Batch} from '../src/mesh.js';
 import {building} from '../src/architecture.js';
 import {LETTERS,LOUVRES} from '../src/landmark-surfaces.js';
@@ -13,7 +14,8 @@ const load=name=>gunzipSync(readFileSync(new URL('../public/world/'+name+'.gz',i
 const h=load('height'),world=new Campus(JSON.parse(load('campus')),new Int16Array(h.buffer,h.byteOffset,h.length/2));
 const b=world.buildings.find(o=>o[0]===larkId),p=b[6][0];
 const {column,front,side}=larkCorner(p);
-assert.equal(world.collide(...column,.2),'building');
+assert.equal(world.collide(...column,.2),'object');
+assert.doesNotThrow(()=>patches(world,{x:column[0],z:column[1]}),'lamp rays pass the column');
 const glass=front.map((v,i)=>(v+side[i])/2);
 assert.equal(world.collide(...glass,.2),'building');
 assert.equal(world.collide(...glass.map((v,i)=>(v+column[i])/2),.28),null);
