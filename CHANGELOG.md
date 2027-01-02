@@ -25,6 +25,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
 - Meet Bucky on the Memorial Union Terrace landing below the lake-facing doors, or visit him on Bascom Hill as before (#521).
 - **Parked / unmanned vehicle radio PA playback:** Exiting a vehicle while Vehicle Radio PA is active now keeps music playing and broadcasting spatially from the parked vehicle's position — **Hot Dog Mobile (50 m)** on both Friend Rooms and Public Campus servers advertising `parkedRadio` (keeping its default jingle muted while stopping on takeover, idle return, or 5-minute expiry), and **cars & motorcycles (5 m)** in Friend Rooms (anchored to the parked vehicle center and stopping if a shared car is released; Public Campus cars/motorcycles and older `#514` servers return to private on exit). Local audio attenuates and pans by distance as the owner walks away, with a persistent PA button to control or stop playback on foot.
+- Follow the planted paths through the Botany Garden, cross the pond on a wooden footbridge and step into the gazebo beside it (#532).
 - Look into the Chazen lobby from East Campus Mall to see three original Lake Mendota studies (#547).
 - See teammates on the campus map and compass even when far apart or muted (#555).
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.
@@ -52,6 +53,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Fixed
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
+- Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).
 - Bucky poses with a hand W before lifting the sign, and his sweater stripes follow his sleeves during push-ups (#544).
 - Smooth the Lakeshore Path at Goodspeed Pier, both Hasler Lab routes and the Willow Creek bridge, and clear low branches from the cycling lane (#533).
 - Level the Temin Lakeshore Path beside Tong Family Marina so walkers and cyclists no longer drop into gaps along the wooden boardwalk (#520).
