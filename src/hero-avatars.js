@@ -1,3 +1,5 @@
+import {profiling} from '../devtool/perf/enabled.js';
+import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {asset,imageFromBlob} from './game-assets.js';
 
@@ -148,6 +150,11 @@ export async function loadCrowdAvatars(){
   return models.filter(Boolean)
 }
 
+export async function warmFilmAvatars(library){
+  if(library)await Promise.all(Object.values(PROFILE_MODELS).map(key=>library.request(key)));
+  return library
+}
+
 class HeroLibrary extends Map{
   constructor(compact){
     super();
@@ -157,7 +164,7 @@ class HeroLibrary extends Map{
   request(key){
     if(this.compact||this.requested.has(key))return;
     this.requested.add(key);
-    readAvatar(key).then(model=>this.set(key,model)).catch(e=>{
+    return readAvatar(key).then(model=>this.set(key,model)).catch(e=>{
       console.warn('Could not load detailed avatar',key,e?.message||e);
     })
   }
@@ -204,7 +211,7 @@ export function heroKeyForCharacter(characterId){
 
 export function selectHeroAsset(light,characterId,distance,currentlyHero=false){
   const heroes=light?.heroVisitors;
-  const threshold=currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
+  const threshold=profiling&&light?.film?filmModels.hero+(currentlyHero?4:0):currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
   if(!heroes||!(distance<threshold))return null;
   const key=heroKeyForCharacter(characterId);
   if(!key)return null;

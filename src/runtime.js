@@ -34,7 +34,7 @@ import {Roadside} from './roadside.js';
 import {ParkBridge} from './park-bridge.js';
 import {Wayfinding} from './wayfinding.js';
 import {loadVisitors} from './visitor-library.js';
-import {loadHeroAvatars} from './hero-avatars.js';
+import {loadHeroAvatars,warmFilmAvatars} from './hero-avatars.js';
 import {CampusLife} from './life.js';
 import {RayWorld} from './ray-world.js';
 import {Optics} from './optics.js';
@@ -143,6 +143,7 @@ export class Runtime{
     // when deviceMemory is unavailable. Larger hardware uses full atlases.
     const ram=navigator.deviceMemory||4;
     const compact=this.compact=phone&&(ram<=4||this.software)||(ram<=2&&this.q===0);
+    const film=profiling&&this.settings.film&&!compact&&!this.software;
     const afternoon=!!this.settings.afternoon;
     const params=new URLSearchParams(location.search);
     this.textureWorker=params.get('textures')==='sync'?null:textureURL;
@@ -169,8 +170,8 @@ export class Runtime{
             .then(details=>({details,isCompact:true}))
             .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
         : Promise.resolve(null),
-      inside?visitorsPromise:Promise.resolve(null),
-      inside?heroPromise:Promise.resolve(null),
+      inside||film?visitorsPromise:Promise.resolve(null),
+      film?heroPromise.then(warmFilmAvatars):inside?heroPromise:Promise.resolve(null),
       getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
@@ -252,6 +253,7 @@ export class Runtime{
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
+    if(profiling)light.film=!!this.settings.film&&!this.compact&&!this.software;
     this.spray=createSpray(this.scene,light);
     this.fireworks=createFireworks(this.scene,light,this.audio);
     plantMaterials(light);
@@ -434,6 +436,17 @@ export class Runtime{
   apply(){
     this.scale=1;this.average=0;this.frame=0;
     const q=this.quality();
+    // High and Film share q=2. Refresh just the affected rings when
+    // switching between them, keeping resident cells for the crossfade.
+    if(profiling&&this.light){
+      const film=!!this.settings.film&&!this.compact&&!this.software;
+      if(film!==this.light.film){
+        this.light.film=film;
+        if(film)this.ensureHeroAvatars().then(warmFilmAvatars);
+        if(this.stream&&q===this.q)this.stream.lastX=Infinity;
+        this.rays.invalidate();this.force=true
+      }
+    }
     if(q!==this.q){
       if(q===2&&this._needsFullDetails)this.ensureFullDetails();
       this.stream?.setQuality(q);
