@@ -46,6 +46,9 @@ try{
 }finally{globalThis.fetch=real}
 if(process.argv.includes('--node'))process.exit(0);
 const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+// This fixture interrupts the daylight atlas. Live Madison time may
+// select the afternoon atlas instead, depending on when the test runs.
+url.searchParams.set('light','noon');
 url.searchParams.set('quality','performance');
 url.searchParams.set('rt','off');
 url.searchParams.set('start','rathskeller');
