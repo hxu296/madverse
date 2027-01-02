@@ -9,7 +9,7 @@ import {common,material} from './light.js';
 import {buildHorizon,shoreField} from './horizon.js';
 import {waterline} from './waterfront.js';
 import {depthGrid} from './mendota-depth.js';
-import {WINTER_LIBERTY} from './winter-lake.js';
+import {WINTER_LIBERTY} from './winter-lake-site.js';
 
 function bathymetry(){
   const {data,width,height,left,top,step}=depthGrid();

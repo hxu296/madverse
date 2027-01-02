@@ -6,7 +6,7 @@ import {lampTexture,paintLamps} from './lamp-field.js';
 import {NightGlow} from './night-glow.js';
 import {litLenses} from './signals.js';
 import {alumniParkSpots,alumniPoleLights} from './alumni-park-site.js';
-import {WINTER_LAKE_LIGHTS} from './winter-lake.js';
+import {WINTER_LAKE_LIGHTS} from './winter-lake-site.js';
 
 const STRIDE=9,GLOW_RANGE=230,SIGNAL_RANGE=170,BEAM_RANGE=95;
 const WARM=[1,.76,.47],WHITE=[1,.94,.82],TAIL=[1,.1,.05];

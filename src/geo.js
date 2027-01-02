@@ -39,7 +39,7 @@ import {hillWalks} from './hill-paths.js';
 import {marinaGrade} from './marina-grade.js';
 import {gradeTemin} from './temin-grade.js';
 import {preparePiers,pierLayout,waterfrontHeight,swim,isShore} from './waterfront.js';
-import {registerWinterCollisions} from './winter-lake.js';
+import {registerWinterCollisions} from './winter-lake-site.js';
 import {WaterAccess,berthRadius,paddleRadius} from './water-access.js';
 /** Local coordinates are meters east (x) and south (z) of 43.077 N, 89.4 W.
  * Heights are relative to Lake Mendota. Rings are flat [x,z,x,z,…] arrays. */

@@ -4,7 +4,7 @@ import {closest,contains,inPolygon} from './geo.js';
 import {isAfloat} from './sailing-rules.js';
 import {waterline,stepRun,west} from './waterfront.js';
 import {fishingStops} from './fishing-trip.js';
-import {WINTER_CARNIVAL_CENTER} from './winter-lake.js';
+import {WINTER_CARNIVAL_CENTER} from './winter-lake-site.js';
 
 export const WATER_MODE_RANGE=150;
 export const WATER_MODE_HIDE=160;

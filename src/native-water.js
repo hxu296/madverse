@@ -1,7 +1,7 @@
 import {LakeSpectrum} from './wave-spectrum.js';
 import {frameWGSL,shadowWGSL} from './native-shader.js';
 import {skyWGSL} from './native-sky.js';
-import {WINTER_LIBERTY} from './winter-lake.js';
+import {WINTER_LIBERTY} from './winter-lake-site.js';
 
 // World-space slopes, bathymetry, paddle stamps and the FFT are the
 // simulation's original fields. This shader never samples a GL target.
