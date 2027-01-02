@@ -278,7 +278,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     for(const [asset,library] of [[hero,heroes],[crowd,new Map()]]){
       light.heroVisitors=library;
       peer.dance={kind:'groove',started:performance.now()-1840};
-      for(let elapsed=600;elapsed<=4000;elapsed+=40){
+      for(let elapsed=40;elapsed<4800;elapsed+=40){
         peer.dance.started=performance.now()-elapsed;
         const dancer=gesture(Infinity,5+elapsed/1000);
         assert.equal(dancer.source,asset);
@@ -286,6 +286,10 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
         for(const upper of [6,11]){
           for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
           assert(mixed.determinant()>.26,`${id} sleeve collapses during overhead lift`);
+          // The forearm should bend at the elbow without counter-rotating
+          // through the upper arm on either end of the dance.
+          for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[upper].elements[j]+skin[upper+1].elements[j]);
+          assert(mixed.determinant()>.5,`${id} forearm twists at ${elapsed} ms`);
         }
       }
       delete peer.dance;

@@ -43,20 +43,26 @@ const ankles=[new Vector3(),new Vector3()],hips=[new Vector3(),new Vector3()];
 const targets=[new Vector3(),new Vector3()];
 const center=new Vector3(),elbow=new Vector3();
 const turn=new Matrix4(),wrist=new Matrix4(),armBasis=new Matrix4();
-const armAcross=new Vector3(),armAlong=new Vector3(),armBack=new Vector3();
-const back=new Vector3(0,0,-1);
-const fromArm=new Quaternion(),toArm=new Quaternion();
+const armAlong=new Vector3(),foreAlong=new Vector3(),down=new Vector3(0,-1,0);
+const restAxes=new Vector3(1,-1,-1);
+const fromArm=new Quaternion(),toArm=new Quaternion(),liftArm=new Quaternion(),bendArm=new Quaternion();
 
-// Raise the arm out from the shoulder before moving it overhead. Rolling
-// around a forward swing through the full arc pinches the upper sleeve.
-function liftLimb(bone,joint,x,y,z,amount){
-  armAlong.set(x,y,z).normalize();
-  armAcross.crossVectors(armAlong,back).normalize();
-  armBack.crossVectors(armAcross,armAlong);
-  armBasis.makeBasis(armAcross,armAlong,armBack).premultiply(turn);
+function aimLimb(bone,joint,rotation,amount){
+  armBasis.makeRotationFromQuaternion(rotation).scale(restAxes).premultiply(turn);
   fromArm.setFromRotationMatrix(bone);
   toArm.setFromRotationMatrix(armBasis);
   bone.makeRotationFromQuaternion(fromArm.slerp(toArm,amount)).setPosition(joint)
+}
+
+// Carry the upper arm's rotation through the elbow, then bend the forearm
+// toward the hand. Independent rolls can wind up the sleeve at the elbow.
+function liftArms(arm,fore,shoulder,side,lift,follow,amount){
+  armAlong.set(side*(.28+.15*lift),-.54+1.01*lift,.70+.10*lift).normalize();
+  foreAlong.set(side*(.12-.16*lift+.15*follow),.34+1.14*lift,.46-.32*lift).normalize();
+  liftArm.setFromUnitVectors(down,armAlong);
+  aimLimb(arm,shoulder,liftArm,amount);
+  bendArm.setFromUnitVectors(armAlong,foreAlong).multiply(liftArm);
+  aimLimb(fore,elbow.set(0,.31,0).applyMatrix4(arm),bendArm,amount)
 }
 
 function stepSpace(dir,e,w){
@@ -214,9 +220,7 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       const lead=.5-.5*cos(phase+.236*side);
       const lift=ease((b-.09)/.97)*ease((7.97-b)/1.13)*(.53+.41*lead+.084*side*sin(half));
       const follow=sin(phase-.42);
-      liftLimb(arm,shoulder,side*(.66+.12*lift),-.52+.89*lift,.24+.12*lift,amount);
-      liftLimb(fore,elbow.set(0,.31,0).applyMatrix4(arm),
-        side*(.12-.16*lift+.15*follow),.34+1.14*lift,.46-.32*lift,amount);
+      liftArms(arm,fore,shoulder,side,lift,follow,amount);
       hand.copy(fore).multiply(wrist.makeRotationY(side*(.30+.52*lift)*amount));
       continue
     }
