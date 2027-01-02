@@ -47,9 +47,11 @@ const outdoor=sky.slice(sky.indexOf('if(finishFX.y>.5)'),sky.indexOf('let lens=(
 assert.deepEqual([...outdoor.matchAll(/if\(stage==(\d+)\)/g)].map(m=>+m[1]),[34,35,36,37,38]);
 
 const surface=modules.get('native-surface.js');
-const lit=surface.slice(surface.indexOf('fn daylightLit('),surface.indexOf('fn litAtRaw('));
+const lit=surface.slice(surface.indexOf('fn daylightLitWith('),surface.indexOf('fn litAtRaw('));
 assert.match(lit,/case 11:.*labValue=albedo/);
 assert.match(lit,/case 12:.*labValue=.*n;/);
+assert.match(lit,/case 55:.*labValue=vec3f\(labSnow\)/);
+assert.match(surface,/labSnow=max\(labSnow,cover\)/);
 assert.match(surface,/labTPM\(point,matUv\*basePixels\)/);
 assert.match(surface,/labColorTPM=labMasonry/);
 const glass=surface.slice(surface.indexOf('if(isWin)'),surface.indexOf('let isWallMasonry'));
