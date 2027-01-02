@@ -1,3 +1,4 @@
+import {prepareComputerSciences} from './computer-sciences-site.js';
 import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
 import {stadiumSeats} from './stadium-rim.js';
@@ -180,6 +181,7 @@ export class Campus {
     restoreLinks(this);
     this.hillWalks=hillWalks(this.roads);
     prepareLibrary(this);
+    prepareComputerSciences(this);
     yield;
     addHenry(this);
     markShopOverlap(this.buildings);

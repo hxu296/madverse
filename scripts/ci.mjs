@@ -31,7 +31,7 @@ const suites={
   layout:{node:'launch-touch bug-report',browser:'madverse launch-pad-dom indoor-layout vehicle-layout sailing-layout flamingo-layout two-tabs'},
   directory:{browser:'directory-ui'},
   entry:{node:'asset-recovery renderer-option',browser:'release-recovery madverse'},
-  campus:{node:'hagenah dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
+  campus:{node:'hagenah computer-sciences dayton-grade west-shore slope-windows stadium quay-west house-entries street-finishes university-ave greek-row arrival arrival-worker multipart roof-coverage horizon quay terrace-level terrace-botany terrace-sculpture landmarks landmark-banners stair-walk armory-exterior armory-shadow armory-ray ray-budget landmark-shadow jump drone building-morph district-buffers level-stream native-field-wire shadow-proxy terrain-lod terrain-transition window-programs parking-decks nick-exterior hslc',
     browser:'ray-shaders facade-fallback auto-quality native-windows native-trail'},
   point:{node:'progress-point'},
   alumni:{node:'alumni-steps alumni-park'},
