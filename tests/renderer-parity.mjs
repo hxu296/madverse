@@ -131,6 +131,7 @@ const TIER2_VIEWPOINTS=[
   // Look across the north basin from the footbridge. A sky-only
   // reflection washes out the silhouettes of the surrounding trees.
   {name:'botany-pond',kind:'outdoor',spot:{id:'botany-pond',x:-335.3,z:372,yaw:357,pitch:-23,mode:'walk'},time:'sunset'},
+  {name:'botany-winter',kind:'outdoor',spot:{id:'botany-winter',x:-335.3,z:372,yaw:357,pitch:-23,mode:'walk'},time:'night',season:'winter',weather:'fog'},
   {name:'library-night',kind:'outdoor',spot:place('library'),time:'night'},
   ...INDOORS.map(site=>({name:`indoor-${site.slug}`,kind:'indoor',site:site.slug,entry:0,time:'morning'}))
 ];
@@ -336,9 +337,9 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         if(g.weather?.water?.material?.uniforms?.time)g.weather.water.material.uniforms.time.value=12;
       };
 
-      const setTime=async time=>{
+      const setTime=async (time,season='fall',weather='clear')=>{
         settings.time=time;
-        const scene=conditions({time,weather:'clear',season:'fall'},new Date(fixedDate));
+        const scene=conditions({time,season,weather},new Date(fixedDate));
         await g.setOutlook(scene);
         pinClocks()
       };
@@ -648,7 +649,7 @@ async function runBackend(baseUrl,backend,tier1Plan=null){
         g.camera.updateProjectionMatrix();
 
         for(const vp of tier2Viewpoints){
-          await setTime(vp.time);
+          await setTime(vp.time,vp.season,vp.weather);
           let rgba,geomMask=null,skyMask=null;
           if(vp.kind==='outdoor'){
             if(g.interior)indoors.leave();
@@ -775,6 +776,20 @@ function checkPond(a,b,failures){
   console.log(`Botany pond: correlation ${correlation.toFixed(3)}, contrast ratio ${contrast.toFixed(2)}`);
   if(!(gpu.std>=6&&gl.std>=6&&contrast>=.75&&contrast<=1.25&&correlation>=.85)){
     failures.push(`Botany pond: tree reflections differ (correlation ${correlation.toFixed(3)}, luma std ${gpu.std.toFixed(2)} vs ${gl.std.toFixed(2)})`)
+  }
+}
+
+// Grade water and the two exposed surfaces separately. A snowless
+// deck can otherwise hide in a dim but well-matched night scene.
+function checkWinter(a,b,failures){
+  for(const [surface,x,y,w,h] of [
+    ['water',144,168,280,40],['deck',480,327,70,28],['bank',357,67,103,23]
+  ]){
+    const mask=new Uint8Array(WIDTH*HEIGHT);
+    for(let j=y;j<y+h;j++)mask.fill(1,j*WIDTH+x,j*WIDTH+x+w);
+    const {mae}=comparePixels(a,b,mask);
+    console.log(`Botany winter ${surface}: MAE ${mae.toFixed(2)}/255`);
+    if(mae>TIER2_BAR.outdoor.maxMae)failures.push(`Botany winter ${surface}: MAE ${mae.toFixed(2)}/255`)
   }
 }
 
@@ -1040,6 +1055,7 @@ try{
       const stA=lumaStats(a),stB=lumaStats(b);
       if(stA.std<=4)failures.push(`Tier 2 ${vp.name}: WebGPU frame looks blank/flat (std=${stA.std.toFixed(2)})`);
       if(stB.std<=4)failures.push(`Tier 2 ${vp.name}: WebGL 2 frame looks blank/flat (std=${stB.std.toFixed(2)})`);
+      if(vp.name==='botany-winter')checkWinter(a,b,failures);
       if(vp.name==='botany-pond')checkPond(a,b,failures);
       const bar=TIER2_BAR[vp.kind];
       const m=comparePixels(a,b);

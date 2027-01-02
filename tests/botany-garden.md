@@ -19,3 +19,5 @@ Planting, stones, bench placement, bridge height and rail details are estimates.
 ## Renderer check
 
 Run `node tests/renderer-parity.mjs --tier=2` in Chrome. The `botany-pond` camera sits on the footbridge at **−335.3, 372**, looking north at **357°** and down **23°** at sunset. Check the tree silhouettes between the railing and the lily pads. The existing outdoor luminance bounds catch the bright sky texture that WebGPU formerly sampled here. The full frame includes leaf litter and rocks. To check the reflections directly, a 280 × 40 pixel crop of open water must also retain contrast and a luminance correlation of at least 0.85 between renderers.
+
+The `botany-winter` view repeats that camera on a foggy winter night. Its water, footbridge deck and woodland bank must each meet the outdoor mean absolute error limit. The ice-like surface comes from snow over the pond material. Ripples and reflected silhouettes remain visible. There is no separate ice mesh or change to walking or collision rules.
