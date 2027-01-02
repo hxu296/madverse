@@ -24,6 +24,8 @@ Pipeline steps per avatar:
   7. Pack 2048x2048 WebP sRGB Albedo + 1024x1024 WebP Surface (tangent Normal RG + calibrated
      Roughness B + Cycles AO A) into spec-compliant glTF 2.0 .glb with EXT_texture_webp.
 
+For a new local export, see docs/meshy-avatar-intake.md.
+
 Usage:
   /tmp/blender-setup/Blender.app/Contents/MacOS/Blender -b --python-exit-code 1 -P scripts/pack-meshy-hero.py
 """
@@ -43,7 +45,7 @@ import tempfile
 ROOT = Path(__file__).resolve().parent.parent
 SRC_DIR = Path(os.environ.get("HERO_SRC_DIR", "/tmp/meshy-hero-v3"))
 OUT_DIR = Path(os.environ.get("HERO_OUT_DIR", ROOT / "public" / "art" / "hero-avatars"))
-DEBUG_DIR = Path("/tmp/hero-avatar-cache/meshy_debug")
+DEBUG_DIR = Path(os.environ.get("HERO_DEBUG_DIR", "/tmp/hero-avatar-cache/meshy_debug"))
 OUT_DIR.mkdir(parents=True, exist_ok=True)
 DEBUG_DIR.mkdir(parents=True, exist_ok=True)
 
@@ -408,13 +410,19 @@ def write_glb(out_path: Path, meta: dict, positions, normals, uvs, regions, join
 def pack_hero(spec: dict):
     clear_scene()
     hero_id = spec["id"]
-    female = hero_id == "hero-f"
+    female = spec.get("fit", hero_id) == "hero-f"
     src_path = SRC_DIR / spec["src"]
     print(f"\n=== Packing Photoreal Hero Avatar: {hero_id} from {src_path.name} ===", flush=True)
     bpy.ops.import_scene.gltf(filepath=str(src_path))
 
-    arm_obj = next(o for o in bpy.data.objects if o.type == "ARMATURE")
-    mesh_obj = max((o for o in bpy.data.objects if o.type == "MESH"), key=lambda o: len(o.data.vertices))
+    rigs = [o for o in bpy.data.objects if o.type == "ARMATURE"]
+    meshes = [o for o in bpy.data.objects if o.type == "MESH" and o.find_armature()]
+    if len(rigs) != 1 or len(meshes) != 1:
+        raise ValueError(f"{hero_id}: expected one armature and one consolidated skinned mesh")
+    arm_obj, mesh_obj = rigs[0], meshes[0]
+    missing = set(MESHY_TO_MADVERSE).difference({"headfront"}, arm_obj.data.bones.keys())
+    if missing or not mesh_obj.data.uv_layers.active or mesh_obj.find_armature() != arm_obj:
+        raise ValueError(f"{hero_id}: expected one skinned UV mesh with the Meshy rig, missing {sorted(missing)}")
     # Delete any auxiliary objects (e.g., Icosphere)
     for o in list(bpy.data.objects):
         if o not in (arm_obj, mesh_obj):
@@ -816,6 +824,20 @@ if __name__ == "__main__":
         "arm_scale": (0.88, 0.86, 0.88),
     }
     specs = {spec["id"]: spec for spec in [*SPECS, jacket]}
+    if requested[:1] == ["--profile"]:
+        # Stage new bodies outside the shipping tree. The fit is a starting
+        # point for proportions, never a replacement for visual review.
+        import re
+        if len(requested) != 4:
+            raise ValueError("Expected --profile <id> <fit> <height in metres>")
+        _, profile, fit, height = requested
+        if fit not in specs or not re.fullmatch(r"[fm][0-9]{2}", profile) or not 0 < float(height) < math.inf:
+            raise ValueError("Expected a profile ID, an existing fit and a standing height in metres")
+        if OUT_DIR.resolve().is_relative_to((ROOT / "public").resolve()):
+            raise ValueError("Set HERO_OUT_DIR outside public for unreviewed profiles")
+        specs[profile] = dict(specs[fit], id=profile, src=profile+"_rigged.glb", fit=fit,
+                              target_height=float(height))
+        requested = [profile]
     for hero_id in requested or [spec["id"] for spec in SPECS]:
         pack_hero(specs[hero_id])
     print("\nAll photoreal Hero Avatars packed successfully!")

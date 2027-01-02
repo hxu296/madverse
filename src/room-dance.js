@@ -227,6 +227,11 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       const lead=.5-.5*cos(phase+.236*side);
       const lift=ease((b-.09)/.97)*ease((7.97-b)/1.13)*(.53+.41*lead+.084*side*sin(half));
       const follow=sin(phase-.42);
+      // The collarbone rises and rolls forward as each upper arm clears
+      // horizontal. Keep the relaxed pose unchanged on entry and exit.
+      const shrug=amount*ease((lift-.19)/.85);
+      shoulder.y+=.032*shrug;
+      shoulder.z+=.009*shrug;
       liftArms(arm,fore,shoulder,side,lift,follow,amount);
       hand.copy(fore).multiply(wrist.makeRotationY(side*(.30+.52*lift)*amount));
       continue

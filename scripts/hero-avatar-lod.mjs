@@ -11,7 +11,10 @@ const align=n=>(n+3)&~3;
 await MeshoptSimplifier.ready;
 
 const [source,near,far]=process.argv.slice(2);
-if(source==='--rays'){
+if(source==='--compact'){
+  if(!near||!far)throw Error('Usage: node scripts/hero-avatar-lod.mjs --compact <source.glb> <crowd.glb>');
+  build(near,null,far)
+}else if(source==='--rays'){
   // Rebuild just the reflection indices without transcoding existing WebP images.
   if(!near)throw Error('Usage: node scripts/hero-avatar-lod.mjs --rays <crowd.glb> ...');
   for(const file of process.argv.slice(3))writeFileSync(file,withRayIndices(readFileSync(file)));
@@ -77,7 +80,32 @@ function preserveEyes(geometry,joints){
   return locked
 }
 
-function simplify(geometry,triangles,error,locks=null){
+// The Wisconsin T-shirt and arms are one mesh. Preserve both sides of
+// the material boundary, plus the front of each sleeve and the face. These
+// sample distances are calibrated in metres for this specific bind pose.
+function preserveShirt(geometry,locked){
+  const {position:p,mimic}=geometry.attributes,indices=geometry.index.array;
+  const used=new Set();
+  const keep=(i,spacing,group)=>{
+    const cell=[p.getX(i),p.getY(i),p.getZ(i)].map(v=>Math.round(v/spacing)).join('/');
+    const key=group+':'+cell;
+    if(!used.has(key)){locked[i]=1;used.add(key)}
+  };
+  for(let j=0;j<indices.length;j+=3){
+    const tri=indices.subarray(j,j+3);
+    if(!tri.some(i=>p.getY(i)>1.2&&p.getY(i)<1.48&&Math.abs(p.getX(i))>.146))continue;
+    if(tri.some(i=>mimic.getW(i)!==mimic.getW(tri[0]))){
+      for(const i of tri)keep(i,.04,mimic.getW(i))
+    }
+  }
+  for(let i=0;i<p.count;i++){
+    const x=Math.abs(p.getX(i)),y=p.getY(i),z=p.getZ(i);
+    if(x>.14&&y>1.23&&y<1.5&&z>=0)keep(i,.025,'sleeve');
+    if(x<.08&&y>1.62&&y<1.78&&z>.04)keep(i,.017,'face')
+  }
+}
+
+function simplify(geometry,triangles,error,locks=null,shirt=false){
   const {position,normal,uv,jointIds,weights}=geometry.attributes;
   const indices=geometry.index.array;
 
@@ -92,7 +120,8 @@ function simplify(geometry,triangles,error,locks=null){
     for(let j=0;j<4;j++)attributes[start+2+jointIds.getComponent(i,j)]+=weights.getComponent(i,j);
     for(let j=0;j<3;j++)attributes[start+17+j]=normal.getComponent(i,j);
   }
-  const costs=[.10,.10,...Array(15).fill(.04),.012,.012,.012];
+  const uvCost=shirt?.12:.10;
+  const costs=[uvCost,uvCost,...Array(15).fill(shirt?.07:.04),.012,.012,.012];
   const [result]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
     attributes,stride,costs,locks,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
   return result
@@ -155,15 +184,17 @@ function build(source,near,far){
       writeFileSync(inPath,bin.subarray(view.byteOffset,view.byteOffset+view.byteLength));
       execFileSync('dwebp',[inPath,'-quiet','-o',join(temp,`${i}.png`)]);
     }
-    writeLevel(near,24000,.018,[1024,512]);
-    writeLevel(far,2600,.060,[256,128]);
+    if(near)writeLevel(near,24000,.018,[1024,512]);
+    if(file.meshes[0].extras.madverse.id==='hero-m')writeLevel(far,2660,.060,[480,96],true);
+    else writeLevel(far,2600,.060,[256,128]);
   }finally{
     rmSync(temp,{recursive:true,force:true});
   }
 
-  function writeLevel(output,triangles,error,sizes){
+  function writeLevel(output,triangles,error,sizes,shirt=false){
     const locks=output===far?preserveEyes(geometry,joints):null;
-    const result=simplify(geometry,triangles,error,locks);
+    if(shirt)preserveShirt(geometry,locks);
+    const result=simplify(geometry,triangles,error,locks,shirt);
     if(!result.length)throw Error(`No triangles for ${output}`);
     const vertices=[...new Set(result)].sort((a,b)=>a-b);
     const remap=new Map(vertices.map((vertex,index)=>[vertex,index]));
@@ -200,7 +231,8 @@ function build(source,near,far){
     editedViews.set(indexAccessor.bufferView,packedIndices);
     for(const [i,image] of gltf.images.entries()){
       const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
-      execFileSync('cwebp',['-quiet','-q',output===near&&!i?'93':i&&output===far?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
+      const quality=shirt?(i?'72':'84'):output===near&&!i?'93':i&&output===far?'80':'86';
+      execFileSync('cwebp',['-quiet','-q',quality,'-resize',size,size,join(temp,`${i}.png`),'-o',out]);
       editedViews.set(image.bufferView,readFileSync(out));
     }
     Object.assign(gltf.meshes[0].extras.madverse,{

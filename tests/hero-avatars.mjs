@@ -162,9 +162,11 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
 // should never pull the shirt at the lower ribs into a triangular flap.
 for(const model of [heroes.get('hero-m'),crowdModels.get('m16')]){
   const {position,weights,jointIds}=model.geometry.attributes;
-  let samples=0;
+  let samples=0,face=0,sleeves=0;
   for(let i=0;i<position.count;i++){
-    const x=Math.abs(position.getX(i)),y=position.getY(i);
+    const x=Math.abs(position.getX(i)),y=position.getY(i),z=position.getZ(i);
+    if(x<.08&&y>1.62&&y<1.78&&z>.04)face++;
+    if(x>.14&&y>1.23&&y<1.50&&z>0)sleeves++;
     if(x<.09||x>.15||y<1.13||y>1.33)continue;
     samples++;
     for(let k=0;k<4;k++){
@@ -173,7 +175,8 @@ for(const model of [heroes.get('hero-m'),crowdModels.get('m16')]){
       }
     }
   }
-  assert(samples>10,'sample both sides of the shirt')
+  assert(samples>10,'sample both sides of the shirt');
+  assert(face>=200&&sleeves>=260,'retain face and sleeve detail on m16')
 }
 
 // (b) Verify distinct per-character hero tint palettes across all CHARACTERS
@@ -321,6 +324,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
       light.heroVisitors=library;
       for(const kind of ['groove','twist','step']){
         peer.dance={kind,started:0};
+        const raised=[0,0];
         for(let elapsed=40;elapsed<4800;elapsed+=40){
           peer.dance.started=performance.now()-elapsed;
           const dancer=gesture(Infinity,5+elapsed/1000);
@@ -335,6 +339,11 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
             // so a turn of the dancer or the camera cannot conceal it.
             if(kind==='groove'){
               const arm=dancer.matrices[upper===6?'larm':'rarm'];
+              const index=upper===6?0:1;
+              const socket=new T.Vector3(...asset.joints[index?'L UpperArm':'R UpperArm']).applyMatrix4(skin[1]);
+              const delta=new T.Vector3().setFromMatrixPosition(arm).sub(socket);
+              assert(delta.length()<.039,'shoulder separates from torso');
+              raised[index]=Math.max(raised[index],delta.y);
               const axis=new T.Vector3(0,1,0).transformDirection(arm)
                 .transformDirection(dancer.matrices.body.clone().invert());
               if(axis.y>.25)assert(Math.abs(axis.x)>.57,'elbow rolled inside the sleeve');
@@ -352,6 +361,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
           }
           assert(wrists[0].distanceTo(wrists[1])>.24,'hands crossing');
         }
+        if(kind==='groove')assert(raised.every(y=>y>.025),'both shoulders lift with the arms')
       }
       delete peer.dance;
       gesture(Infinity,10);
