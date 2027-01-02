@@ -51,6 +51,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. This needs the updated public server and clients (#576).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
 - Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).

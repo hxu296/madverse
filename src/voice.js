@@ -182,6 +182,15 @@ export class VoiceController{
     if(this.room?.id!==undefined&&key===String(this.room.id))return false;
     return this.teamMembers.has(key)
   }
+  syncCampusInvites(){
+    const roster=this.room.roster,previous=this.inviteRoster;
+    this.inviteRoster=roster;
+    const offline=this.room.status!=='live';
+    if(!offline&&(!roster||!previous||roster===previous))return;
+    const gone=id=>offline||previous.has(id)&&!roster.has(id);
+    this.pendingInvites=this.pendingInvites.filter(inv=>!gone(inv.from));
+    for(const id of this.outgoingInvites.keys())if(gone(id))this.outgoingInvites.delete(id)
+  }
   isInvitePending(id){
     const exp=this.outgoingInvites.get(String(id));
     return !!exp&&performance.now()<exp
@@ -231,7 +240,7 @@ export class VoiceController{
     }
     if(event.teamEvent==='inviteResult'){
       const target=String(event.target);
-      const name=this.room?.peers?.get(target)?.name||('Player '+target);
+      const name=this.room?.peers?.get(target)?.name||this.room?.roster?.get(target)||('Player '+target);
       if(event.status==='sent'){
         this.outgoingInvites.set(target,now+TEAM_INVITE_MS);
         this.toast('Team invite sent to '+name,2200,'UsersRound');
@@ -474,6 +483,7 @@ export class VoiceController{
     this.teamMembers.clear();
     this.voiceScope='team';
     this.pendingInvites=[];
+    this.inviteRoster=undefined;
     this.outgoingInvites.clear();
     this.remoteScopes.clear();
     this.remoteRadioModes.clear();

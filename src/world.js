@@ -27,6 +27,7 @@ export function worldEndpoint(location){
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
     url.searchParams.set('roster','1');
+    url.searchParams.set('campusMap','1');
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
   }catch{}
   return null
@@ -213,7 +214,7 @@ function validTeamEvent(data){
 }
 
 // Keep names out of peers. That map drives avatar rendering, proximity
-// voice, gestures and map pins. The public directory only drives Friends.
+// voice, gestures and map pins. Map labels and Friends can use the directory.
 function campusRoster(rows,self){
   if(!Array.isArray(rows)||rows.length>65535)return null;
   const names=new Map();
@@ -226,7 +227,23 @@ function campusRoster(rows,self){
   return names.has(self)?names:null
 }
 
+function campusPins(rows,self){
+  if(!self||!Array.isArray(rows)||rows.length>65535)return null;
+  const pins=new Map();
+  for(const row of rows){
+    if(!Array.isArray(row)||row.length!==3)return null;
+    const [seat,x,z]=row,id=String(seat);
+    if(!positive(seat)||pins.has(id)||!Number.isInteger(x)||!Number.isInteger(z)||
+      x< -358400||x>179200||z< -179200||z>128000)return null;
+    pins.set(id,{x:x/100,z:z/100})
+  }
+  pins.delete(self);
+  return pins
+}
+
 export class World{
+  campusPositions=new Map();
+  campusMapSupported=false;
   public=true;
   status='joining';
   peers=new Map();
@@ -276,8 +293,17 @@ export class World{
       let data;
       try{
         if(typeof event.data!=='string'||event.data.length>snapshotLimit&&
-          (!event.data.startsWith('{"roster":')||event.data.length>65535*96))return this.retry();
+          (event.data.length>65535*96||
+           !event.data.startsWith('{"roster":')&&!event.data.startsWith('{"campusMap":')))return this.retry();
         data=JSON.parse(event.data);
+        if(data.campusMap!==undefined){
+          const pins=campusPins(data.campusMap,this.id);
+          if(!pins||Object.keys(data).length!==1)return this.retry();
+          this.campusPositions=pins;
+          this.campusMapSupported=true;
+          this.onTeamMap?.();
+          return
+        }
         if(data.roster!==undefined){
           const names=campusRoster(data.roster,this.id);
           if(!names||Object.keys(data).length!==1)return this.retry();
@@ -564,6 +590,7 @@ export class World{
       ws.onopen=ws.onmessage=ws.onclose=null;
       ws.close();this.socket=null
     }
+    this.campusPositions.clear();this.campusMapSupported=false;
     this.roster=undefined;this.online=0;
     this.peers.clear();this.profile=this.activity=undefined;
     this.hunt=null;this.carsSupported=false;this.cars={};
