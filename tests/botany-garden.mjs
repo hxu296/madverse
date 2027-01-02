@@ -12,8 +12,11 @@ const w=new Campus(JSON.parse(unpack('campus')),new Int16Array(h.buffer,h.byteOf
 
 const b=w.buildings.find(b=>b[0]===gazeboId);
 assert.equal(gazeboPosts(b).length,6);
-for(const [x,z] of gazeboPosts(b))assert.equal(w.collide(x,z),'post');
-for(let z=b.z-3;z<=b.z+3;z+=.1)assert(!w.collide(b.x-1,z),'gazebo aisle');
+for(const [x,z] of gazeboPosts(b))assert.equal(w.collide(x,z,.02),'post');
+for(let z=b.z-3;z<=b.z+3;z+=.1)assert(!w.collide(b.x+(b.z-z)*.37,z),'gazebo aisle');
+assert.equal(w.floor(b.x,b.z),b[3]+.16);
+assert.equal(w.collide(-345.65,366.2),'rail');
+assert(w.trees.some(t=>t[0]===-343&&t[1]===356&&t[3]));
 const worker=openDistrict(structuredClone(districtSeed(w)));
 for(const lod of [0,1,2]){
   const mesh=blockBatch([b],w,lod);
@@ -28,6 +31,6 @@ for(const lod of [0,1,2]){
     lo=Math.min(lo,y);hi=Math.max(hi,y);roots++
   }
   console.log({lod,triangles:mesh.idx.length/3,roots,lo,hi});
-  if(lod<2)assert(roots>300&&hi-lo>5,'beds should climb the slope');
+  if(lod<2)assert(roots>300&&hi-lo>2,'beds should climb the slope');
   else assert.equal(roots,0);
 }

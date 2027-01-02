@@ -1,4 +1,4 @@
-import {gazeboId,gazeboPosts} from './botany-site.js';
+import {gazeboId,gazeboCollisions} from './botany-site.js';
 import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
 import {stadiumSeats} from './stadium-rim.js';
@@ -268,7 +268,8 @@ export class Campus {
       if(b[0]===skywalkId&&b[6][0].length===8)b.groundRings=[];
       if(b[0]===gazeboId){
         b.groundRings=[];
-        for(const [u,v] of gazeboPosts(b))this.circle(u,v,.15,'post')
+        gazeboCollisions(this,b)
+        this.botanyGazebo=b;
       }
       if(b.groundRings?.length===0)continue;
       if(b[0]===ecbId&&b[6][0].length===40)b.groundRings=[ecbFootprint(b[6][0])];
@@ -291,7 +292,10 @@ export class Campus {
     if(a===-3584&&b===-1792){
       this.addShoreGroves();
       labTrees(this);
-      pondMaple(this)
+      pondMaple(this);
+      // The row of conifers below Lathrop Drive, north of the gazebo.
+      if(this.botanyGazebo)for(const [x,z,h] of [[-343,356,6.8],[-338,356,8],[-350,355,5.7]])
+        if(this.onLawn(x,z)&&!this.collide(x,z,1))this.appendTree([x,z,h,1])
     }
   }
   // Supplemental trees share the spatial and collision indices of
@@ -373,6 +377,7 @@ export class Campus {
   }
   floor(x,z){
     const y=this.altitude(x,z);
+    if(x> -346&&x< -340&&z>=363&&z<=369&&this.botanyGazebo&&contains(this.botanyGazebo[6][0],x,z))return this.botanyGazebo[3]+.16;
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
     if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
