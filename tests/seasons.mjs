@@ -7,11 +7,9 @@ try{
   await start();
   await page.waitForFunction(()=>document.getElementById('area').textContent==='Lakeside Steps');
   await shot('summer-steps');
-  for(const [season,label] of [['winter','winter-ice'],['summer','august-docks']]){
-    await key('Escape');await click('#panel [data-do=options]');
-    await page.selectOption('#season',season);
-    await page.waitForFunction(s=>JSON.parse(localStorage.getItem('mendota.v1')).season===s,season);
-    await click('#panel [data-do=close]');await click('#panel [data-do=resume]');
+  for(const [active,label] of [[false,'october-docks'],[true,'august-docks']]){
+    await page.evaluate(show=>window.tour.game.setPiers(show),active);
+    await page.waitForFunction(show=>window.tour.game.world.summerPiers===show,active);
     await key('m');
     await click('[data-place=mendota]');await click('[data-action=travel]');
     await page.waitForSelector('#hud:visible');
