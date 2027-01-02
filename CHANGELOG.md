@@ -54,7 +54,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ### Fixed
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
 - Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
-- Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. This needs the updated public server and clients (#576).
+- Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. Long lists keep your place when players join or leave. This needs the updated public server and clients (#576).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
 - Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).
 - Bucky poses with a hand W before lifting the sign, and his sweater stripes follow his sleeves during push-ups (#544).

@@ -409,10 +409,18 @@ export class Friends{
     setText(size.querySelector('small'),live?detail:r.status==='reconnecting'?'Reconnecting…':'Connecting…');
     const canTeam=this.voice.teamSupported;
     const peers=[...r.peers.values()].sort((a,b)=>a.seat-b.seat);
-    const directory=live&&r.public&&r.roster&&r.roster.size===r.online&&peers.every(p=>r.roster.has(p.id))?r.roster:null;
+    // The total can change several frames before the next complete directory.
+    // Keep the last roster until its replacement arrives instead of emptying
+    // the scroller between packets. Disconnect clears both snapshots.
+    const directory=live&&r.public?r.roster:null;
     const remoteState=directory&&canTeam?[...this.voice.teamMembers.keys(),'pending',...this.voice.outgoingInvites.keys()].join(','):'';
     const signature=[r.id,r.seat,canTeam?1:0,remoteState,...peers.map(p=>p.id+'-'+p.seat)].join('/');
+    let anchor,offset;
     if(signature!==this.rosterKey||this.directory!==directory){
+      // Keep a visible player in place when rows above move or disappear.
+      const top=directory&&list.scrollTop;
+      anchor=top&&Array.from(list.children).find(row=>row.offsetTop>=top);
+      offset=anchor&&anchor.offsetTop-top;
       list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public,canTeam)).join('');
       // Direct invites use server IDs. Distant rows have no proximity controls.
       if(directory){
@@ -469,6 +477,12 @@ export class Friends{
         r.public&&pierMismatch(this.game.world,p.motion.samples.at(-1))?'Different pier layout':
         (r.cars?.[p.id]?.[4]?'Driving':s.fishing?'Fishing':(()=>{const c=occupiedChair(this.game.outdoorChairs,s);return c?(c.label||'Seated on the Terrace'):titles[s.mode]})())+' · '+units(distance(s,state))+paused);
       if(meetBtn)meetBtn.disabled=!live||p.age>10500;
+    }
+    if(anchor){
+      const {member,online}=anchor.dataset;
+      const row=online?list.querySelector(`[data-online="${online}"]`):
+        member&&list.querySelector(`[data-member="${member}"]`);
+      if(row)list.scrollTop=row.offsetTop-offset
     }
     this.query('[data-room="wave"]').disabled=!live||!count;
     if(time>=this.noticeUntil)setText(this.query('.room-status'),!live?
