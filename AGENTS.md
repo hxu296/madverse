@@ -27,6 +27,7 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 ## Client checks
 
 - Local background listening is separate from voice and vehicle PA. Use `node tests/sound-recovery.mjs` and, with Node 22+, `CHROME=/path/to/chrome URL=http://127.0.0.1:5173/ node tests/background-listening.mjs` against Vite with a local Go world. The latter switches real tabs using a synthetic microphone and the lake recording.
+- For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).
 
 - Lakeshore grades use the two-metre survey before worker upload. After adjusting path heights or clearance, replay both directions with `node tests/lakeshore-ride.mjs` and check the marina with `node tests/temin-marina.mjs`.
 
