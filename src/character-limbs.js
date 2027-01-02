@@ -5,7 +5,7 @@ import {lower} from './kayak-arms.js';
 
 const V=T.Vector3,M=T.Matrix4;
 // Pose slots of a visitor. The right side comes first.
-const PELVIS=0,CHEST=1,HEAD=2;
+const PELVIS=0,CHEST=1;
 const limbs=side=>side>0?
   {thigh:3,shin:4,shoe:5,arm:6,fore:7,hand:13,index:0}:
   {thigh:8,shin:9,shoe:10,arm:11,fore:12,hand:14,index:1};
@@ -154,8 +154,11 @@ export function limbGeometry(asset,part){
     const own=position.getX(k)<0?right:left;
     for(let j=0;j<4;j++){
       const joint=joints.getComponent(i,j);
-      if(joint===right.hand||joint===left.hand)joints.setComponent(i,j,own.fore);
-      if(joint===PELVIS||joint===CHEST||joint===HEAD)joints.setComponent(i,j,trunk??own.arm)
+      // Only the retained bones are posed in the cockpit. A minor thigh
+      // weight left on a sleeve would pull its fabric back to world-up.
+      if(keep.includes(joint))continue;
+      const hand=joint===right.hand||joint===left.hand;
+      joints.setComponent(i,j,trunk??(hand?own.fore:own.arm))
     }
   });
   geometry.setIndex(order);

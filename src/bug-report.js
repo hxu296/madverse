@@ -1,3 +1,4 @@
+import {isCharacter} from './characters.js';
 import {PLACES} from './places.js';
 
 export const REPO_ISSUES_URL='https://github.com/odysa/madverse/issues/new';
@@ -125,6 +126,7 @@ export function formatBugReport(info,{description='',screenshotReady=true,mac=fa
     ...(build.url?[`- **Page:** ${build.url}`]:[]),
     `- **Location:** ${loc.area||'Unknown'} (${coords}${angles})${insideText}`,
     `- **Mode / View:** \`${modeText}\` · ${loc.view||'Unknown'}`,
+    ...(isCharacter(cfg.character)?[`- **Avatar ID:** \`${cfg.character}\``]:[]),
     ...(loc.reproduceUrl?[`- **Reproduce link:** ${loc.reproduceUrl}`]:[]),
     `- **Scene:** season=\`${seasonText}\`, weather=\`${weatherText}\`, time=\`${timeText}\`, summerPiers=\`${cfg.summerPiers===false?'off':'on'}\``,
     `- **Graphics:** quality=\`${cfg.qualityLabel||qualityLabel(cfg.quality)}\`, rays=\`${raysText}\`, reduceMotion=\`${cfg.reduce?'on':'off'}\``,
@@ -200,6 +202,7 @@ export function diagnosticsPreviewLines(info){
     ['Location',`${loc.area||'Unknown'}${loc.inside?` (${loc.inside})`:''}`],
     ['Coords',angles?`${coords} · ${angles}`:coords],
     ['Mode',`${loc.mode==='moto'&&loc.bike?`${loc.mode} (${loc.bike})`:(loc.mode||'unknown')} · ${loc.view||'Unknown'}`],
+    ...(isCharacter(cfg.character)?[['Avatar ID',cfg.character]]:[]),
     ['Scene',`${cfg.season||'auto'} · ${cfg.weather||'auto'} · ${cfg.time||'auto'} · piers ${cfg.summerPiers===false?'off':'on'}`],
     ['Graphics',`${cfg.qualityLabel||qualityLabel(cfg.quality)} · rays ${cfg.rays||'auto'}${cfg.raysStatus&&cfg.raysStatus!==cfg.rays?` (${cfg.raysStatus})`:''}${cfg.reduce?' · reduce motion':''}`],
     ['Device',`${dev.viewport||'unknown'} · ${dev.input||'unknown'}`],
@@ -263,6 +266,7 @@ export function collectDiagnostics({
       nearest
     },
     settings:{
+      character:game?.character??settings?.character,
       season:settings?.season||'auto',
       seasonEffective:outlook?.season||'',
       weather:settings?.weather||'auto',

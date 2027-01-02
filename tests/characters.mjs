@@ -5,6 +5,9 @@ import {readdirSync,readFileSync} from 'node:fs';
 import {gunzipSync} from 'node:zlib';
 import * as T from 'three';
 import {CHARACTERS,defaultCharacter,isCharacter} from '../src/characters.js';
+import {Bicycle} from '../src/bicycle.js';
+import {parseHeroGLB,heroKeyForCharacter} from '../src/hero-avatars.js';
+import {position as skinned} from './visitor-skin.mjs';
 import {limbGeometry} from '../src/character-limbs.js';
 import {SailingBoat} from '../src/sailing-boat.js';
 import {decodeVisitors} from '../src/visitor-library.js';
@@ -42,6 +45,27 @@ for(const {id} of CHARACTERS){
     assert.equal(openEdges(limbGeometry(asset,'arms'),new T.Vector3(...asset.joints[side+' UpperArm']),.07),0,`${id} has a hole at the ${side} shoulder`)
 }
 console.log('Own sleeves and trousers: every character, closed at the shoulders');
+
+// Cockpits use the compact GLBs when available. Check the actual posed
+// sleeves, including minor joint influences that can pull them above the bars.
+{
+  const models=new Map(visitors);
+  for(const {id} of CHARACTERS)if(heroKeyForCharacter(id)){
+    const path=new URL(`../public/art/hero-avatars/${id}-low.glb`,import.meta.url);
+    models.set(id,parseHeroGLB(readFileSync(path)))
+  }
+  const bike=new Bicycle({u:{},visitors:models});
+  for(const {id} of CHARACTERS){
+    bike.wear(id);
+    const {position}=bike.arms.mesh.geometry.attributes;
+    assert(position.count>0,id+' has sleeves');
+    for(const steer of [-.19,0,.19]){
+      bike.reach(steer,steer===0?0:1);
+      for(let i=0;i<position.count;i++)
+        assert(skinned(bike.arms,i).y<0,id+' sleeve crosses eye level')
+    }
+  }
+}
 
 // A sailor who flies the drone lets go of the boat, then takes it back.
 {

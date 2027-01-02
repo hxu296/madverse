@@ -18,6 +18,10 @@ Read [CONTRIBUTING.md](CONTRIBUTING.md) before you change anything. The parts th
 
 - `src/venue-*.js` builds large indoor places of several levels from plan data. After a change to such a plan or its pieces, run `node scripts/venue-bake.mjs src/<name>-room.js public/inside/<name>.bin`. The light in that file belongs to exact vertices, and a test fails when the two no longer match.
 
+## Computer Sciences
+
+For the Computer Sciences exterior, keep the Orchard Street recess in `src/computer-sciences-site.js` aligned with the facade. Run `node tests/computer-sciences.mjs` for the two approaches and worker geometry.
+
 ## Client checks
 
 - For garden water or reflection changes, run `node tests/botany-garden.mjs`, `node tests/garden-pond.mjs` and `node tests/renderer-parity.mjs --tier=2`. See [the footbridge camera](tests/botany-garden.md).
