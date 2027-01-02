@@ -1,4 +1,3 @@
-import {profiling} from '../devtool/perf/enabled.js';
 import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {asset,imageFromBlob} from './game-assets.js';
@@ -211,7 +210,7 @@ export function heroKeyForCharacter(characterId){
 
 export function selectHeroAsset(light,characterId,distance,currentlyHero=false){
   const heroes=light?.heroVisitors;
-  const threshold=profiling&&light?.film?filmModels.hero+(currentlyHero?4:0):currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
+  const threshold=light?.film?filmModels.hero+(currentlyHero?4:0):currentlyHero?HERO_LOD_EXIT:HERO_LOD_ENTER;
   if(!heroes||!(distance<threshold))return null;
   const key=heroKeyForCharacter(characterId);
   if(!key)return null;

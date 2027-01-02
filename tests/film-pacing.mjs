@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import {FilmClock,filmScale,filmHeight} from '../devtool/perf/film.js';
+import {FilmClock,filmScale,filmHeight} from '../src/film.js';
 
 for(const hz of [30,50,59.94,60,75,90,120,144,165,240]){
   const clock=new FilmClock(),frames=[];

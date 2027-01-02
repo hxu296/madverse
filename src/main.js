@@ -1,7 +1,7 @@
 import {initAnalytics,track} from './posthog.js';
 import './style.css';
 import './hud.css';
-import {FilmClock,filmHeight} from '../devtool/perf/film.js';
+import {FilmClock,filmHeight} from './film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 import './panels.css';
 import './bug-report.css';
@@ -97,7 +97,7 @@ const savedTime=savedTimeChoice(stored);
 const savedSeason=choice(SEASONS,stored.season,DEFAULT_CLIMATE.season),savedWeather=choice(WEATHERS,stored.weather,DEFAULT_CLIMATE.weather);
 // Let a visitor sample High from a direct link on one device without
 // overwriting the quality they chose for subsequent ordinary visits.
-let savedQuality=['0','1','2'].includes(stored.quality)?stored.quality:'auto';
+let savedQuality=['0','1','2','film'].includes(stored.quality)?stored.quality:'auto';
 const rayChoice=s=>['on','off','auto'].includes(s)?s:null;
 let savedRays=rayChoice(stored.rays)||'auto';
 // Joining a room can set the scene for this visit. Keep the guest's
@@ -115,7 +115,7 @@ if(invited){
   if(link.has('weather'))guestDefaults.weather=savedWeather;
   if(link.has('piers'))guestDefaults.summerPiers=usualPiers
 }
-const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2']]);
+const requestQuality=new Map([['auto','auto'],['performance','0'],['balanced','1'],['high','2'],['film','film']]);
 const settings={
   time:choice(TIMES,link.get('light'),savedTime),
   season:resolveSeason(link.get('season'),savedSeason,ENABLE_SEASON_WEATHER,import.meta.env.DEV||import.meta.env.MODE==='lab'),
@@ -135,15 +135,15 @@ const settings={
   otelEnabled:profiling&&(linkOtelOn||(!linkOtelOff&&savedOtelEnabled)),
   otelEndpoint:savedOtelEndpoint
 };
-// Film is a local session choice. Keep it out of saves and guest defaults.
-const filmClock=profiling?new FilmClock():null;
-if(profiling){
-  Object.defineProperties(settings,{
-    film:{value:link.get('quality')==='film',writable:true},
-    filmHeight:{value:filmHeight(link.get('filmHeight'))}
-  });
-  if(settings.film)settings.quality='2'
-}
+// Render Film on High's numeric path. Save only the selected preset,
+// never transient resolution overrides or flags from a shared URL.
+const filmClock=new FilmClock();
+Object.defineProperties(settings,{
+  film:{value:settings.quality==='film',writable:true},
+  filmHeight:{value:filmHeight(link.get('filmHeight'))}
+});
+if(settings.film)settings.quality='2';
+
 const climate=new ClimateSession(settings,()=>updateScenery());
 // Which of the two baked lights suits the sun. Invitations and older saves use it.
 settings.afternoon=climate.read().afternoon;
@@ -1459,7 +1459,7 @@ function update(){
     queued=requestAnimationFrame(update);
     return
   }
-  if(profiling&&settings.film&&view==='game'&&!filmClock.ready(document.timeline.currentTime??now)){
+  if(settings.film&&view==='game'&&!filmClock.ready(document.timeline.currentTime??now)){
     queued=requestAnimationFrame(update);
     return
   }
@@ -1861,16 +1861,16 @@ panel.addEventListener('change',e=>{
     settings.rays=savedRays=e.target.value;persist();game?.apply()
   }
   if(e.target.id==='quality'){
-    if(profiling&&settings.film!==(e.target.value==='film')){
+    if(settings.film!==(e.target.value==='film')){
       settings.film=e.target.value==='film';
       filmClock.reset();
-      game?.perf?.resetPacing(true)
+      if(profiling)game?.perf?.resetPacing(true)
     }
-    if(profiling&&settings.film)settings.quality='2';
-    else settings.quality=savedQuality=e.target.value;
+    savedQuality=e.target.value;
+    settings.quality=settings.film?'2':savedQuality;
     persist();game?.apply();rayOptions()
   }
-  if(e.target.id==='otel-endpoint'){
+  if(profiling&&e.target.id==='otel-endpoint'){
     const clean=localOtlp(e.target.value);
     if(e.target.value.trim()&&!clean)toast('OTLP endpoint must use localhost / 127.0.0.1');
     e.target.value=clean;

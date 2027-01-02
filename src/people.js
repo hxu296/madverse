@@ -1,4 +1,3 @@
-import {profiling} from '../devtool/perf/enabled.js';
 import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {Batch, rgb, shade, unit} from './mesh.js';
@@ -1013,7 +1012,7 @@ export class People{
       visible.push({agent,path,travel,...pt,ride:agent.ride,dancing,d,y,grade,fade,rank:first?d-999:d})
     }
     visible.sort((a,b)=>a.rank-b.rank);
-    const film=profiling&&this.light.film;
+    const film=this.light.film;
     const current=[];let fine=0;
     // A long photo lens can enlarge a distant person enough to see
     // their face. Reserve up to two close meshes for in-frame portraits.

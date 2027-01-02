@@ -1,4 +1,3 @@
-import {profiling} from '../devtool/perf/enabled.js';
 import {filmModels,filmLevel} from './film-models.js';
 import {staticBatch} from './panel-batch.js';
 import {nativeKernels} from './walk-bridge.js';
@@ -586,7 +585,7 @@ export class Street{
   constructor(scene,world,light){
     this.group=fixedLocal(new T.Group());this.group.name='Street life';scene.add(this.group);
     this.surface=finish(light);this.world=world;
-    if(profiling)this.light=light;
+    this.light=light;
     this.surface.street=this; // so that bus-fleet.js finds it
     // Twins of the street finish that dissolve near their streaming edges.
     this.fades={keep:fadingFinish(this.surface),detail:fadingFinish(this.surface)};
@@ -629,9 +628,9 @@ export class Street{
     setSignalClock(campusSignals.value,seconds??time?.value??0);
     const [u,v]=lead,delta=dist(x,z,this.x,this.z),jump=delta>46+Math.hypot(u,v);
     let shadows=false,rebatch=false;
-    const film=profiling&&this.light.film;
-    if(delta>8||this.q!==q||profiling&&this.film!==film){
-      if(profiling)this.film=film;
+    const film=this.light.film;
+    if(delta>8||this.q!==q||this.film!==film){
+      this.film=film;
       rebatch=true;
       if(this.q!==q&&this.surface.uniforms.cartPrint.value)cartPrint(this.surface,this.compact||!q);
       const grid=this.tiles,s=grid.step,range=[110,176,215][q]||176;

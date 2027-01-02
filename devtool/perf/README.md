@@ -67,7 +67,7 @@ Run `node tests/perf-probe.mjs` for deterministic checks.
 
 ## Film preset for recording
 
-Start `npm run dev` and open [Film at the Terrace](http://localhost:5173/?quality=film&perf=1&start=terrace&rt=off). Alternatively select **Settings → Graphics → Film · 30 FPS**. The choice applies to this session. A regular reload without the query restores your previous graphics preference. Standalone, Pages and lab release builds omit Film.
+Start `npm run dev` and open [Film at the Terrace](http://localhost:5173/?quality=film&perf=1&start=terrace&rt=off). Alternatively select **Settings → Graphics → Film · 30 FPS**. Film is available in every build. Settings saves your selection across visits. Direct links override the saved preset for that visit only. Automatic remains the default. The performance HUD and telemetry tools are available only in development and performance builds.
 
 For a compiled performance build, keep its output separate from normal releases.
 

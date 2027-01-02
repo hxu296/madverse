@@ -1,4 +1,4 @@
-import {filmFPS,filmMs} from './film.js';
+import {filmFPS,filmMs} from '../../src/film.js';
 import {HISTORY,PASS_DEFS,CPU_DEFS,fmtMs,fmtCount,fmtBytes,buildBackendSwitchUrl} from './probe.js';
 
 // Human-facing Apple Metal Performance HUD–styled overlay backed by PerfProbe.

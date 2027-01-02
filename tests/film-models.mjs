@@ -23,8 +23,10 @@ heroes.request=async key=>{await Promise.resolve();heroes.set(key,{key})};
 assert.equal(await warmFilmAvatars(heroes),heroes);
 assert.deepEqual(new Set(heroes.keys()),new Set(CHARACTERS.map(c=>heroKeyForCharacter(c.id)).filter(Boolean)));
 assert.equal(await warmFilmAvatars(null),null);
-// Without a profiling build, even a stale Film flag must retain High's normal range.
+// High and Film share the numeric quality level but have distinct ranges.
 const light={film:true,heroVisitors:heroes};
+assert.equal(selectHeroAsset(light,'m16',29).key,'hero-m');
+light.film=false;
 assert.equal(selectHeroAsset(light,'m16',29),null);
 assert.equal(selectHeroAsset(light,'m16',12).key,'hero-m');
 assert.equal(selectHeroAsset(light,'missing',1),null);

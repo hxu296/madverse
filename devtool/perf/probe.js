@@ -1,5 +1,5 @@
 import * as T from 'three';
-import {filmMs} from './film.js';
+import {filmMs} from '../../src/film.js';
 import {PerfOtel} from './otel.js';
 
 export const HISTORY=120;

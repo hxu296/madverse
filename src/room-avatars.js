@@ -1,4 +1,3 @@
-import {profiling} from '../devtool/perf/enabled.js';
 import {filmModels} from './film-models.js';
 import * as T from 'three';
 import {clamp} from './geo.js';
@@ -163,7 +162,7 @@ export class Company{
     // Keep every player visible at a crowded spawn. Spend the detailed
     // meshes on the closest players in the server's distance order.
     let quality=0;
-    const film=profiling&&this.game.light.film;
+    const film=this.game.light.film;
     if(d<(film?filmModels.peer:q?23:12)&&this.close<(q?12:6)){
       quality=film||d<(q?9:5)?2:1;
       this.close++
