@@ -40,10 +40,13 @@ for(let z=north;z<=south;z++)
   assert(Math.abs(world.altitude(east-.001,z)-world.survey(east,z))<.01,'seam at '+z);
 const worker=openDistrict(structuredClone(districtSeed({...world,treesGrid:null})));
 const avenue=world.roads.filter(r=>r[3]==='University Avenue'&&r[0]===1);
-const onAvenue=x=>avenue.reduce((best,r)=>{const c=closest(r[4],x,205);return c.dist<best.dist?c:best},{dist:Infinity});
-let last;
+const onAvenue=(x,from)=>avenue.reduce((best,r)=>{const c=closest(r[4],x,from);return c.dist<best.dist?c:best},{dist:Infinity});
+// It turns northwest near the end and leaves the district at the north limit.
+let last,side=205;
 for(let x=-3400;x>=world.west.west;x--){
-  const {z,dist}=onAvenue(x);
+  const {z,dist}=onAvenue(x,side);
+  if(z<world.west.north+2){assert(x<-5300,'avenue ends at '+x);break}
+  side=z;
   assert(dist<20,'no avenue at '+x);
   assert(world.roadway(x,z),'no pavement at '+[x,z]);
   assert.equal(world.collide(x,z),null,'blocked avenue at '+[x,z]);
@@ -54,7 +57,7 @@ for(let x=-3400;x>=world.west.west;x--){
 }
 
 // The streets of the mall are open from end to end.
-for(const name of ['North Midvale Boulevard','Price Place','Hilldale Boulevard','The Plaza','Frey Street','Kelab Drive','Heather Crest']){
+for(const name of ['North Midvale Boulevard','Price Place','Hilldale Boulevard','The Plaza','Frey Street','Kelab Drive','Heather Crest','Sheboygan Avenue','North Eau Claire Avenue']){
   let steps=0;
   for(const r of patch.roads)if(r[3]===name)for(let i=2;i<r[4].length;i+=2){
     const [x,z,X,Z]=r[4].slice(i-2,i+2),long=Math.hypot(X-x,Z-z);
@@ -114,7 +117,7 @@ assert(drone.inside(-3700,190)&&!drone.inside(w-5,190)&&!drone.inside(-3700,n-5)
 // Ground tiles exist under everything a visitor can stand on.
 const stream=new WorldStream(new T.Scene(),world,{solid:new T.ShaderMaterial(),sun:new T.Vector3(.68,.6,.46),u:{}});
 const tiles=new Set();
-for(const [x,z] of [[w,190],[w,s],[-3700,n],[-3700,s]]){
+for(const [x,z] of [[w,190],...Array.from({length:6},(_,i)=>w+i*(-3700-w)/5).flatMap(x=>[[x,n],[x,s]])]){
   stream.schedule(x,z);
   for(const j of stream.jobs)if(j.kind==='g'){
     tiles.add(j.x+','+j.z);
@@ -166,6 +169,8 @@ limitHilldale(world,{x:-3400},false);
 // Paint and traffic direction come with the data.
 for(const [i,style] of patch.crossings)assert.equal(crossingTreatment(patch.roads[i][4]),style);
 for(const [i,way] of patch.oneway)assert.equal(oneWay(patch.roads[i]),way);
-const main=patch.roads.filter(r=>r[3]==='University Avenue'&&r[0]===1);
+// West of this it is a single road across the railroad, then divided again. That
+// part has both kinds and is left out.
+const main=patch.roads.filter(r=>r[3]==='University Avenue'&&r[0]===1&&Math.min(...r[4].filter((_,i)=>i%2===0))>-5026);
 assert(main.length&&main.every(r=>oneWay(r)),'both carriageways are one-way');
 console.log('Hilldale',{buildings:patch.buildings.length,shops:patch.shops.length,trees:patch.trees.length,travel:Math.round(-3474-w)+' m farther'});
