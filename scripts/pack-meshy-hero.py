@@ -724,13 +724,32 @@ def pack_hero(spec: dict):
     head_end_v = v_mad(pose_head_bl("head_end"))
     head_pivot = neck_v.lerp(head_v, 0.45)
     # Estimate eye height cleanly from nose tip (+32 mm above nose tip) when the facial profile
-    # is present, falling back to head-bone interpolation if outside reasonable bounds.
-    # This avoids tall hair puffs pulling head_end upward and shifting eye_y onto the forehead.
+    # is present, ignoring hats/cap brims (which sit higher or have cool/non-skin color).
+    # Falls back to head-bone interpolation if outside reasonable bounds.
     eye_y_bone = float(head_v.y + (head_end_v.y - head_v.y) * 0.44)
-    nose_candidates = [
-        v_mad(v.co) for v in me.vertices
-        if abs(v_mad(v.co).x) < 0.018 and head_v.y + 0.02 < v_mad(v.co).y < head_end_v.y - 0.04
-    ]
+    me.calc_loop_triangles()
+    uv_layer = me.uv_layers.active.data
+    AH, AW, _ = albedo_arr.shape
+    vert_uvs = defaultdict(list)
+    for poly in me.polygons:
+        for li in poly.loop_indices:
+            vert_uvs[me.loops[li].vertex_index].append((float(uv_layer[li].uv.x), float(uv_layer[li].uv.y)))
+
+    def sample_rgb(u: float, v: float):
+        cx = int(np.clip(round(u * (AW - 1)), 0, AW - 1))
+        cy = int(np.clip(round((1.0 - v) * (AH - 1)), 0, AH - 1))
+        px = albedo_arr[cy, cx]
+        return float(px[0]), float(px[1]), float(px[2])
+
+    nose_candidates = []
+    for v in me.vertices:
+        p = v_mad(v.co)
+        if abs(p.x) < 0.018 and head_v.y + 0.035 < p.y < min(head_v.y + 0.135, head_end_v.y - 0.04):
+            uvs_v = vert_uvs.get(v.index)
+            if uvs_v:
+                r0, g0, b0 = sample_rgb(*uvs_v[0])
+                if r0 > b0 + 0.02:
+                    nose_candidates.append(p)
     if nose_candidates:
         nose_tip = max(nose_candidates, key=lambda p: p.z)
         eye_y = float(np.clip(nose_tip.y + 0.032, head_v.y + 0.055, head_end_v.y - 0.055))
@@ -777,23 +796,7 @@ def pack_hero(spec: dict):
     print(f"  Posed wrists: L={joints['L Hand']} R={joints['R Hand']} (head={joints['Head']}, eyeY={eye_y:.3f})", flush=True)
 
     # 4. Precompute per-vertex skinning (15 Madverse channels) + semantic classification from bone weights,
-    #    3D position, and sampled albedo color!
-    me.calc_loop_triangles()
-    uv_layer = me.uv_layers.active.data
-    AH, AW, _ = albedo_arr.shape
-
-    # Compute average UV per vertex for robust albedo sampling
-    vert_uvs = defaultdict(list)
-    for poly in me.polygons:
-        for li in poly.loop_indices:
-            vert_uvs[me.loops[li].vertex_index].append((float(uv_layer[li].uv.x), float(uv_layer[li].uv.y)))
-
-    def sample_rgb(u: float, v: float):
-        cx = int(np.clip(round(u * (AW - 1)), 0, AW - 1))
-        cy = int(np.clip(round((1.0 - v) * (AH - 1)), 0, AH - 1))
-        px = albedo_arr[cy, cx]
-        return float(px[0]), float(px[1]), float(px[2])
-
+    #    3D position, and sampled albedo color (vert_uvs & sample_rgb already initialized above).
     pelvis_y = joints["Pelvis"][1]
     neck_y = float(neck_v.y)
     head_y = float(head_v.y)
@@ -988,15 +991,19 @@ def pack_hero(spec: dict):
                 pos[1] < head_y + 0.025
                 and (b > r + 0.03 or (r > 0.45 and (r - g) > 0.22) or (lum > 0.65 and (r - b) < 0.08))
             )
-            in_front_face = (pos[2] > head_cz + 0.025) and (pos[1] <= eye_y + 0.036) and (abs(pos[0]) < 0.068)
+            # Detect cool-colored headwear (e.g. navy baseball cap on m17) cleanly as cloth
+            is_cap_fabric = (pos[1] > eye_y + 0.025) and (b > r + 0.025)
+            is_beard = (not female) and (pos[1] < eye_y - 0.048) and (pos[1] > head_y + 0.015) and is_hair_rgb and not is_skin_rgb
+            in_front_face = (pos[2] > head_cz + 0.025) and (pos[1] <= eye_y + 0.036) and (abs(pos[0]) < 0.068) and not is_beard
             in_forehead = (pos[2] > head_cz + 0.055) and (pos[1] <= eye_y + 0.068) and (abs(pos[0]) < 0.058) and is_skin_rgb
             in_ear = (abs(pos[0]) > 0.055) and (abs(pos[1] - (eye_y - 0.012)) < 0.038) and (pos[2] > head_cz - 0.018) and is_skin_rgb
-            if is_garment_at_collar:
+            if is_garment_at_collar or is_cap_fabric:
                 return "upper"
             if in_front_face or in_forehead or in_ear:
                 return "face_skin"
             if (
-                (pos[1] > eye_y + 0.078 and not is_skin_rgb)
+                is_beard
+                or (pos[1] > eye_y + 0.078 and not is_skin_rgb)
                 or (is_hair_rgb and (pos[1] > eye_y + 0.032 or pos[2] < head_cz + 0.015 or abs(pos[0]) > 0.062))
             ):
                 return "hair"
