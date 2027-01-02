@@ -132,7 +132,7 @@ export async function decodeHeroGLB(buffer){
 }
 
 const PROFILE_MODELS={f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
-const revision='?v=hero4';
+const revision='?v=hero5';
 const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
 
 export async function loadCrowdAvatars(){
@@ -163,7 +163,7 @@ class HeroLibrary extends Map{
   }
 }
 
-// Per-character visual palettes for the two hero silhouettes so friends with
+// Per-character visual palettes for the detailed models so friends with
 // different profiles remain immediately distinguishable side by side while
 // preserving baked Cycles cloth folds, fabric weave, UW crest and skin/eye detail.
 // `upper`: target sRGB garment color (or [0,0,0] to keep the native UW baked albedo).
