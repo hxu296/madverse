@@ -57,6 +57,8 @@ try{
     const page=await browser.newPage({viewport:compact?{width:390,height:820}:{width:870,height:526},
       hasTouch:compact,isMobile:compact,deviceScaleFactor:1});
     await page.routeWebSocket(u=>u.protocol==='ws:',()=>{});
+    // Exercise recovery of the fallback texture pack by forcing one missing mesh.
+    await page.route(/\/art\/hero-avatars\/m09-low\.glb(?:\?.*)?$/,route=>route.fulfill({status:404,body:'Missing'}));
     const routes=[
       /\/art\/(?:compact\/)?visitors\.bin(?:\?.*)?$/,
       /\/world\/campus\.gz$/,

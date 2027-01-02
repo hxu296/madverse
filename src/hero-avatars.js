@@ -42,12 +42,14 @@ export function parseHeroGLB(buffer){
   if(bytes.byteLength<28||view.getUint32(0,true)!==GLB_MAGIC||view.getUint32(4,true)!==2){
     throw new Error('Invalid hero avatar GLB header')
   }
+  if(view.getUint32(8,true)!==bytes.byteLength)throw Error('Incomplete avatar download');
   const jsonLen=view.getUint32(12,true);
   if(view.getUint32(16,true)!==CHUNK_JSON)throw new Error('Missing GLB JSON chunk');
   const gltf=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLen)));
   const binHeader=20+jsonLen;
   const binLen=view.getUint32(binHeader,true);
   if(view.getUint32(binHeader+4,true)!==CHUNK_BIN)throw new Error('Missing GLB BIN chunk');
+  if(binHeader+8+binLen!==bytes.byteLength)throw Error('Invalid avatar binary length');
   const binStart=bytes.byteOffset+binHeader+8;
   const binBuf=bytes.buffer;
 
@@ -133,12 +135,16 @@ export async function decodeHeroGLB(buffer){
 
 const PROFILE_MODELS={m06:'m06',m17:'m17',m20:'m20',f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
 const revision='?v=hero5';
-const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
+const readAvatar=(path,expected=path)=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>{
+  const model=await decodeHeroGLB(await r.arrayBuffer());
+  if(model.id!==expected)throw Error('Unexpected avatar for '+path);
+  return model
+});
 
 export async function loadCrowdAvatars(){
   const models=await Promise.all(Object.keys(PROFILE_MODELS).map(async id=>{
     try{
-      const model=await readAvatar(id+'-low');
+      const model=await readAvatar(id+'-low',PROFILE_MODELS[id]);
       return {...model,id,low:true}
     }catch(e){
       console.warn('Could not load crowd avatar',id,e?.message||e);
