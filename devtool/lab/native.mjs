@@ -102,12 +102,14 @@ var<private> labCloud:f32;`);
       before('    let lens=(uv-.5)*1.5;','    if(stage==38){return vec4f(s,1.);}');
       return result().replaceAll('config.','labPost[0].');
     case 'native-surface.js':
-      after('  var rough=.81;',`  var labSnow=0.;
+      after('  var rough=.81;',`  labSnow=0.;
   var labColorTPM=0.;var labNormalTPM=0.;var labRoughTPM=0.;var labKind=0;
   let inspect=labMode()>=64;
   let sheetPixels=vec2f(textureDimensions(detailSheet,0));
   let basePixels=vec2f(textureDimensions(colors,0));
   let reliefPixels=vec2f(textureDimensions(relief,0));`);
+      before('fn snowed(','var<private> labSnow:f32;\n');
+      after('  let cover=snowOnExposed(p,up,exposure);','  labSnow=max(labSnow,cover);');
       before('fn meadowAt(p:vec2f,h:f32,dist:f32,detail:vec2f)->vec3f{','var<private> labGround:f32;');
       after('  let range=select(24.,50.,frame.lawnInfo.w>1.5);',`
   if(labMode()==64){
@@ -178,6 +180,8 @@ var<private> labCloud:f32;`);
     case 13:{labValue=vec3f(rough);}
     case 14:{labValue=diffuseProbe;}
     case 16:{labValue=sunLux*frame.sun.w;}
+    case 54:{labValue=vec3f(damp);}
+    case 55:{labValue=vec3f(labSnow);}
     default:{}
   }`);
       edit('  if(night>.004){col+=col*localLights(point,n);}',`  if(night>.004){
@@ -194,6 +198,7 @@ var<private> labCloud:f32;`);
         case 24:{labValue=labRange(color*color,false);}
         case 25:{labValue=vec3f(labY(color*color));}
         case 26:{labValue=select(vec3f(0.),vec3f(1.),color>vec3f(1.));}
+        case 55:{labValue=vec3f(labSnow);}
         case 60:{labValue=vec3f(min(1.,4.*length(n-geoNormal)));}
         case 61:{labValue=vec3f(min(1.,labCluster));}
         case 64,65,66:{
@@ -204,7 +209,22 @@ var<private> labCloud:f32;`);
       }
     }
     return vec4f(fogD*fogD,opacity);`,3);
-      after('    color=mix(color,vec3f(.866,.902,.941),hold*snow);','    labSnow=hold*snow;');
+      before('    return vec4f(fogG*fogG,opacity);',`    if(labMode()!=0){
+      labSampled=true;
+      switch labMode(){
+        case 2:{labValue=vec3f(1.-sh);}
+        case 11:{labValue=color*color;}
+        case 12:{labValue=.5+.5*n;}
+        case 15:{labValue=litG*litG;}
+        case 22:{labValue=fogG*fogG;}
+        case 55:{labValue=vec3f(labSnow);}
+        default:{}
+      }
+    }`);
+      after('      color=mix(color,vec3f(.86,.89,.93),smoothstep(.35,.85,snow));',
+        '      labSnow=max(labSnow,smoothstep(.35,.85,snow));');
+      after('        color=mix(color,vec3f(.88,.9,.94),.55*snowOn(point,abs(n.y)+.3));',
+        '        labSnow=max(labSnow,.55*snowOn(point,abs(n.y)+.3));');
       edit('  var lit=lin*(fill*indirect(point,n)+direct+localLights(point,n))+skyBounce;',`
   let probe=indirect(point,n);let lamp=localLights(point,n);
   var keySpec=vec3f(0.);var skySpec=vec3f(0.);
