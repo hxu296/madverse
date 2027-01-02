@@ -94,6 +94,7 @@ assert.equal(readWebGLRenderer(null), 'Unavailable');
 
 // 5. collectDiagnostics collects exact location, mode, view, climate, graphics and device fields.
 const mockGame = {
+  character: 'm16',
   q: 1,
   camera: {position: {y: 2.34}},
   interior: {id: 'union'},
@@ -132,6 +133,7 @@ assert.equal(diag.location.pitch, -12);
 assert.equal(diag.location.inside, 'union');
 assert.equal(diag.location.mode, 'walk');
 assert.equal(diag.location.view, 'Third-person');
+assert.equal(diag.settings.character, 'm16');
 assert.equal(diag.settings.seasonEffective, 'fall');
 assert.equal(diag.settings.qualityLabel, 'Auto (Balanced)');
 assert.equal(diag.settings.raysStatus, 'active');
@@ -188,6 +190,10 @@ assert.match(mdNoShot, /_Screenshot was unavailable\._/);
 assert.match(mdNoShot, /reduceMotion=`on`/);
 
 const previewRows = diagnosticsPreviewLines(diag);
+assert.ok(previewRows.some(([k, v]) => k === 'Avatar ID' && v === 'm16'));
+const unknownAvatar = collectDiagnostics({settings: {character: 'private name'}});
+assert.ok(!formatBugReport(unknownAvatar).includes('private name'));
+assert.ok(!diagnosticsPreviewLines(unknownAvatar).some(([k]) => k === 'Avatar ID'));
 assert.ok(previewRows.some(([k, v]) => k === 'WebGL 2' && v === 'Apple M3 Pro'));
 assert.ok(previewRows.some(([k, v]) => k === 'Reproduce' && v.includes('inside=union')));
 
@@ -210,6 +216,7 @@ assert.equal(parsedIssue.origin + parsedIssue.pathname, REPO_ISSUES_URL);
 assert.equal(parsedIssue.searchParams.get('labels'), 'bug');
 assert.equal(parsedIssue.searchParams.get('title'), 'Flickering stairs in Rathskeller');
 assert.match(parsedIssue.searchParams.get('body'), /Saw flicker when turning left\./);
+assert.match(parsedIssue.searchParams.get('body'), /Avatar ID:\*\* `m16`/);
 assert.ok(!issueHref.includes('23456789ABCDEFGH'));
 assert.ok(issueHref.length <= MAX_ISSUE_URL_LENGTH);
 

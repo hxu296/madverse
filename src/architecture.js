@@ -1,3 +1,5 @@
+import {csId} from './computer-sciences-site.js';
+import {computerSciences} from './district-computer-sciences.js';
 import {flattenToWall,wallCursor} from './building-morph.js';
 import {ecbId,skywalkId} from './ecb-site.js';
 import {warfId} from './warf-site.js';
@@ -250,6 +252,7 @@ function buildFacade(m,b,w,lod){
   if(id===175346220&&rings[0].length===40)return fieldHouse(m,b,w,lod);
   if(id===nielsenId&&rings[0].length===32)return nielsen(m,b,w,lod);
   if(id===ecbId&&rings[0].length===40)return engineeringCenters(m,b,lod);
+  if(id===csId&&rings[0].length===26)return computerSciences(m,b,w,lod);
   if(id===warfId&&rings[0].length===36)return warfTower(m,b,w,lod);
   if(id===skywalkId&&rings[0].length===8)return engineeringBridge(m,b,lod);
   if(id===highlandLink&&rings[0].length===8)return highlandSkywalk(m,lod);
