@@ -269,6 +269,22 @@ def pose_to_neutral_bind(arm_obj, spec: dict):
         r_fa_delta = limb_off_vert_deg("Right", "ForeArm", "Hand") - target_fa
         rotate_pose_bone_world(arm_obj, "LeftForeArm", Vector((0.0, 1.0, 0.0)), math.radians(l_fa_delta))
         rotate_pose_bone_world(arm_obj, "RightForeArm", Vector((0.0, 1.0, 0.0)), math.radians(-r_fa_delta))
+
+        # Gently widen overly narrow T-pose stances (touching ankles/shoes) before seam welding
+        # so left/right footwear stay separated and walk strides never clip inner soles.
+        l_hip = arm_obj.matrix_world @ arm_obj.pose.bones["LeftUpLeg"].head
+        l_foot = arm_obj.matrix_world @ arm_obj.pose.bones["LeftFoot"].head
+        r_foot = arm_obj.matrix_world @ arm_obj.pose.bones["RightFoot"].head
+        leg_len = max(0.25, (l_hip - l_foot).length)
+        foot_span = abs(l_foot.x - r_foot.x)
+        if foot_span / leg_len < 0.20:
+            abduct_rad = math.asin(min(0.14, (0.26 - foot_span / leg_len) * 0.5))
+            abduct_deg = math.degrees(abduct_rad)
+            print(f"  Narrow stance detected (span/leg={foot_span/leg_len:.3f}) -> abducting legs {abduct_deg:.1f} deg", flush=True)
+            rotate_pose_bone_world(arm_obj, "LeftUpLeg", Vector((0.0, 1.0, 0.0)), -abduct_rad)
+            rotate_pose_bone_world(arm_obj, "RightUpLeg", Vector((0.0, 1.0, 0.0)), abduct_rad)
+            rotate_pose_bone_world(arm_obj, "LeftFoot", Vector((0.0, 1.0, 0.0)), abduct_rad)
+            rotate_pose_bone_world(arm_obj, "RightFoot", Vector((0.0, 1.0, 0.0)), -abduct_rad)
     else:
         # Wide A-pose rig (existing hero-f, hero-m, m04 presets): exact legacy incremental deltas.
         ua_deg = spec["upper_arm_in_deg"]
@@ -616,6 +632,157 @@ def pack_hero(spec: dict):
     norm_arr = image_to_rgba(norm_img)      # Non-Color (RG = tangent normal)
     albedo_arr[:, :, 3] = 1.0
 
+    # 0. If narrow-stance lower legs/shoes are fused across x=0 in the raw mesh (e.g. touching
+    #    heels/cuffs in an auto-generated T-pose), bisect cleanly at x=0 below the crotch, cap
+    #    the inner shoe/cuff slits with matching local UVs, and strip cross-leg skin weights
+    #    before posing so leg abduction & walk strides never stretch geometry across the gap.
+    bpy.context.view_layer.update()
+    mw = mesh_obj.matrix_world.copy()
+    mw_inv = mw.inverted()
+    wcos_raw = [mw @ v.co for v in mesh_obj.data.vertices]
+    min_z_raw = min(p.z for p in wcos_raw)
+    h_raw = max(p.z for p in wcos_raw) - min_z_raw
+    split_z = min_z_raw + 0.375 * h_raw
+    mid_faces = sum(
+        1 for poly in mesh_obj.data.polygons
+        if (sum(wcos_raw[vi].z for vi in poly.vertices) / len(poly.vertices)) < split_z
+        and min(wcos_raw[vi].x for vi in poly.vertices) <= 0.002
+        and max(wcos_raw[vi].x for vi in poly.vertices) >= -0.002
+    )
+    if mid_faces > 0:
+        print(f"  Fused lower legs detected ({mid_faces} midline faces below z={split_z - min_z_raw:.3f}m) -> bisecting & cleaning leg weights", flush=True)
+        bm = bmesh.new()
+        bm.from_mesh(mesh_obj.data)
+        bmesh.ops.remove_doubles(bm, verts=bm.verts, dist=1e-4)
+        uv_lay = bm.loops.layers.uv.active
+        dvert_lay = bm.verts.layers.deform.verify()
+        bm.verts.ensure_lookup_table()
+
+        low_faces = [
+            f for f in bm.faces
+            if any((mw @ v.co).z < split_z for v in f.verts)
+        ]
+        low_edges = list({e for f in low_faces for e in f.edges})
+        low_verts = list({v for f in low_faces for v in f.verts})
+        plane_co = mw_inv @ Vector((0.0, 0.0, 0.0))
+        plane_no = (mw_inv.to_3x3() @ Vector((1.0, 0.0, 0.0))).normalized()
+        bmesh.ops.bisect_plane(
+            bm,
+            geom=low_verts + low_edges + low_faces,
+            dist=1e-5,
+            plane_co=plane_co,
+            plane_no=plane_no,
+            clear_inner=False,
+            clear_outer=False,
+        )
+        bm.verts.ensure_lookup_table()
+        bm.edges.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
+
+        # Delete any degenerate faces lying flat in the cut plane, then split EVERY edge
+        # shared between a Left face (avg_x >= 0) and a Right face (avg_x < 0) below split_z.
+        def face_avg_x(f):
+            return sum((mw @ v.co).x for v in f.verts) / len(f.verts)
+
+        def face_avg_z(f):
+            return sum((mw @ v.co).z for v in f.verts) / len(f.verts)
+
+        cut_edges = []
+        for e in bm.edges:
+            if not all((mw @ v.co).z < split_z + 0.015 for v in e.verts):
+                continue
+            fs = [f for f in e.link_faces if face_avg_z(f) < split_z]
+            if len(fs) >= 2:
+                has_l = any(face_avg_x(f) >= 0.0 for f in fs)
+                has_r = any(face_avg_x(f) < 0.0 for f in fs)
+                if has_l and has_r:
+                    cut_edges.append(e)
+        if cut_edges:
+            bmesh.ops.split_edges(bm, edges=cut_edges)
+        bm.verts.ensure_lookup_table()
+        bm.edges.ensure_lookup_table()
+        bm.faces.ensure_lookup_table()
+
+        # Separate Left vs Right boundary loops created on the cut plane and cap each side
+        # cleanly with triangle_fill so both legs are watertight independent manifolds.
+        left_b, right_b = [], []
+        nudge_l = mw_inv.to_3x3() @ Vector((0.002, 0.0, 0.0))
+        nudge_r = mw_inv.to_3x3() @ Vector((-0.002, 0.0, 0.0))
+        nudged = set()
+        for e in bm.edges:
+            if not e.is_boundary or len(e.link_faces) != 1:
+                continue
+            if not all(abs((mw @ v.co).x) < 0.003 and (mw @ v.co).z < split_z + 0.015 for v in e.verts):
+                continue
+            f = e.link_faces[0]
+            if face_avg_x(f) >= 0.0:
+                left_b.append(e)
+                for v in e.verts:
+                    if v.index not in nudged:
+                        v.co += nudge_l
+                        nudged.add(v.index)
+            else:
+                right_b.append(e)
+                for v in e.verts:
+                    if v.index not in nudged:
+                        v.co += nudge_r
+                        nudged.add(v.index)
+
+        cap_faces = []
+        for b_edges in (left_b, right_b):
+            if b_edges:
+                res = bmesh.ops.triangle_fill(bm, edges=b_edges, use_beauty=True, use_dissolve=False)
+                cap_faces.extend(f for f in res.get("geom", []) if isinstance(f, bmesh.types.BMFace) and f.is_valid)
+        if cap_faces:
+            # Assign each cap triangle UVs within a single local UV chart (avoiding cross-atlas
+            # streaks when a cap spans two adjacent UV islands on the inner shoe or trouser cuff).
+            cap_set = set(cap_faces)
+            if uv_lay is not None:
+                for f in cap_faces:
+                    cand_uvs = []
+                    for lp in f.loops:
+                        v_uvs = [olp[uv_lay].uv.copy() for olp in lp.vert.link_loops if olp.face not in cap_set]
+                        cand_uvs.append(v_uvs)
+                    anchor = next((uvs[0] for uvs in cand_uvs if uvs), None)
+                    if anchor is not None:
+                        for lp, v_uvs in zip(f.loops, cand_uvs):
+                            best = min(v_uvs, key=lambda u: (u - anchor).length) if v_uvs else anchor
+                            lp[uv_lay].uv = best if (best - anchor).length < 0.06 else anchor.copy()
+            bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+
+        # Strip cross-leg skin weights below split_z so Left leg only follows Left bones and Right follows Right
+        vg_names_pre = [g.name for g in mesh_obj.vertex_groups]
+        vg_idx_pre = {n: i for i, n in enumerate(vg_names_pre)}
+        left_gids = {i for i, n in enumerate(vg_names_pre) if "Left" in n}
+        right_gids = {i for i, n in enumerate(vg_names_pre) if "Right" in n}
+        cleaned_w = 0
+        for v in bm.verts:
+            wp = mw @ v.co
+            if wp.z >= split_z:
+                continue
+            dv = v[dvert_lay]
+            drop = right_gids if wp.x >= 0.0 else left_gids
+            changed = False
+            for gid in list(dv.keys()):
+                if gid in drop:
+                    del dv[gid]
+                    changed = True
+            if changed:
+                cleaned_w += 1
+            tot = sum(dv.values())
+            if tot > 1e-6:
+                for gid in list(dv.keys()):
+                    dv[gid] /= tot
+            else:
+                side = "Left" if wp.x >= 0.0 else "Right"
+                fb = f"{side}Foot" if (wp.z - min_z_raw) < 0.16 else (f"{side}Leg" if (wp.z - min_z_raw) < 0.50 else f"{side}UpLeg")
+                if fb in vg_idx_pre:
+                    dv[vg_idx_pre[fb]] = 1.0
+        print(f"  Bisected fused legs: {len(left_b)}L/{len(right_b)}R cut edges, {len(cap_faces)} cap tris, {cleaned_w} cross-weighted verts cleaned", flush=True)
+        bm.to_mesh(mesh_obj.data)
+        bm.free()
+        mesh_obj.data.update()
+
     # 1. Pose armature from A-pose -> relaxed Madverse neutral bind pose
     pose_to_neutral_bind(arm_obj, spec)
 
@@ -722,7 +889,7 @@ def pack_hero(spec: dict):
     neck_v = v_mad(pose_head_bl("neck"))
     head_v = v_mad(pose_head_bl("Head"))
     head_end_v = v_mad(pose_head_bl("head_end"))
-    head_pivot = neck_v.lerp(head_v, 0.45)
+    head_pivot = neck_v.lerp(head_v, 0.60 if spec["target_height"] < 1.66 else 0.45)
     # Estimate eye height cleanly from nose tip (+32 mm above nose tip) when the facial profile
     # is present, ignoring hats/cap brims (which sit higher or have cool/non-skin color).
     # Falls back to head-bone interpolation if outside reasonable bounds.

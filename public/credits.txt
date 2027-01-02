@@ -470,21 +470,20 @@ SOFTWARE.
 Hero Avatar Models (Meshy)
 ------------------------------------------------------------------------
 The Terrace hero models (f14, m16), the navy-jacket profile (m04), the blue-parka
-profile (f09), the green-plaid profile (m11), the green-blazer profile (f07) and
-the track-jacket profile (m17) were generated with Meshy from synthetic references.
-Madverse retargeted the rigs, adjusted proportions, and baked and repacked the
-textures in Blender.
+profile (f09), the green-plaid profile (m11), the green-blazer profile (f07), the
+track-jacket profile (m17), the russet-fleece profile (f04), the crimson-puffer
+profile (f05) and the flat-cap henley profile (m06) were generated with Meshy
+from synthetic references. Madverse retargeted the rigs, adjusted proportions,
+and baked and repacked the textures in Blender.
 https://www.meshy.ai/
 
 ------------------------------------------------------------------------
-MakeHuman avatar models (m07, m09, f05, f04, m20 and m06)
+MakeHuman avatar models (m07, m09 and m20)
 ------------------------------------------------------------------------
 Built in Blender with MPFB and MakeHuman's CC0 core assets. The m07 flannel uses
 male_casualsuit05 and short03. The m09 model uses male_casualsuit02 and short01
-with custom optical frames. The f05 puffer uses bob02, a quilted male_casualsuit02
-and a custom knitted cowl. The f04 fleece uses male_casualsuit02 and braid01.
-The m20 hoodie and m06 henley adapt male_casualsuit02 with short04 or short01 hair
-and custom hoods or caps. Madverse fitted the costumes, baked textures, adapted
+with custom optical frames. The m20 hoodie adapts male_casualsuit02 with short04
+hair and a custom hood. Madverse fitted the costumes, baked textures, adapted
 the rig and prepared the compact meshes and portraits.
 https://github.com/makehumancommunity/mpfb2
 https://creativecommons.org/publicdomain/zero/1.0/

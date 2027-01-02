@@ -74,7 +74,7 @@ for(const id of HERO_FILES){
   assert(maxY>1.58&&maxY<1.95,`realistic student height (${maxY})`);
   assert(faceVerts>=400,`face vertices (${faceVerts})`);
   // Single-shell capped profiles cover most of the scalp with cloth headwear.
-  assert(hairVerts>=(id==='m17'?100:400),`hair vertices (${hairVerts})`);
+  assert(hairVerts>=((id==='m17'||id==='m06')?100:400),`hair vertices (${hairVerts})`);
   assert(clothSheenVerts>2000,`cloth sheen vertices (${clothSheenVerts})`);
   assert(shoeVerts>500,`footwear vertices (${shoeVerts})`);
   assert(skinVerts>400,`exposed hand/neck skin vertices (${skinVerts})`);
@@ -152,7 +152,7 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
       assert(frame>=12,`${side} lost its glasses frame on the compact model`)
     }
   }
-  if(['m07','m09','f04','m20','m06','f05'].includes(character))for(const side of ['LEye','REye']){
+  if(['m07','m09','m20'].includes(character))for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }

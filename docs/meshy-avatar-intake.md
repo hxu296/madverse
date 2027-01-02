@@ -1,6 +1,6 @@
 # Staging rigged Meshy avatars
 
-The seven Meshy presets in this branch were generated from synthetic reference images or text prompts. The original source exports stay outside the public bundle. These SHA-256 values identify the inputs tested in Blender 4.3.2.
+The ten Meshy presets in this branch were generated from synthetic reference images or text prompts. The original source exports stay outside the public bundle. These SHA-256 values identify the inputs tested in Blender 4.3.2.
 
 | Profile | Rigged source | SHA-256 | Runtime key |
 | --- | --- | --- | --- |
@@ -11,8 +11,11 @@ The seven Meshy presets in this branch were generated from synthetic reference i
 | m11 | m11_rigged.glb | `2fd1715946d1c328a9748bf3be174853d4293cc277e56ae9d966fd66c31d43cf` | m11 |
 | f07 | f07_rigged.glb | `ff45f73a3374238234e175449b9544c6e1eff58aa15922ebec4afa580b4f26d0` | f07 |
 | m17 | m17_rigged.glb | `c8924426b1131a436ec5f9b3d8e19860f11bdc50464bb5506e7d4def7fb746eb` | m17 |
+| f04 | f04_rigged.glb | `4610c2a00cb12d1bfffe2fef18d285ddfe597e26ada22757cec15c7703d538f7` | f04 |
+| f05 | f05_rigged.glb | `01cc57ce177fba7bcbdfad88661783a52f99ed4ece9e0978c353f517192b5243` | f05 |
+| m06 | m06_rigged.glb | `6feff17c93b0dcec27c18ca81543f4376ee6f64ec900526fe42dd2cb240d7a3c` | m06 |
 
-The other six draft pairs were built with MPFB and MakeHuman. The older packed visitor fallback comes from Microsoft Rocketbox. See [credits](../public/credits.txt) for attribution. The commands below run locally with an existing export and make no generation requests.
+The other three draft pairs were built with MPFB and MakeHuman. The older packed visitor fallback comes from Microsoft Rocketbox. See [credits](../public/credits.txt) for attribution. The commands below run locally with an existing export and make no generation requests.
 
 ## Stage a new preset
 
