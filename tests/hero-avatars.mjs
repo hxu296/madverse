@@ -297,19 +297,29 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     assert.equal(gesture(Infinity,4).source,hero,'detail appears after the wave');
     for(const [asset,library] of [[hero,heroes],[crowd,new Map()]]){
       light.heroVisitors=library;
-      peer.dance={kind:'groove',started:performance.now()-1840};
-      for(let elapsed=40;elapsed<4800;elapsed+=40){
-        peer.dance.started=performance.now()-elapsed;
-        const dancer=gesture(Infinity,5+elapsed/1000);
-        assert.equal(dancer.source,asset);
-        const skin=dancer.visitor.pose;
-        for(const upper of [6,11]){
-          for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
-          assert(mixed.determinant()>.26,`${id} sleeve collapses during overhead lift`);
-          // The forearm should bend at the elbow without counter-rotating
-          // through the upper arm on either end of the dance.
-          for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[upper].elements[j]+skin[upper+1].elements[j]);
-          assert(mixed.determinant()>.5,`${id} forearm twists at ${elapsed} ms`);
+      for(const kind of ['groove','twist','step']){
+        peer.dance={kind,started:0};
+        for(let elapsed=40;elapsed<4800;elapsed+=40){
+          peer.dance.started=performance.now()-elapsed;
+          const dancer=gesture(Infinity,5+elapsed/1000);
+          assert.equal(dancer.source,asset);
+          const skin=dancer.visitor.pose;
+          const wrists=[];
+          for(const upper of [6,11]){
+            for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
+            assert(mixed.determinant()>.26,`${id} sleeve collapses during ${kind}`);
+            // A deeply folded elbow can pinch even with a stable shoulder.
+            for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[upper].elements[j]+skin[upper+1].elements[j]);
+            assert(mixed.determinant()>.5,`${id} forearm twists during ${kind} at ${elapsed} ms`);
+            // Check the actual rig's hand pivot on both sides of the cuff.
+            const pivot=new T.Vector3(...asset.joints[upper===6?'R Hand':'L Hand']);
+            const wrist=pivot.clone().applyMatrix4(skin[upper+1]);
+            assert(wrist.distanceTo(pivot.applyMatrix4(skin[upper===6?13:14]))<1e-5,'detached hand');
+            const torso=wrist.clone().applyMatrix4(dancer.matrices.body.clone().invert());
+            assert(Math.hypot(torso.x,torso.z)>.17,`${id} wrist in torso during ${kind}`);
+            wrists.push(wrist);
+          }
+          assert(wrists[0].distanceTo(wrists[1])>.24,'hands crossing');
         }
       }
       delete peer.dance;

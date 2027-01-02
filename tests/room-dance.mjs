@@ -137,6 +137,18 @@ for(let t=0;t<DANCE_MS;t+=80){
   assert(Math.abs(point(actor.matrices.body).x)<.1)
 }
 world.floor=()=>0;
+// At the direction change the head and wrists should continue across
+// the centreline without a one-frame reversal of their velocity.
+fresh('step');
+const sample=t=>{
+  const m=draw(t).matrices;
+  return [point(m.lfore,.279),point(m.rfore,.279),new T.Vector3(0,0,.25).applyMatrix4(m.head)]
+};
+const before=sample(2396),middle=sample(2400),after=sample(2404);
+for(let i=0;i<middle.length;i++){
+  const a=middle[i].clone().sub(before[i]),b=after[i].clone().sub(middle[i]);
+  assert(a.distanceTo(b)/.004<.055,'abrupt arm or head reversal at the fourth count')
+}
 const old=fresh('step');
 assert.equal(danceBeat(old,true,true,start+50),0,'do not drag feet during network interpolation');
 assert(danceBeat(old,true,false,start+150)>0);

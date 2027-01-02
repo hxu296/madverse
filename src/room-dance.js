@@ -175,7 +175,7 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
   const lean=jntm?jntmLean:stepping?-.115*dir*weight:twist?.083*cos(phase):-.089*sin(half);
   orient(m.body,euler,center,(jntm?jntmPitch:.058+pace*(.032*dip-(groove?.065:0))),yaw,lean*pace,amount);
   // Counter-rotate head toward camera on the shoulder-drop hit for authentic meme swagger.
-  const look=jntm?wB*(.34*hit1)+wA*(-.14*hit1)+wC*(.18*hitHalf):stepping?.21*dir*sin(t*PI/2):twist?.13*sin(phase+.36):.24*sin(half+.49);
+  const look=jntm?wB*(.34*hit1)+wA*(-.14*hit1)+wC*(.18*hitHalf):stepping?.21*sin(half):twist?.13*sin(phase+.36):.24*sin(half+.49);
   const neck=shoulderPoint(actor,0,style,breath);
   orient(m.head,euler,neck,(groove?-.058:jntm?.065+.055*bounce:.04+pace*.071*cos(2*phase-.94)),look,.48*lean,amount*.86);
   turn.makeRotationY(yaw*amount);
@@ -209,12 +209,17 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
     }else if(stepping){
       const drive=-side*sweep;
       up=.166+.41*drive;out=.24-.066*drive;
-      bend=1.46+.65*drive;across=-.29+.174*side*dir*sin(t*PI/2);
+      // Keep the hand's lateral sweep continuous through the fourth count.
+      // The feet reverse direction there, but the wrists are still moving.
+      bend=1.46+.55*drive;across=-.29+.174*side*sin(half);
       palm=.22+.18*drive
     }else if(twist){
-      up=.126+.263*side*cos(phase);out=.309+.053*side*pulse;
-      bend=1.93+.43*side*sin(phase-.47);across=-.341+.205*side*pulse;
-      palm=.428+.22*side*pulse
+      // Pump from the shoulder. Bend relative to the upper arm so the
+      // returning elbow never folds the cuff back into the sleeve.
+      const drive=side*cos(phase),trail=side*sin(phase-.47);
+      up=.21+.224*drive;out=.28+.046*side*pulse;
+      bend=up+1.43+.19*trail;across=-.34+.16*side*pulse;
+      palm=.404+.18*trail
     }else{
       // The forearms trail the upper arms and alternate overhead.
       const lead=.5-.5*cos(phase+.236*side);
