@@ -322,7 +322,7 @@ export class Friends{
     // A public map pin opens the roster, without moving the visitor.
     if(r?.public){
       const row=this.query(`#friend-roster [data-online="${id}"],#friend-roster [data-member="${id}"]`);
-      row?.scrollIntoView({block:'center'});
+      row?.scrollIntoView({block:'nearest'});
       row?.querySelector('[data-room="team-invite"]')?.focus({preventScroll:true});
       return
     }

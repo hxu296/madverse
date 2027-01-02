@@ -38,6 +38,7 @@ try{
       await tour.game.setOutlook(conditions(tour.settings));
       await tour.game.arrive({x:-50,z:270,yaw:352,pitch:-8,mode:'moto'},()=>{})
     });
+    await desktop.waitForFunction(()=>[...tour.friends.room.campusPositions.values()][0]?.z===270);
     for(const page of [desktop,phone]){
       const other=page===phone?'Morgan':'Rowan';
       await page.waitForFunction(name=>{
