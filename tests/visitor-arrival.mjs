@@ -10,7 +10,7 @@ const raw=gunzipSync(rig);
 const real=globalThis.fetch;
 const Image=globalThis.Image;
 const rigPath='world/visitors.gz';
-const crowdFiles=new Map(['f14','m04','m16','f07','m11','m07','m09','f09','f05'].map(id=>{
+const crowdFiles=new Map(['f14','m04','m16','f07','m11','m07','m09','f09','f04','f05'].map(id=>{
   const path='art/hero-avatars/'+id+'-low.glb';
   return [path,readFileSync(new URL('../public/'+path,import.meta.url))]
 }));

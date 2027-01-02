@@ -34,10 +34,10 @@ try{
     const g=tour.game;
     await g.ensureVisitors();
     const models=await g.ensureHeroAvatars();
-    if(!models.compact)for(const id of ['hero-f','hero-m','m04','f07','m11','m07','m09','f09','f05'])models.request(id);
+    if(!models.compact)for(const id of ['hero-f','hero-m','m04','f07','m11','m07','m09','f09','f04','f05'])models.request(id);
     return models.compact
   });
-  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===9,null,{timeout:60000});
+  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===10,null,{timeout:60000});
   for(const [name,...args] of cases){
     if(process.argv.length>2&&!process.argv.includes(name))continue;
     const {image,...info}=await page.evaluate(async({args,touch})=>{
@@ -54,7 +54,7 @@ try{
       const shared=live.every(a=>a.visitor&&a.mesh.material.uniforms.sun.value===g.light.sun&&
         a.mesh.geometry===(a.close||a.source.low?a.source.geometry:a.source.distant));
       const width=target?.source.map.image.width;
-      const expected=target?.source.low?256:target?.source.hero?(['m04','f07','m11','m07','m09','f09','f05'].includes(target.source.id)?1024:2048):(g.compact?512:1024);
+      const expected=target?.source.low?256:target?.source.hero?(['m04','f07','m11','m07','m09','f09','f04','f05'].includes(target.source.id)?1024:2048):(g.compact?512:1024);
       const body=target?.mesh.geometry.index.count/3;
       for(const a of near)a.mesh.traverseVisible(obj=>{calls++;tris+=obj.geometry.index.count/3});
       return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,body,

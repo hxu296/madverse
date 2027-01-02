@@ -200,7 +200,7 @@ function build(source,near,far){
     editedViews.set(indexAccessor.bufferView,packedIndices);
     for(const [i,image] of gltf.images.entries()){
       const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
-      execFileSync('cwebp',['-quiet','-q',i&&output===far?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
+      execFileSync('cwebp',['-quiet','-q',output===near&&!i?'93':i&&output===far?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
       editedViews.set(image.bufferView,readFileSync(out));
     }
     Object.assign(gltf.meshes[0].extras.madverse,{

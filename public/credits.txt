@@ -470,7 +470,7 @@ and baked and repacked the textures in Blender.
 https://www.meshy.ai/
 
 ------------------------------------------------------------------------
-MakeHuman avatar models (f07, m11, m07, m09, f09 and f05)
+MakeHuman avatar models (f07, m11, m07, m09, f09, f05 and f04)
 ------------------------------------------------------------------------
 Built in Blender with MPFB and MakeHuman's CC0 core assets. The f07 outfit
 uses female_elegantsuit01 and bob01. The m11 outfit uses male_casualsuit03
@@ -478,7 +478,8 @@ and short02. The m07 flannel uses male_casualsuit05 and short03. The m09
 model uses male_casualsuit02 and short01 with custom optical frames.
 The f09 parka combines a quilted adaptation of male_casualsuit02 with
 ponytail01. The f05 puffer uses bob02, a quilted male_casualsuit02 and
-a custom knitted cowl. Madverse fitted the costumes, baked textures, adapted the
+a custom knitted cowl. The f04 fleece uses male_casualsuit02 and braid01.
+Madverse fitted the costumes, baked textures, adapted the
 rig and prepared the compact meshes and portraits.
 https://github.com/makehumancommunity/mpfb2
 https://creativecommons.org/publicdomain/zero/1.0/
