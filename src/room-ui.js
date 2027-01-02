@@ -98,7 +98,7 @@ function groupArrivals(peers,records){
   }
 }
 export class Friends{
-  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity,voiceVolume=1,onVolumeChange}){
+  constructor({game,read,ready=()=>true,atlas,travel,toast,dismiss,popup,view,saveName,activity,voiceVolume=1,backgroundVoice=true,onVolumeChange}){
     Object.assign(this,{game,read,ready,atlas,travel,toast,dismiss,popup,view,saveName,onVolumeChange});
     this.endpoint=roomEndpoint(location);
     this.worldEndpoint=worldEndpoint(location);
@@ -111,7 +111,7 @@ export class Friends{
     this.gestures=new Gestures(this,activity);
     this.voice=new VoiceController({
       audio:game?.audio,
-      volume:voiceVolume,
+      volume:voiceVolume,backgroundVoice,
       toast:toast||(()=>{}),
       onChange:()=>this.voiceChanged()
     });
@@ -346,7 +346,7 @@ export class Friends{
       [...this.voice.teamMembers.values()].map(m=>m.id+':'+m.name+':'+(this.voice.isPeerSpeaking(m.id)?1:0)).join(','),
       this.voice.micOpen&&this.voice.speaking?1:0
     ].join('|');
-    const key=[this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0,teamKey].join(':');
+    const key=[this.voice.backgroundVoice,this.voice.mode,!!this.voice.micTrack,!!this.voice.micUnavailable,this.voice.deafened,this.game?.audio?.enabled!==false,r.public,r.voiceSupported,r.peers.size>0,r.fast>0,teamKey].join(':');
     if(key!==this.voicePanelKey){
       this.voicePanelKey=key;
       slot.innerHTML=voicePanelMarkup(this.voice,r);

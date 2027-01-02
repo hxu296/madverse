@@ -131,6 +131,7 @@ const settings={
   driverView:stored.driverView===true,
   bike:bikeOf(isBike(link.get('bike'))?link.get('bike'):stored.bike).id,
   bgVolume:Number.isFinite(stored.bgVolume)?clamp(stored.bgVolume,0,1):1,
+  backgroundVoice:stored.backgroundVoice!==false,
   voiceVolume:Number.isFinite(stored.voiceVolume)?clamp(stored.voiceVolume,0,2):1,
   perfHud:profiling&&(linkPerf==='1'||(linkPerf!=='0'&&savedPerfHud)),
   otelEnabled:profiling&&(linkOtelOn||(!linkOtelOff&&savedOtelEnabled)),
@@ -197,6 +198,10 @@ function catchUp(){
   }catch{return}
   const {visited,reduce,pocket,nickname,character,bike}=save;
   if(Array.isArray(visited))for(const id of visited.filter(place))state.visited.add(id);
+  if(typeof save.backgroundVoice==='boolean'&&save.backgroundVoice!==settings.backgroundVoice){
+    settings.backgroundVoice=save.backgroundVoice;
+    friends?.voice?.setBackgroundVoice(settings.backgroundVoice)
+  }
   if(typeof reduce==='boolean'){settings.reduce=reduce;motion()}
   // The last chosen name, outfit and motorcycle stay saved. A game in play keeps its own.
   for(const to of view==='title'&&!panelName?[settings,guestDefaults]:[guestDefaults]){
@@ -535,6 +540,7 @@ async function prepare(startsInside=!!initialVisit){
       }
       friends=game.friends=new Friends({
         game,atlas,saveName,activity,ready:leaveVehicle,voiceVolume:settings.voiceVolume,
+        backgroundVoice:settings.backgroundVoice,
         onVolumeChange:({bg,voice,commit})=>{
           if(bg!==undefined)settings.bgVolume=bg;
           if(voice!==undefined)settings.voiceVolume=voice;
@@ -1755,6 +1761,13 @@ function dispatch(what){
         if(state.target)atlas.routeTo(state.target,state)
       }
       persist('summerPiers');break;
+    case 'background-voice':{
+      catchUp();
+      settings.backgroundVoice=!settings.backgroundVoice;
+      friends?.voice?.setBackgroundVoice(settings.backgroundVoice);
+      panel.querySelector('[data-do="background-voice"]')?.setAttribute('aria-checked',String(settings.backgroundVoice));
+      persist();break
+    }
     case 'motion':{
       const reduce=!settings.reduce;
       catchUp();settings.reduce=reduce;motion();persist();break
@@ -2061,7 +2074,7 @@ window.addEventListener('blur',()=>{
 document.addEventListener('visibilitychange',()=>{
   if(document.hidden&&view==='game'&&race?.run&&!race.run.finished)popup('pause',undefined,{pause:true});
   friends?.gestures.reset();
-  friends?.voice?.syncAudioState();
+  friends?.voice?.visibilityChanged();
   audio.fade();
   // Never start media on a hide event. The voice controller independently
   // gates capture, incoming speech and vehicle broadcasts while hidden.

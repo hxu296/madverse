@@ -257,6 +257,7 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       ${optionRow('Master sound','Turning this off also mutes voice chat and your mic.','sound',audio.enabled)}
       ${volumeRow('bg-volume','Game sounds','Lake, birds, footsteps and vehicles. Set to 0% to hear only voices.',settings.bgVolume,100)}
       ${volumeRow('voice-volume','Voice chat','Other players’ voices only. Your microphone stays unchanged.',settings.voiceVolume,200)}
+      ${optionRow('Voice across tabs','Keep listening and keep an open mic live when switching tabs. Your mic always starts off.','background-voice',settings.backgroundVoice!==false)}
       ${optionRow('Summer piers','Add the swim platform and seasonal boat slips','piers',settings.summerPiers)}
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       ${profiling?`${optionRow('Performance tracker','Show GPU, CPU, latency & tick HUD and auto-log FPS drops (Shift+P)','perf',!!settings.perfHud)}

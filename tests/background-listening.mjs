@@ -80,6 +80,8 @@ try{
    await click('[data-do="join-world"]');
    await until('window.tour?.friends?.room?.status==="live"');
    assert.equal(await evaluate('tour.game.canvas.dataset.backend'),renderer==='webgpu'?'native':'webgl2');
+   // Exercise the explicit opt-out independently of local radio.
+   await evaluate('tour.friends.voice.setBackgroundVoice(false)');
    await press('t','KeyT',84);
    await until('tour.friends.voice.micTrack?.enabled');
    await click('#radio-button');

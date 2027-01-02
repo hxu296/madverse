@@ -11,6 +11,7 @@ import {unpackServerVoiceFrame,VOICE_CODEC_HOTDOG_PA,VOICE_CODEC_RADIO} from './
 export const WORLD_NEARBY=100;
 export const WORLD_BIN_VERSION=2;
 export const CHAT_LIMIT=160;
+const GUARDED_MIC=4;
 const BIN_FULL=1<<0,BIN_HOTDOG=1<<1,BIN_PEERS=1<<2,BIN_GONE=1<<3,BIN_CONTROL=1<<4,BIN_MARKER=1<<7;
 const utf8Decoder=new TextDecoder('utf-8',{fatal:true});
 function validChat(text){
@@ -339,12 +340,27 @@ export class World{
     ws.send(JSON.stringify({bin:true}));
     this.binSent=true
   }
-  sendVoice(packet){
+  sendVoice(packet,audience){
     if(packet[3]===VOICE_CODEC_RADIO&&!this.radioSupported)return false;
     if(packet[3]===VOICE_CODEC_HOTDOG_PA&&!this.parkedRadioSupported)return false;
     const ws=this.socket;
     if(this.status!=='live'||!this.voiceSupported||ws?.readyState!==WebSocket.OPEN||
       ws.bufferedAmount>8192)return false;
+    // A membership change can reach the relay before its notification
+    // reaches this tab. Bind mic frames to the expected audience.
+    if(audience&&this.voiceGuard){
+      const {ids,team,all}=audience;
+      const guarded=new Uint8Array(packet.length+6+4*ids.length);
+      guarded.set(packet.subarray(0,4));
+      guarded[3]=GUARDED_MIC;
+      const view=new DataView(guarded.buffer);
+      view.setUint32(4,team,true);
+      guarded[8]=+all;
+      guarded[9]=ids.length;
+      ids.forEach((id,i)=>view.setUint32(10+4*i,Number(id),true));
+      guarded.set(packet.subarray(4),10+4*ids.length);
+      packet=guarded
+    }
     ws.send(packet);
     return true
   }
@@ -458,13 +474,14 @@ export class World{
     }
     this.syncActivity(input,frame,now)
   }
-  receive({self,online,nearby,profiles,activities,hotdog,voice,radio,parkedRadio,team,bin,cars,hunt}){
+  receive({self,online,nearby,profiles,activities,hotdog,voice,voiceGuard,radio,parkedRadio,team,bin,cars,hunt}){
     this.hunt=hunt;
     this.carsSupported=cars!==undefined;
     this.cars=cars??{};
     this.hotdog=hotdog??null;
     if(hotdog!==undefined)this.hotdogSupported=true;
     if(voice===true)this.voiceSupported=true;
+    if(voiceGuard===true)this.voiceGuard=true;
     if(radio===true)this.radioSupported=true;
     if(parkedRadio===true)this.parkedRadioSupported=true;
     if(team===true)this.teamSupported=true;
@@ -568,7 +585,7 @@ export class World{
     this.peers.clear();this.profile=this.activity=undefined;
     this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;
-    this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
+    this.voiceGuard=false;this.voiceSupported=false;this.radioSupported=false;this.parkedRadioSupported=false;this.voiceSent=false;
     this.teamSupported=false;
     clearTimeout(this.mapExpiry);
     if(this.mapTeamId)this.onTeamEvent?.({teamEvent:'state',teamId:0,scope:'team',members:[]});

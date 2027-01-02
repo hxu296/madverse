@@ -246,6 +246,10 @@ The [campus directory](docs/teaching.md) includes 123 buildings. It lists all 36
 
 Choose a starting point, then **Play online → Join campus** to visit the shared public campus. Choose **Play solo** to explore on your own. You can join later from **Friends** (**V**) by selecting **Play online**. Private invitation links keep their own join prompt.
 
+Voice starts in listen mode. Press **T** or tap **Mic off** to open the microphone. **Voice across tabs** is on by default. When you switch tabs, you can keep listening, and anyone in your current voice channel can still hear an open mic. Nearby voice still follows the 35 m range. Turn this off in **Settings** or **Friends** to pause voice when switching tabs. The setting is saved on this browser. Use **Leave voice** to stop voice completely.
+
+A hidden tab cannot open a new microphone or broadcast vehicle radio. When a team change could widen the audience, the mic closes and you must reopen it. On older Public Campus servers, team microphones pause in hidden tabs. Browsers and mobile operating systems can suspend a background tab or its audio.
+
 The opening screen shows **Not available** when the [public world server](#host-a-public-campus) is missing or unreachable. Solo play stays available. Reload to check again.
 
 | Server unavailable | Ready to join |
@@ -430,6 +434,8 @@ Build the game with `VITE_WORLD_URL=https://world.example.org npm run build`, re
 When configured, the opening screen checks `GET /healthz` with a four-second timeout. This sends no game state and takes no player slot. The browser opens a WebSocket only after the player confirms. If the first connection fails, the title shows **Not available**. Established sessions reconnect automatically after interruptions. With no server configured the title shows **Not available** immediately and makes no public server requests. File builds stay offline.
 
 The server assigns temporary IDs, validates movement against the limits in `src/room-wire.js`, and keeps the newest pose per socket in memory. Movement is client-reported. The server controls visibility and membership. Every 100 ms it searches nearby grid cells for the closest players, favoring visible avatars over those on another floor in Red Gym or overlapping the camera. Unchanged views get a heartbeat every five seconds. Slow connections can queue only one snapshot. Silent players expire after 30 seconds. A restart clears the campus and connected browsers retry with fresh IDs.
+
+Deploy the Go server separately for background team speech. The first snapshot advertises `voiceGuard`. Updated clients label team voice frames with the expected team, ordered member IDs and scope. The relay drops stale frames under the same lock it uses for routing and forwards regular microphone frames to listeners. Old clients continue to use their original voice frames.
 
 Public Campus starts in JSON. If the server advertises `"bin":true` and the browser opts in, movement switches to binary v2 deltas. Older browsers and servers continue using JSON. This does not change Friend Rooms. Deploy the Go service separately to enable the new format.
 
