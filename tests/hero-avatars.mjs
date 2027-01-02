@@ -142,10 +142,27 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
   assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
   if(character==='m11'||character==='f07')for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
-    console.log(character,side,visible);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }
   crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
+}
+
+// The short sleeve and torso meet in one continuous mesh. A raised arm
+// should never pull the shirt at the lower ribs into a triangular flap.
+for(const model of [heroes.get('hero-m'),crowdModels.get('m16')]){
+  const {position,weights,jointIds}=model.geometry.attributes;
+  let samples=0;
+  for(let i=0;i<position.count;i++){
+    const x=Math.abs(position.getX(i)),y=position.getY(i);
+    if(x<.09||x>.15||y<1.13||y>1.26)continue;
+    samples++;
+    for(let k=0;k<4;k++){
+      if([6,7,11,12].includes(jointIds.getComponent(i,k))){
+        assert(weights.getComponent(i,k)<.01,'m16 upper arm pulls the shirt below the sleeve')
+      }
+    }
+  }
+  assert(samples>10,'sample both sides of the shirt')
 }
 
 // (b) Verify distinct per-character hero tint palettes across all CHARACTERS
