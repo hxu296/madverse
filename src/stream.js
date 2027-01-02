@@ -86,7 +86,7 @@ export class WorldStream{
     const forward=level?camera.getWorldDirection(new T.Vector3()):null;
     // The next ring change follows 15 metres of travel. Once the bearing
     // is clear, prepare only the dense tiles likely to change on that hop.
-    const film=this.light.film;
+    const film=this.light?.film;
     const travel=dist(px,pz,this.lastX,this.lastZ);
     if(!level&&!arriving&&travel>=6&&travel<15&&!this.predicted&&this.queue?.terrainEnabled){
       this.predicted=true;

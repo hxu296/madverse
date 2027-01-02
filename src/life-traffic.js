@@ -131,7 +131,7 @@ export class Traffic{
         fade=Math.min(fade,clamp((Math.max(end,side)-.081)*2.76))
       }
       if(fade<=0)continue;
-      const near=this.light.film?(v.bus?filmModels.bus:filmModels.car):
+      const near=this.light?.film?(v.bus?filmModels.bus:filmModels.car):
         v.bus?q===0?27:45:q===0?13:22;
       const detail=d<near+(v.detail?3:0);
       if(v.detail!==detail)this.model(v,detail);

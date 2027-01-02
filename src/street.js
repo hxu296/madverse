@@ -628,7 +628,7 @@ export class Street{
     setSignalClock(campusSignals.value,seconds??time?.value??0);
     const [u,v]=lead,delta=dist(x,z,this.x,this.z),jump=delta>46+Math.hypot(u,v);
     let shadows=false,rebatch=false;
-    const film=this.light.film;
+    const film=this.light?.film;
     if(delta>8||this.q!==q||this.film!==film){
       this.film=film;
       rebatch=true;
