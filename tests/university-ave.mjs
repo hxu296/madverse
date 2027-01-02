@@ -44,7 +44,10 @@ for(const id of UNIVERSITY_AVE_IDS){
       assert(sub.facing[1]<-.99&&qq.facing[1]<-.99,'Both entrances must face the bike lane');
       const signs=m.uaveMetrics.filter(rec=>rec.kind==='sign');
       assert.equal(signs.length,2);
-      assert(signs[1].r-signs[1].l<4,'Keep the QQ Express entrance narrow');
+      const lightbox=signs.find(s=>s.shop==='QQ EXPRESS');
+      assert(lightbox.r-lightbox.l<2.5,'Keep the QQ Express lightbox narrow');
+      assert(sub.x-qq.x>2&&sub.x-qq.x<2.5,'Entrances belong next to each other');
+      assert(qq.x>-757&&qq.x< -756,'The QQ door belongs east of the long blank wall');
     }
     const n=m.tile.length;
     assert(n>0,`Empty mesh for ${id} LOD ${lod}`);

@@ -3,6 +3,7 @@
  * UW–Madison student storefronts from Charter/Park St and East Campus Mall
  * through Lake St, Hawthorne Ct, Frances St, Gilman St, and Bassett/Gorham.
  * Uses only existing Batch material tiles for 100% WebGPU + WebGL 2 parity. */
+import {university1401} from './street-university-1401.js';
 import {shade} from './mesh.js';
 import {streetBuilding,entrance,lettering,address,course,bladeSign,signLamps} from './street-kit.js';
 import {facade,face,blade,belt,glazing,recess,doors,shelf,threshold} from './landmark-corridor-kit.js';
@@ -138,15 +139,14 @@ function wallBench(m,x,g,w=1.45,wood=oak){
 function drawRetailStrip(m,e,top,level,foot,cfg){
   const L=e.len,near=!m.buildingLod,lod=m.buildingLod,back=near?-.38:0;
   const [wallTile,wallTint]=cfg.wall,pierW=cfg.pierW??.42,pierTint=cfg.pierTint??wallTint;
-  const bays=cfg.bays,count=bays.length,unit=(L-pierW*(count+1))/count;
-  const pier=i=>cfg.piers?.[i]??i*(unit+pierW);
+  const bays=cfg.bays,count=bays.length,bayW=(L-pierW*(count+1))/count;
   for(let i=0;i<=count;i++){
-    const px=pierW/2+pier(i);
+    const px=pierW/2+i*(bayW+pierW);
     blade(m,px,pierW,foot,top,.12,pierTint,wallTile);
     if(near)blade(m,px,pierW+.05,foot,level(px)+.56,.15,granite,GRANITE)
   }
   for(let i=0;i<count;i++){
-    const shop=bays[i],l=pierW+pier(i),bayW=cfg.piers?pier(i+1)-l:unit,r=l+bayW,cx=(l+r)/2;
+    const shop=bays[i],l=pierW+i*(bayW+pierW),r=l+bayW,cx=(l+r)/2;
     const gMax=spanGrade(level,l,r),gMid=level(cx);
     const signTop=Math.min(top-.06,Math.max(gMax+3.98,top-.12));
     const signBot=signTop-Math.min(.84,Math.max(.60,signTop-(gMax+3.18)));
@@ -232,39 +232,6 @@ const cornice=(tint,d)=>({type:'cornice',tint,d});
 const coping=(tint,h,d)=>({type:'coping',tint,h,d,tile:S});
 
 /* 1–8, 11–16, 18: Compact University Ave commercial & student storefront blocks */
-// 1401 University Avenue. The north wall runs east to west, so the
-// sandwich shop is on the left as seen from the bike lane. Keep the
-// basement restaurant entrance to one leaf beside it.
-function university1401(m,b,w,lod){
-  const wall=[B,0x9a5945],green=0x075431,gold=0xffcf24,red=0x941b1b;
-  function frontage(m,e,top,level,foot){
-    const end=16.1;
-    drawRetailStrip(m,e,top,level,foot,{
-      id:b[0],wall,pierW:.48,piers:[0,11.98,end-.48],
-      bays:[
-        S1('SUBWAY','',green,green,gold,4,{i:gold,n:'1401',dc:green}),
-        S1('QQ EXPRESS','',red,red,red,1,{i:cream,dc:red,bl:['QQ',red,cream,'right']})
-      ]
-    });
-    // Retain the brick and punched windows west of the entrance.
-    const step=(e.len-end)/4;
-    for(let i=0;i<4;i++){
-      const a=end+i*step,c=a+step/2,l=c-.98,r=c+.98,sill=level(c)+.88;
-      face(m,a,l,foot,top,wall[1],B);
-      face(m,r,a+step,foot,top,wall[1],B);
-      face(m,l,r,foot,sill,wall[1],B);
-      face(m,l,r,sill+2.25,top,wall[1],B);
-      const depth=lod?0:.18;
-      recess(m,l,r,sill,sill+2.25,depth,ink,ENAMEL);
-      glazing(m,l,r,sill,sill+2.25,-depth,2,3,0xb4c5c9,I);
-      if(!lod)belt(m,l-.06,r+.06,sill-.1,sill,.08,limestone,S)
-    }
-  }
-  block(m,b,w,lod,{h:4.32,wall,beltD:.085,crown:coping(limestone,.18,.12),
-    upper:{wall,n:1,sash:I,bays:[bay(3.4,2.04,2.24,.82,{c:2,r:3})]},
-    walls:[[1,frontage]]})
-}
-
 function varsityApartments(m,b,w,lod){
   const id=b[0],dark=[B,0x6a5544];
   block(m,b,w,lod,{h:5.20,base:dark,beltD:.22,plant:0x8a7c6c,crown:cornice(limestone,.52),
