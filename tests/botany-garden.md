@@ -14,4 +14,8 @@ Run `node tests/botany-garden.mjs` to check the gazebo aisle, deck, rails, pond,
 
 [Gazebo and seating](https://www.openstreetmap.org/way/989760824), [pond outline](https://www.openstreetmap.org/way/432707852) and [wooden bridge axis](https://www.openstreetmap.org/way/432707866) are © OpenStreetMap contributors, [ODbL 1.0](https://www.openstreetmap.org/copyright). Projected positions are in `src/botany-site.js`. The source photographs were consulted as references only.
 
-Planting, stones, bench placement, bridge height and rail details are estimates. The pond uses the existing sky and ripple shader. There is no additional mirror camera. The sculptures, waterfall and fish are outside this change.
+Planting, stones, bench placement, bridge height and rail details are estimates. The pond uses the same nearby wall and tree reflections as the facade materials. Only Allen Centennial Garden uses a planar mirror. Lake Mendota keeps its own water pass. The sculptures, waterfall and fish are outside this change.
+
+## Renderer check
+
+Run `node tests/renderer-parity.mjs --tier=2` in Chrome. The `botany-pond` camera sits on the footbridge at **−335.3, 372**, looking north at **357°** and down **23°** at sunset. Check the tree silhouettes between the railing and the lily pads. The existing outdoor luminance bounds catch the bright sky texture that WebGPU formerly sampled here. The full frame includes leaf litter and rocks. To check the reflections directly, a 280 × 40 pixel crop of open water must also retain contrast and a luminance correlation of at least 0.85 between renderers.
