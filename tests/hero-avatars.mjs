@@ -165,11 +165,11 @@ for(const model of [heroes.get('hero-m'),crowdModels.get('m16')]){
   let samples=0;
   for(let i=0;i<position.count;i++){
     const x=Math.abs(position.getX(i)),y=position.getY(i);
-    if(x<.09||x>.15||y<1.13||y>1.26)continue;
+    if(x<.09||x>.15||y<1.13||y>1.33)continue;
     samples++;
     for(let k=0;k<4;k++){
       if([6,7,11,12].includes(jointIds.getComponent(i,k))){
-        assert(weights.getComponent(i,k)<.01,'m16 upper arm pulls the shirt below the sleeve')
+        assert(weights.getComponent(i,k)<(y<=1.26?.01:.23),'m16 upper arm pulls the shirt below the sleeve')
       }
     }
   }
@@ -330,6 +330,15 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
           for(const upper of [6,11]){
             for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[upper].elements[j]);
             assert(mixed.determinant()>.26,`${id} sleeve collapses during ${kind}`);
+            // At the top of Hands Up, an elbow pointing at the camera
+            // turns the short sleeve inside out. Measure in torso space
+            // so a turn of the dancer or the camera cannot conceal it.
+            if(kind==='groove'){
+              const arm=dancer.matrices[upper===6?'larm':'rarm'];
+              const axis=new T.Vector3(0,1,0).transformDirection(arm)
+                .transformDirection(dancer.matrices.body.clone().invert());
+              if(axis.y>.25)assert(Math.abs(axis.x)>.57,'elbow rolled inside the sleeve');
+            }
             // A deeply folded elbow can pinch even with a stable shoulder.
             for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[upper].elements[j]+skin[upper+1].elements[j]);
             assert(mixed.determinant()>.5,`${id} forearm twists during ${kind} at ${elapsed} ms`);

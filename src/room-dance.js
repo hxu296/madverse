@@ -57,7 +57,9 @@ function aimLimb(bone,joint,rotation,amount){
 // Carry the upper arm's rotation through the elbow, then bend the forearm
 // toward the hand. Independent rolls can wind up the sleeve at the elbow.
 function liftArms(arm,fore,shoulder,side,lift,follow,amount){
-  armAlong.set(side*(.28+.15*lift),-.54+1.01*lift,.70+.10*lift).normalize();
+  // As the hand rises, open the elbow to the side. Driving the elbow
+  // straight forward rolls the sleeve under the upper arm.
+  armAlong.set(side*(.28+.57*lift),-.54+.99*lift,.70-.26*lift).normalize();
   foreAlong.set(side*(.12-.16*lift+.15*follow),.34+1.14*lift,.46-.32*lift).normalize();
   liftArm.setFromUnitVectors(down,armAlong);
   aimLimb(arm,shoulder,liftArm,amount);
