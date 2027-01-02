@@ -68,6 +68,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Keep hair, skin and clothes aligned when the browser uploads a character texture without flipping it (#606).
 - Motorcycle riders wear their whole dark jacket and black gloves again with the new character models, and the right hand of the Blue parka no longer floats away from its sleeve in first person on motorcycles and the bicycle (follow-up to #529).
 - Replace flat cartoon window interiors on Memorial Union, The Nick, College Library, and State Street & University Avenue storefronts with recessed 3D architectural interiors and realistic daylight reflections on both WebGPU and WebGL 2 (#583).
 - Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
