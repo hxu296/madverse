@@ -7,6 +7,7 @@ import {shade} from './mesh.js';
 import {streetBuilding,entrance,lettering,address,course,bladeSign,signLamps,MIN_AWNING_CLEARANCE} from './street-kit.js';
 import {facade,face,blade,belt,glazing,recess,doors,threshold} from './landmark-corridor-kit.js';
 import {STREET_BRICK,CUT_STONE,GRANITE,ENAMEL,GLASS,IRON_SASH,PAINTED_SASH,BRONZE,OAK,MILK_GLASS,PANELS} from './landmark-surfaces.js';
+import {state600BlockModels,polishSevenEleven,polishTarget} from './state-600-block.js';
 
 const B=STREET_BRICK,S=CUT_STONE,G=GRANITE,W=PAINTED_SASH,I=IRON_SASH,P=PANELS;
 const bay=(p,w,h=1.55,y=.86,o)=>({p,w,h,y,...o});
@@ -163,7 +164,8 @@ function sevenEleven(m,b,w,lod){
       bayTrim(m,l,r,sill,signBot,coolLight,ink,0x3a3e40)
     }
     sevenFascia(m,.02,L-.02,signBot,signTop,8.0,4.5);
-    sevenCornerBlade(m,L-.28,3.26,4.68)
+    sevenCornerBlade(m,L-.28,3.26,4.68);
+    polishSevenEleven(m,e,signBot,'state')
   };
   const drawLake=(m,e,top,level,foot)=>{
     const L=e.len;
@@ -177,7 +179,8 @@ function sevenEleven(m,b,w,lod){
       glazing(m,l,r,sill,signBot,back,Math.max(2,Math.round((r-l)/1.55)),1,0xb7c6cb,IRON_SASH);
       if(i<3)bayTrim(m,l,r,sill,signBot,coolLight,ink,0x3a3e40)
     }
-    sevenFascia(m,.02,L-.02,signBot,signTop,6.2,4.2)
+    sevenFascia(m,.02,L-.02,signBot,signTop,6.2,4.2);
+    polishSevenEleven(m,e,signBot,'lake')
   };
   streetBuilding(m,b,w,lod,{
     pick:e=>e.ring?0:e.index===1?1:e.index===0?2:0,
@@ -272,7 +275,8 @@ function targetStateStreet(m,b,w,lod){
         lettering(m,'TARGET',5.12,mid,.175,3.5,.38,targetWhite)
       }
       if(near)signLamps(m,.65,L-.65,signTop-.04);
-      targetBlade(m,L-.32,(signBot+signTop)/2+.02)
+      targetBlade(m,L-.32,(signBot+signTop)/2+.02);
+      polishTarget(m,L,signBot,signTop)
     }else if(i===3||i===4){
       // Recessed west corner vestibule return beside 620 State.
       const g=wall.level(L/2),sill=g+.32;
@@ -624,6 +628,7 @@ export const stateStorefrontModels=new Map([
   [102316970,theTowersOnState],
   [102376943,uspsPostOffice],
   [102376942,upsStore],
+  ...state600BlockModels,
 ]);
 
 /* ============================================================================
