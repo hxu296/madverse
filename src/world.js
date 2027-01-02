@@ -23,7 +23,7 @@ export function worldEndpoint(location){
   const host=import.meta.env?.VITE_WORLD_URL;
   if(!host||location.protocol==='file:')return null;
   try{
-    const url=new URL('/api/world/v1',host);
+    const url=new URL('/api/world/v1?teamMap=1',host);
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
@@ -241,11 +241,7 @@ export class World{
   }
   connect(){
     let ws;
-    try{
-      const url=new URL(this.endpoint);
-      url.searchParams.set('teamMap','1');
-      ws=this.socket=new WebSocket(url.href)
-    }
+    try{ws=this.socket=new WebSocket(this.endpoint)}
     catch{this.retry();return}
     ws.binaryType='arraybuffer';
     this.previous=null;
