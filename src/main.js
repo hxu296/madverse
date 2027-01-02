@@ -61,7 +61,7 @@ import {resolveDestination} from './destinations.js';
 import {enableLook,enablePad,motionKeys} from './player.js';
 
 import {PhotoSession} from './photo-session.js';
-import {captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
+import {bugScreenshotEndpoint,captureCanvasSnapshot,collectDiagnostics,mountBugReport} from './bug-report.js';
 const photoSession=new PhotoSession();
 const canvas=$('#game'),title=$('#title'),panel=$('#panel'),hud=$('#hud'),loading=$('#loading');
 const action=name=>document.querySelector(`#tools [data-do="${name}"]`);
@@ -1578,7 +1578,7 @@ async function openBugReport(){
     });
     const snapshot=await captureCanvasSnapshot(game,canvas);
     if(view!=='game'&&view!=='pause')return;
-    bugReport={diagnostics,snapshot};
+    bugReport={diagnostics,snapshot,uploadEndpoint:bugScreenshotEndpoint()};
     popup('bug')
   }finally{openBugReport.busy=false}
 }
