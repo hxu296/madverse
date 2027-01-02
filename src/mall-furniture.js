@@ -196,7 +196,8 @@ export function shelter(m,o,lod,w){
 }
 
 export function lamp(m,o,lod){
-  mallLampFull(m,o,lod)
+  if(typeof o==='number')mallLampFull(m,{x:312,bannerSide:1},o);
+  else mallLampFull(m,o,lod)
 }
 
 export function planter(m,o,lod){
