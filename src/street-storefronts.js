@@ -7,6 +7,7 @@ import {shade} from './mesh.js';
 import {streetBuilding,entrance,lettering,address,course,bladeSign,signLamps,MIN_AWNING_CLEARANCE} from './street-kit.js';
 import {facade,face,blade,belt,glazing,recess,doors,threshold} from './landmark-corridor-kit.js';
 import {STREET_BRICK,CUT_STONE,GRANITE,ENAMEL,GLASS,IRON_SASH,PAINTED_SASH,BRONZE,OAK,MILK_GLASS,PANELS} from './landmark-surfaces.js';
+import {state400Models} from './state-400-block.js';
 
 const B=STREET_BRICK,S=CUT_STONE,G=GRANITE,W=PAINTED_SASH,I=IRON_SASH,P=PANELS;
 const bay=(p,w,h=1.55,y=.86,o)=>({p,w,h,y,...o});
@@ -624,6 +625,7 @@ export const stateStorefrontModels=new Map([
   [102316970,theTowersOnState],
   [102376943,uspsPostOffice],
   [102376942,upsStore],
+  ...state400Models,
 ]);
 
 /* ============================================================================
