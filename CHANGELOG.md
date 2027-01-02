@@ -61,6 +61,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - On phones, opening and boarding the Hot Dog Mobile keeps the door and seat buttons visible. Drivers can see the open-door speed limit on the button (#508).
 - Keep sleeves clear of the road when riding in first person. Bug reports now include the current avatar ID (#530).
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
+- Match the buff brick, cream siding and paired brown-brick apartments on North Randall Avenue between Randall Court and Spring Street (#517).
 - Removed the rippling grid on Camp Randall’s concrete and the houses and windows across North Breese Terrace on WebGPU (#527, #528).
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).

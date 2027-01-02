@@ -20,6 +20,10 @@ Ground leaf displacement is shared by both renderers through the runtime wake un
 
 - `src/venue-*.js` builds large indoor places of several levels from plan data. After a change to such a plan or its pieces, run `node scripts/venue-bake.mjs src/<name>-room.js public/inside/<name>.bin`. The light in that file belongs to exact vertices, and a test fails when the two no longer match.
 
+## North Randall Avenue
+
+After changing the four east-side facades in `src/district-randall.js`, run `node tests/randall-fronts.mjs`. Street views and the bicycle camera are in `tests/randall-fronts.md`.
+
 ## Computer Sciences
 
 For the Computer Sciences exterior, keep the Orchard Street recess in `src/computer-sciences-site.js` aligned with the facade. Run `node tests/computer-sciences.mjs` for the two approaches and worker geometry.
