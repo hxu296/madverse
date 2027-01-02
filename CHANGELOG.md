@@ -44,6 +44,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 
 ### Changed
 - Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
+- Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).
 - Waves fade out within 24 metres of shore and the outdoor wind bed is quieter inland (#553).
 - **Hot Dog Mobile horn dance orientation & "Tie Shan Kao" pose:** All campus NPCs within 50 m who hear the Hot Dog Mobile horn now orient radially facing away from the vehicle (backs turned to the truck) and perform the iconic one-legged backward heel-tuck shoulder-drop pose during the hidden `jntm` dance.
 - **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
