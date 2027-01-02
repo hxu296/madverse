@@ -163,41 +163,22 @@ class HeroLibrary extends Map{
   }
 }
 
-// Per-character visual palettes for the detailed models so friends with
-// different profiles remain immediately distinguishable side by side while
-// preserving baked Cycles cloth folds, fabric weave, UW crest and skin/eye detail.
-// `upper`: target sRGB garment color (or [0,0,0] to keep the native UW baked albedo).
-// `lower`: denim/trouser tint multiplier. `hair`: strand tint multiplier. `skin`: complexion multiplier.
-export const HERO_PALETTES={
-  f14:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  f09:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  f04:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  f05:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  f07:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m04:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m11:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m07:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m16:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m06:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m09:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m17:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m20:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]}
-};
+// Each pair has its own baked colors. Zero upper color selects the
+// original fabric, and unit multipliers leave the other regions unchanged.
+export const HERO_PALETTES=Object.fromEntries(Object.keys(PROFILE_MODELS).map(id=>[
+  id,{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]}
+]));
 
 export function heroPalette(characterId){
-  const p=characterId&&HERO_PALETTES[characterId];
-  if(p)return p;
-  return String(characterId).startsWith('m')?HERO_PALETTES.m04:HERO_PALETTES.f14
+  return Object.hasOwn(HERO_PALETTES,characterId)?HERO_PALETTES[characterId]:HERO_PALETTES.f14
 }
 
 export async function loadHeroAvatars(compact=false){
   return new HeroLibrary(compact)
 }
 
-// Only profiles with their own matched close/distant pair are promoted. The two
-// featured Terrace students (f14, m16) map to the original hero bodies; every
-// other profile keeps its current near and distant assets until its pair ships,
-// so nobody turns into a different person when crossing the detail threshold.
+// The two original Terrace models retain their filenames. Unknown IDs
+// must never download or switch to another person's close model.
 export function heroKeyForCharacter(characterId){
   return Object.hasOwn(PROFILE_MODELS,characterId)?PROFILE_MODELS[characterId]:null
 }

@@ -34,7 +34,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 - **Inside the Bakke (#458):** Walk in from Observatory Drive and see all four floors: the lobby and its gates, the ice rink, eight courts, the weights, the pool, the white stair, Halo, Orbit, the climbing wall and the running track above the lake. The map finds it by name, or by what you can do there.
 - **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
-- The green blazer, green plaid, red flannel and blue sweatshirt now have matching models up close and at a distance (#529).
+- All 13 character choices now have matching close and distant models and picker portraits (#529).
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed

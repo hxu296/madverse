@@ -1,4 +1,6 @@
 // URL=http://127.0.0.1:5174/ OUT=../scratch node tests/human-visitor-live.mjs
+import {CHARACTERS} from '../src/characters.js';
+import {heroKeyForCharacter} from '../src/hero-avatars.js';
 import {launch} from './screen.mjs';
 import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
@@ -30,14 +32,15 @@ try{
   await page.waitForFunction(()=>window.tour,null,{timeout:65000});
   // A forced photo right after a teleport can capture the streaming placeholder.
   // Wait for the detailed meshes on desktop. Compact mode must never request them.
-  const compact=await page.evaluate(async()=>{
+  const keys=CHARACTERS.map(({id})=>heroKeyForCharacter(id));
+  const compact=await page.evaluate(async keys=>{
     const g=tour.game;
     await g.ensureVisitors();
     const models=await g.ensureHeroAvatars();
-    if(!models.compact)for(const id of ['hero-f','hero-m','m04','f07','m11','m07','m09','f09','f04','m20','m17','m06','f05'])models.request(id);
+    if(!models.compact)for(const id of keys)models.request(id);
     return models.compact
-  });
-  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===13,null,{timeout:60000});
+  },keys);
+  if(!compact)await page.waitForFunction(keys=>keys.every(key=>tour.game.light.heroVisitors.has(key)),keys,{timeout:60000});
   for(const [name,...args] of cases){
     if(process.argv.length>2&&!process.argv.includes(name))continue;
     const {image,...info}=await page.evaluate(async({args,touch})=>{
@@ -54,7 +57,8 @@ try{
       const shared=live.every(a=>a.visitor&&a.mesh.material.uniforms.sun.value===g.light.sun&&
         a.mesh.geometry===(a.close||a.source.low?a.source.geometry:a.source.distant));
       const width=target?.source.map.image.width;
-      const expected=target?.source.low?256:target?.source.hero?(['m04','f07','m11','m07','m09','f09','f04','m20','m17','m06','f05'].includes(target.source.id)?1024:2048):(g.compact?512:1024);
+      const fullSize=['hero-f','hero-m'].includes(target?.source.id)?2048:1024;
+      const expected=target?.source.low?256:target?.source.hero?fullSize:(g.compact?512:1024);
       const body=target?.mesh.geometry.index.count/3;
       for(const a of near)a.mesh.traverseVisible(obj=>{calls++;tris+=obj.geometry.index.count/3});
       return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,body,
