@@ -157,7 +157,17 @@ function shoe(asset,joint,foot,toe){
       profile[j]=Math.min(profile[j],h)
     }
   }
-  return feet[joint]={frame,profile,foot}
+  // The derivative of a rolling sole's forward travel with respect
+  // to pitch is its height above the contact point. Integrate the
+  // measured height correction once per shoe, in both directions
+  // from flat. This removes the rigid rectangular toe assumption.
+  const travel=new Float32Array(profile.length);
+  for(const dir of [-1,1]){
+    for(let j=20+dir;j>=0&&j<profile.length;j+=dir){
+      travel[j]=travel[j-dir]-.025*dir*(profile[j-dir]+profile[j])
+    }
+  }
+  return feet[joint]={frame,profile,travel,foot}
 }
 
 // A padded strap lies against the jacket instead of following a fixed
@@ -304,9 +314,9 @@ function placeHand(actor,key,side,fore,out,inverse){
     center.applyMatrix4(hand);
     m.pedal.identity().setPosition(center)
   }else if(actor.wave&&side>0){
-    // The waving wrist follows the raised forearm, including the turn
-    // into the gesture while the other hand stays on the handlebar.
-    hand.copy(fore).multiply(roll.makeRotationY(actor.wave*.53))
+    // Finish the palm-forward turn smoothly at the wrist and add a subtle
+    // trailing tilt so the waving hand feels lively instead of rigid.
+    hand.copy(fore).multiply(roll.makeRotationFromEuler(actor.euler.set(0,-(actor.waveTurn||0),-(actor.waveLag||0),'YXZ')))
   }else if(actor.ride){
     // The grip sweeps back 43 mm over its 125 mm span. Align the
     // knuckles along its axis and curl the fingers down over the bar.

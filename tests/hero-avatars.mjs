@@ -322,6 +322,16 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     assert.equal(gesture(Infinity,4).source,hero,'detail appears after the wave');
     for(const [asset,library] of [[hero,heroes],[crowd,new Map()]]){
       light.heroVisitors=library;
+      // Waving must never pinch the shoulder or elbow on detailed or compact rigs.
+      for(let elapsed=.04;elapsed<1.84;elapsed+=.06){
+        const waver=gesture(elapsed,5+elapsed);
+        assert.equal(waver.source,asset);
+        const skin=waver.visitor.pose;
+        for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[1].elements[j]+skin[11].elements[j]);
+        assert(mixed.determinant()>.5,`${id} shoulder collapses during wave`);
+        for(let j=0;j<16;j++)mixed.elements[j]=.5*(skin[11].elements[j]+skin[12].elements[j]);
+        assert(mixed.determinant()>.45,`${id} elbow twists during wave`);
+      }
       for(const kind of ['groove','twist','step']){
         peer.dance={kind,started:0};
         const raised=[0,0];

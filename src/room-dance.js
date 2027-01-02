@@ -233,7 +233,7 @@ export function dancePose(actor,entry,floor,kind,beat,reduce){
       shoulder.y+=.032*shrug;
       shoulder.z+=.009*shrug;
       liftArms(arm,fore,shoulder,side,lift,follow,amount);
-      hand.copy(fore).multiply(wrist.makeRotationY(side*(.30+.52*lift)*amount));
+      hand.copy(fore).multiply(wrist.makeRotationFromEuler(euler.set(-.06*lift*amount,side*(.30+.52*lift)*amount,side*.08*follow*amount,'YXZ')));
       continue
     }
     // Keep fingertips clear of pockets as the elbows leave the hips.
