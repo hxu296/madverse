@@ -469,7 +469,8 @@ SOFTWARE.
 ------------------------------------------------------------------------
 Hero Avatar Models (Meshy)
 ------------------------------------------------------------------------
-The Terrace hero models and the navy-jacket profile were generated with Meshy from synthetic
-reference images. Madverse retargeted the rigs, adjusted proportions,
-and baked and repacked the textures in Blender.
+All 13 player and campus visitor hero models (f14, m16, m04, f09, m11, f07,
+m17, f04, f05, m06, m07, m09 and m20) were generated with Meshy from synthetic
+references. Madverse retargeted the rigs, adjusted proportions, and baked and
+repacked the close and compact tiers and picker portraits in Blender.
 https://www.meshy.ai/

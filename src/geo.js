@@ -19,7 +19,8 @@ import {asset} from './game-assets.js';
 import {francesSidewalks,outdoorDining} from './frances-site.js';
 import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js';
 import {onStateMall} from './state-street.js';
-import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './henry.js';
+import {onDistrict,squareStep} from './capitol-square.js';
+import {addHenry,buildHenryHeight,henryFixtures,squareGrade,terrain} from './henry.js';
 import {addHilldale,plantHilldale,buildHilldaleHeight,hilldaleHeight,inHilldale,reachesWest} from './hilldale.js';
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
 import {larkId,larkCorner,columnRadius} from './lark-corner.js';
@@ -354,7 +355,7 @@ export class Campus {
   }
   altitude(x,z){
     if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
-      return henryHeight(this.henryField,x,z);
+      return squareGrade(this.henryField,x,z);
     if(inHilldale(this,x,z))return hilldaleHeight(this,x,z);
     const y=this.survey(x,z);
     if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
@@ -401,6 +402,8 @@ export class Campus {
     const y=this.altitude(x,z);
     if(this.botanyGazebo&&x> -341&&x< -329&&z>368&&z<376)return bridgeGrade(x,z,y);
     if(x> -346&&x< -340&&z>=363&&z<=369&&this.botanyGazebo&&contains(this.botanyGazebo[6][0],x,z))return this.botanyGazebo[3]+.16;
+
+    if(this.east&&x>1218&&x<1361&&z>185&&z<328)return squareStep(x,z,y);
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
     if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
@@ -443,7 +446,7 @@ export class Campus {
     if(this.stadiumWall(x,z,r))return 'building';
     if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
     if(x<this.minX&&!reachesWest(this,x,z)||z<this.minZ||z>this.maxZ)return 'boundary';
-    if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
+    if(x>this.maxX&&!onDistrict(this.east,x,z))return 'boundary';
     if(!this.lakeFrozen&&this.floor(x,z)<.14)return 'lake';
     if(unionWall(x,z,r)||x> -116&&x< -97&&z>37&&z<56&&courtBlock(x,z,r))return 'wall';
     for(const o of this.solid.get(x,z)){

@@ -33,6 +33,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Look into the Chazen lobby from East Campus Mall to see three original Lake Mendota studies (#547).
 - See teammates on the campus map and compass even when far apart or muted (#555).
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.
+- Walk or bike along State Street to the Wisconsin State Capitol, follow the paths around the square and find the building on the map, with bespoke 200- and 100-block storefronts (Orpheum Theater marquee, Goodman's Jewelers clock and vertical neon, Comedy Club on State, Wisconsin Cheese Mart, Clary's Gourmet Popcorn, Teddywedgers, and the Commercial Bank Building / Ian's Pizza on State) and illuminated vertical blade signs along the 300–100 blocks (#563, #591).
 - Spot Subway and the small QQ Express entrance at 1401 University Avenue from the bike lane (#519).
 - **Winter night Aurora Borealis & Lake Mendota reflection:** Added animated 10-slice multi-hue northern-sky aurora curtains (neon pink-magenta lower fringe, emerald/aquamarine/ice-blue mid curtains, and violet/crimson upper plumes with fine vertical magnetic striations) and matching wave-rippled Lake Mendota reflections on both WebGL 2 and WebGPU when winter night conditions are active (currently available in dev/lab preview via `?season=winter&light=night` while production season controls remain paused under #418).
 - **Inside the Nicholas Recreation Center (#459):** Walk in through either pair of doors on West Dayton Street and explore all five levels on foot or by elevator: the pool and its stands, fitness floors, eight courts, the turf and sprint ramp, studios, racquetball and the running track. Racks, machines, bikes and bleachers stand where photos and plans put them, people lift, ride, run, swim and play, and 243 seats are free. At the doors, **Enter** goes in and **L** starts badminton. Links like `?inside=nick&start=track` open a room directly.
@@ -46,6 +47,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 - **Inside the Bakke (#458):** Walk in from Observatory Drive and see all four floors: the lobby and its gates, the ice rink, eight courts, the weights, the pool, the white stair, Halo, Orbit, the climbing wall and the running track above the lake. The map finds it by name, or by what you can do there.
 - **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
+- All 13 character choices now have matching Meshy 4K close and compact models and daylight picker portraits, with upgraded grounded walking gait, subtle idle breathing, and twist-free waving and dancing (#529).
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
@@ -78,6 +80,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
+- Ground walking foot contact, add subtle standing idle motion and head stabilization, smooth the wave arm chain and Side Step turn, open the elbows during Hands Up and Twist, and hold avatar detail steady during gestures (#529).
 - Windows stay in front of their building walls as you turn along South Park Street in WebGPU (#526).
 
 ## 2027-01-01

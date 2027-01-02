@@ -43,6 +43,8 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - Pages uses `npm run build:pages`, then `npm run report:pages` and `node tests/pages-build.mjs`. Keep `npm run build` for standalone packaging and hosts without release history. See [build notes](docs/pages-build.md).
 
 - Run `node tests/hero-avatars.mjs` after changing avatar tiers. `node scripts/hero-avatar-lod.mjs <source.glb> <near.glb> <crowd.glb>` makes smaller meshes with the same pose and textures. To rebake just the ray index stream after changing a crowd mesh, run `node scripts/hero-avatar-lod.mjs --rays public/art/hero-avatars/*-low.glb`. Keep the shared ray mesh under the 2,000-face limit per visitor.
+- For new Meshy exports, stage the Blender import outside the public directory as described in [avatar intake](docs/meshy-avatar-intake.md).
+- Load compact GLBs first. Keep the packed visitor rig and textures for profiles whose model fails to load. Run `node tests/visitor-arrival.mjs` for normal, retry and offline paths.
 
 ## Browser CPU kernels
 
@@ -51,6 +53,10 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 - For building changes, run `BASE=/path/to/main node devtool/wasm/block-replay.mjs` with dependencies installed in both checkouts. If frame captures differ, run `node devtool/wasm/pixel-replay.mjs /path/to/frames.json` to diagnose the differences without replacing the strict PNG comparison.
 
 - Team map positions are game coordinates only. Public Campus clients advertise support with `?teamMap=1`. Keep this team-only feed separate from nearby avatars, collision and voice. Check `node tests/team-bearings.mjs` and the Go team tests when changing it.
+
+## Capitol Square
+
+- Keep the Henry raster edge at x=1024. The Capitol paths use `squareGrade` and the extra ground tiles in `src/henry.js`. The permanent skyline and streamed street detail share a footprint. Run `node tests/capitol-square.mjs` and `node tests/henry.mjs` after moving paths, stairs or district limits.
 
 ## Film
 
