@@ -131,7 +131,7 @@ export async function decodeHeroGLB(buffer){
   }
 }
 
-const PROFILE_MODELS={m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
+const PROFILE_MODELS={f09:'f09',m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
 const revision='?v=hero4';
 const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
 
@@ -170,7 +170,7 @@ class HeroLibrary extends Map{
 // `lower`: denim/trouser tint multiplier. `hair`: strand tint multiplier. `skin`: complexion multiplier.
 export const HERO_PALETTES={
   f14:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  f09:{upper:[0.16,0.34,0.58],lower:[0.76,0.78,0.84],hair:[1.15,0.92,0.72],skin:[1.02,1.00,0.99]},
+  f09:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   f04:{upper:[0.60,0.25,0.14],lower:[0.92,0.95,1.02],hair:[1.35,0.90,0.60],skin:[1.03,1.00,0.97]},
   f05:{upper:[0.70,0.12,0.16],lower:[0.72,0.74,0.78],hair:[0.62,0.52,0.46],skin:[0.94,0.86,0.78]},
   f07:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},

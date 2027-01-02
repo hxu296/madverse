@@ -22,7 +22,7 @@ import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const PAIRED={m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
+const PAIRED={f09:'f09',m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
 const HERO_FILES=Object.values(PAIRED);
 const heroes=new Map();
 
@@ -151,7 +151,7 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
       assert(frame>=12,`${side} lost its glasses frame on the compact model`)
     }
   }
-  if(['m11','f07','m07','m09'].includes(character))for(const side of ['LEye','REye']){
+  if(['m11','f07','m07','m09','f09'].includes(character))for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }
