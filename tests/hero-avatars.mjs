@@ -113,8 +113,7 @@ for(const id of HERO_FILES){
 const standaloneSrc=readFileSync(new URL('../scripts/standalone.mjs',import.meta.url),'utf8');
 assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must register .glb MIME type');
 const manifest=sourceManifest();
-assert(manifest.includes('public/art/hero-avatars/hero-f.glb'),'sourceManifest must include hero-f.glb');
-assert(manifest.includes('public/art/hero-avatars/hero-m.glb'),'sourceManifest must include hero-m.glb');
+for(const id of HERO_FILES)assert(manifest.includes(`public/art/hero-avatars/${id}.glb`),`${id} close model must work offline`);
 // Count the eye surface still visible through a compact model's lids.
 function visibleEyeArea({geometry,joints},side){
   const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({side:T.DoubleSide}));

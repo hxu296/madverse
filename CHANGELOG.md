@@ -34,6 +34,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 - **Inside the Bakke (#458):** Walk in from Observatory Drive and see all four floors: the lobby and its gates, the ice rink, eight courts, the weights, the pool, the white stair, Halo, Orbit, the climbing wall and the running track above the lake. The map finds it by name, or by what you can do there.
 - **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
+- The green blazer and green plaid shirt now keep their faces and outfits at both close and distant views (#529).
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
@@ -49,7 +50,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
-- Smooth the wave, keep avatar detail steady during gestures, and stop sleeves pinching during Hands Up.
+- Smooth the wave, keep avatar detail steady during gestures, and stop sleeves pinching during Hands Up (#529).
 
 ## 2027-01-01
 
