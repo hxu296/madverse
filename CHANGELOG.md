@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Add optional WebGPU trials for grass visibility and compressed close-up surfaces, plus a scalar texture loader for browsers without SIMD (#398).
 - Share overlapping requests for the same campus artwork and allow a fresh download after a failed load (#609).
 - Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
