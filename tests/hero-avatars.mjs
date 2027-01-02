@@ -22,7 +22,7 @@ import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const PAIRED={f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
+const PAIRED={m06:'m06',m17:'m17',m20:'m20',f04:'f04',f05:'f05',f09:'f09',m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
 const HERO_FILES=Object.values(PAIRED);
 const heroes=new Map();
 
@@ -151,7 +151,7 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
       assert(frame>=12,`${side} lost its glasses frame on the compact model`)
     }
   }
-  if(['m11','f07','m07','m09','f09','f04','f05'].includes(character))for(const side of ['LEye','REye']){
+  if(['m11','f07','m07','m09','f09','f04','m20','m17','m06','f05'].includes(character))for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }
@@ -201,7 +201,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
   // Profiles without their own pair never borrow another person's body or trigger its download.
   const requested=[];
   const spy=Object.assign(new Map(heroes),{request:key=>requested.push(key)});
-  for(const ch of CHARACTERS)if(!PAIRED[ch.id]){
+  for(const ch of [{id:'unknown'},...CHARACTERS.filter(ch=>!PAIRED[ch.id])]){
     assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,false),null,ch.id+' stays on its own assets');
     assert.equal(selectHeroAsset({heroVisitors:spy},ch.id,2,true),null,ch.id+' held state');
   }
@@ -285,25 +285,19 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
       }
     }
   }
-  // All 13 identities keep the same person at 20 -> 10 -> 20 m: the paired
-  // profiles switch to their own close model, everyone else keeps one mesh.
+  // All 13 identities keep the same person at 20 -> 10 -> 20 m. The
+  // first twelve switch to close detail and the thirteenth keeps its own compact mesh.
   const people=CHARACTERS.map(ch=>ch.id);
-  const meshes=new Map();
   for(const distance of [20,10,20]){
     company.begin();
     for(const [i,id] of people.entries())draw(id,100+i,'walk',distance,2);
     company.end();
     for(const [i,id] of people.entries()){
       const {actor}=company.records.get('p'+(100+i));
-      const near=distance<HERO_LOD_ENTER&&!!PAIRED[id];
+      const near=distance<HERO_LOD_ENTER&&i<12;
       assert.equal(actor.hero,near,`${id} at ${distance} m`);
       if(near)assert.equal(actor.mesh.geometry,heroes.get(PAIRED[id]).geometry,`${id} close mesh`);
-      if(!PAIRED[id]){
-        if(!meshes.has(id))meshes.set(id,actor.mesh.geometry);
-        assert.equal(actor.mesh.geometry,meshes.get(id),`${id} keeps the same person at ${distance} m`);
-        const source=actor.visitor?.asset?.id??actor.crowdSource?.id;
-        if(source)assert.equal(source,id,`${id} source model`);
-      }
+      else assert.equal(actor.mesh.geometry,crowdModels.get(id).geometry,`${id} uses its own crowd mesh`);
     }
   }
   // A slow detail download must not change the mesh during a wave.
