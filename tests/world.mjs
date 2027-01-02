@@ -109,6 +109,27 @@ try{
   console.log('Explicit join, nearby avatar, waves and bike rendering passed');
   await other.evaluate(()=>data.state.x+=220);
   await game.waitForFunction(()=>!tour.friends.records.size&&!tour.friends.company.records.size);
+  // The total and the roster include people outside the avatar bubble,
+  // even with one in another building. No extra pins or remote controls.
+  await other.evaluate(async()=>{
+    const {World}=await import('/src/world.js');
+    const input={...data,state:{...data.state},interior:1,profile:{name:'Rowan',character:'m17'}};
+    window.indoor=new World({endpoint:room.endpoint,read:()=>input,change:()=>{}});
+    indoor.start()
+  });
+  await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='3');
+  await game.keyboard.press('v');
+  await game.waitForFunction(()=>document.querySelector('.room-size small')?.textContent==='0 nearby'&&
+    document.querySelectorAll('#friend-roster [data-online]').length===2&&
+    document.querySelector('#friend-roster').textContent.includes('Rowan'));
+  assert.equal(await game.locator('.room-size b').textContent(),'3 online');
+  assert.equal(await game.locator('#friend-roster li').count(),3);
+  assert.equal(await game.locator('#friend-roster button').count(),0);
+  assert.equal(await game.evaluate(()=>tour.friends.records.size),0);
+  await other.evaluate(()=>indoor.leave());
+  await game.waitForFunction(()=>document.querySelector('#tools [data-do=friends] span').textContent==='2'&&
+    document.querySelectorAll('#friend-roster li').length===2&&!document.querySelector('#friend-roster').textContent.includes('Rowan'));
+  await game.click('.room-resume');
   // Public chat reaches players beyond the 185 m avatar range.
   await other.waitForFunction(()=>room.online===2&&!room.peers.size);
   const remote=await other.evaluate(()=>{

@@ -186,9 +186,9 @@ export class Friends{
     this.button.classList.toggle('in-room',!!room&&!room.closed);
     const size=this.button.querySelector('span');
     const live=room?.status==='live';
-    const badge=live?String(room.peers.size+(room.public?0:1)):room&&!room.closed?'…':'';
+    const badge=live?String(room.public?room.online:room.peers.size+1):room&&!room.closed?'…':'';
     if(size.textContent!==badge)size.textContent=badge;
-    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' nearby':' in room'):room.status):'Friends')
+    this.button.setAttribute('aria-label',badge?'Friends, '+(live?badge+(room.public?' online':' in room'):room.status):'Friends')
   }
   mount(){
     const box=this.query('#friends');
@@ -383,12 +383,31 @@ export class Friends{
     const canTeam=this.voice.teamSupported;
     const peers=[...r.peers.values()].sort((a,b)=>a.seat-b.seat);
     const signature=[r.id,r.seat,canTeam?1:0,...peers.map(p=>p.id+'-'+p.seat)].join('/');
-    if(signature!==this.rosterKey){
+    const directory=live&&r.public&&r.roster&&r.roster.size===r.online&&peers.every(p=>r.roster.has(p.id))?r.roster:null;
+    if(signature!==this.rosterKey||this.directory!==directory){
       list.innerHTML=(self?rosterCard('',self):'')+peers.map(p=>rosterCard(p.id,p,!r.public,canTeam)).join('');
+      // Directory entries are name-only. They must never get a nearby
+      // player's location, voice controls or invitation buttons.
+      if(directory){
+        const extra=[];
+        for(const [id,name] of directory){
+          if(id===r.id||r.peers.has(id))continue;
+          const person=worldIdentity(+id);
+          const item=document.createElement('li');
+          item.dataset.online=id;
+          item.innerHTML=`<span class="friend-disc" style="background:${person.color};color:${person.ink}">${icon('Bird',20)}</span>
+            <div><strong dir="auto"></strong><small>Online</small></div>`;
+          item.querySelector('strong').textContent=name;
+          extra.push(item)
+        }
+        list.append(...extra)
+      }
+      this.directory=directory;
       this.rosterKey=signature
     }
     const time=performance.now(),{state}=this.read();
     for(const item of list.children){
+      if(item.dataset.online)break;
       const p=r.peers.get(item.dataset.member);
       const small=item.querySelector('small'),name=p?.name||r.profile?.name||self?.name;
       setText(item.querySelector('strong'),p?name:name+' · You');
@@ -441,6 +460,7 @@ export class Friends{
     this.query('[data-room="wave"]').disabled=!live||!count;
     if(time>=this.noticeUntil)setText(this.query('.room-status'),!live?
       (r.status==='reconnecting'?'Trying again. Solo play is still available.':'Connecting…'):
+      r.public&&!directory&&r.online>count+1?'Only nearby names are available right now.':
       r.public?`You can see up to ${WORLD_NEARBY} players within 185 m.`:
       !count?'Share the link with someone you trust.':'Pick Meet to travel to a friend.')
   }
@@ -680,6 +700,7 @@ export class Friends{
     if(now-(this.lastMap||0)>128){this.lastMap=now;this.updateMap(now)}
   }
   cleanup(){
+    this.directory=null;
     this.hunt?.dispose();this.hunt=null;
     this.voice.detach();
     this.gestures.reset();

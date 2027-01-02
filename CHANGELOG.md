@@ -52,6 +52,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
 - Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
 - Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).
 - Bucky poses with a hand W before lifting the sign, and his sweater stripes follow his sleeves during push-ups (#544).

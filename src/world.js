@@ -26,6 +26,7 @@ export function worldEndpoint(location){
     const url=new URL('/api/world/v1?teamMap=1',host);
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
+    url.searchParams.set('roster','1');
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
   }catch{}
   return null
@@ -211,6 +212,20 @@ function validTeamEvent(data){
   return false
 }
 
+// Keep names out of peers. That map drives avatar rendering, proximity
+// voice, gestures and map pins. The public directory only drives Friends.
+function campusRoster(rows,self){
+  if(!Array.isArray(rows)||rows.length>65535)return null;
+  const names=new Map();
+  for(const row of rows){
+    if(!positive(row?.id)||!validName(row.name)||Object.keys(row).length!==2)return null;
+    const id=String(row.id);
+    if(names.has(id))return null;
+    names.set(id,row.name||worldIdentity(row.id).name)
+  }
+  return names.has(self)?names:null
+}
+
 export class World{
   public=true;
   status='joining';
@@ -260,8 +275,16 @@ export class World{
       }
       let data;
       try{
-        if(typeof event.data!=='string'||event.data.length>snapshotLimit)return this.retry();
+        if(typeof event.data!=='string'||event.data.length>snapshotLimit&&
+          (!event.data.startsWith('{"roster":')||event.data.length>65535*96))return this.retry();
         data=JSON.parse(event.data);
+        if(data.roster!==undefined){
+          const names=campusRoster(data.roster,this.id);
+          if(!names||Object.keys(data).length!==1)return this.retry();
+          this.roster=names;
+          this.change(this);
+          return
+        }
         if(data.chat!==undefined||data.chatError!==undefined){
           if(data.name!==undefined&&!validName(data.name))return this.retry();
           if(!(positive(data.from)&&validChat(data.chat))&&!['rate','invalid'].includes(data.chatError))return this.retry()
@@ -541,6 +564,7 @@ export class World{
       ws.onopen=ws.onmessage=ws.onclose=null;
       ws.close();this.socket=null
     }
+    this.roster=undefined;this.online=0;
     this.peers.clear();this.profile=this.activity=undefined;
     this.hunt=null;this.carsSupported=false;this.cars={};
     this.hotdog=null;this.hotdogSupported=false;

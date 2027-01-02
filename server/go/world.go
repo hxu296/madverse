@@ -49,6 +49,7 @@ type view struct {
 }
 
 type player struct {
+	roster chan []byte
 	stamp
 	x, z, y, interior, mode int
 	pose                    poseData
@@ -84,6 +85,9 @@ type player struct {
 }
 
 type world struct {
+	rosterDirty bool
+	nextRoster time.Time
+
 	hunt            huntRound
 	diag            diagnostics
 	mu              sync.Mutex
@@ -149,6 +153,9 @@ func (w *world) leave(p *player) {
 	w.hunt.remove(p)
 	w.leaveTeamLocked(p)
 	w.removeVoiceGrid(p)
+	if p.seq != 0 {
+		w.rosterDirty = true
+	}
 	delete(w.players, p)
 }
 
@@ -186,6 +193,9 @@ func (w *world) move(p *player, frame []int) bool {
 		w.hotdogDriver = nil
 		w.hotdog.driver = 0
 		w.hotdogIdleSince = now
+	}
+	if p.seq == 0 {
+		w.rosterDirty = true
 	}
 	p.seq, p.x, p.z, p.y, p.interior, p.mode = frame[0], frame[1], frame[2], frame[3], frame[8], frame[5]
 	p.pose = packPose(frame)
@@ -465,6 +475,7 @@ func (w *world) broadcast(now time.Time) {
 			p.publish(now, online, near, hd, hunt)
 		}
 	}
+	w.publishRoster(now, online)
 	clear(w.scratch[:cap(w.scratch)])
 	w.scratch = w.scratch[:0]
 	w.mu.Unlock()
