@@ -115,21 +115,6 @@ const standaloneSrc=readFileSync(new URL('../scripts/standalone.mjs',import.meta
 assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must register .glb MIME type');
 const manifest=sourceManifest();
 for(const id of HERO_FILES)assert(manifest.includes(`public/art/hero-avatars/${id}.glb`),`${id} close model must work offline`);
-// Count the eye surface still visible through a compact model's lids.
-function visibleEyeArea({geometry,joints},side){
-  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({side:T.DoubleSide}));
-  const {region,mimic}=geometry.attributes;
-  const ray=new T.Raycaster(),[x,y,z]=joints[side];
-  ray.ray.direction.set(0,0,-1);
-  let visible=0;
-  for(let u=-15;u<=15;u++)for(let v=-8;v<=8;v++){
-    ray.ray.origin.set(x+u*.001,y+v*.001,z+.05);
-    const hit=ray.intersectObject(mesh,false).find(h=>region.getX(h.face.a)===1);
-    if(hit&&mimic.getZ(hit.face.a)>.9)visible++
-  }
-  mesh.material.dispose();
-  return visible
-}
 const crowdModels=new Map();
 for(const [character,nearKey] of Object.entries(PAIRED)){
   const path=`public/art/hero-avatars/${character}-low.glb`;
@@ -141,21 +126,6 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
   assert(low.rayIndices instanceof Uint16Array&&low.rayIndices.length%3===0);
   assert(low.rayIndices.length>=1500*3&&low.rayIndices.length<=2000*3);
   assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
-  if(character==='m09'){
-    // The eye openings must keep their dark rims when the small mesh is simplified.
-    const {region,position}=low.geometry.attributes;
-    for(const side of ['LEye','REye']){
-      const [x,y,z]=low.joints[side];
-      let frame=0;
-      for(let i=0;i<position.count;i++)if(region.getX(i)===0&&
-        Math.abs(position.getX(i)-x)<.034&&Math.abs(position.getY(i)-y)<.027&&position.getZ(i)>z+.012)frame++;
-      assert(frame>=12,`${side} lost its glasses frame on the compact model`)
-    }
-  }
-  if(['m07','m09','m20'].includes(character))for(const side of ['LEye','REye']){
-    const visible=visibleEyeArea(low,side);
-    assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
-  }
   crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
 }
 

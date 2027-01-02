@@ -294,8 +294,23 @@ def pose_to_neutral_bind(arm_obj, spec: dict):
         rotate_pose_bone_world(arm_obj, "LeftForeArm", Vector((0.0, 1.0, 0.0)), math.radians(fa_deg))
         rotate_pose_bone_world(arm_obj, "RightForeArm", Vector((0.0, 1.0, 0.0)), math.radians(-fa_deg))
 
-    rotate_pose_bone_world(arm_obj, "LeftForeArm", Vector((1.0, 0.0, 0.0)), math.radians(-elbow_fwd_deg))
-    rotate_pose_bone_world(arm_obj, "RightForeArm", Vector((1.0, 0.0, 0.0)), math.radians(-elbow_fwd_deg))
+    # Ensure every T-pose rig finishes with a natural >= 10.5 deg forward elbow bend so
+    # runtime wave/dance IK never hits a near-collinear elbow singularity.
+    for side in ("Left", "Right"):
+        fwd_deg = elbow_fwd_deg
+        if is_tpose:
+            p_ua = arm_obj.matrix_world @ arm_obj.pose.bones[f"{side}Arm"].head
+            p_fa = arm_obj.matrix_world @ arm_obj.pose.bones[f"{side}ForeArm"].head
+            p_ha = arm_obj.matrix_world @ arm_obj.pose.bones[f"{side}Hand"].head
+            # Forward in Blender is -Y, downward is -Z
+            d1 = (p_fa - p_ua)
+            d2 = (p_ha - p_fa)
+            a1 = math.degrees(math.atan2(-d1.y, -d1.z))
+            a2 = math.degrees(math.atan2(-d2.y, -d2.z))
+            cur_bend = a2 - a1
+            if cur_bend + fwd_deg < 10.5:
+                fwd_deg = 10.5 - cur_bend
+        rotate_pose_bone_world(arm_obj, f"{side}ForeArm", Vector((1.0, 0.0, 0.0)), math.radians(-fwd_deg))
 
     # Image-to-3D generators tend to stretch arms and enlarge hands. Shorten the upper
     # arm and forearm along their length (thickness unchanged) and shrink the hand
@@ -1329,7 +1344,7 @@ SPECS = [
         "forearm_in_deg": 10.0,
         "elbow_fwd_deg": 5.0,
         "arm_scale": (0.88, 0.86, 0.90),
-        "tpose_arm_scale": (1.00, 0.84, 0.86),
+        "tpose_arm_scale": (0.93, 0.84, 0.86),
     },
 ]
 

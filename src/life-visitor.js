@@ -31,7 +31,9 @@ const heroHelmets={
   'hero-m':madisonHelmet,m16:madisonHelmet,
   'hero-f':{width:1.07,height:.007,vertical:1.04,depth:1.12,forward:-.038,ear:.111,chin:-.031,strapOffset:-.05},
   f09:{width:1.04,height:-.012,vertical:1.04,depth:1.08,forward:.022,ear:.102,chin:-.018,strapOffset:.006},
-  m11:{width:1.06,height:.026,vertical:1.04,depth:1.10,forward:.048,ear:.10,chin:.014,strapOffset:.028}
+  m07:{width:1.08,height:.020,vertical:1.06,depth:1.14,forward:.082,ear:.104,chin:.012,strapOffset:.056},
+  m11:{width:1.06,height:.026,vertical:1.04,depth:1.10,forward:.048,ear:.10,chin:.014,strapOffset:.028},
+  m20:{width:1.16,height:.034,vertical:1.08,depth:1.22,forward:.042,ear:.114,chin:.014,strapOffset:.022}
 };
 // Alternative thread colours for duplicate outfits. Each row of these
 // small transforms sums close to one so cream screen prints, topstitching
