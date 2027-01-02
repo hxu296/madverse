@@ -3,7 +3,14 @@ import {launch} from './screen.mjs';
 import {writeFileSync} from 'node:fs';
 import assert from 'node:assert/strict';
 const out=process.env.OUT||'../scratch',touch=process.env.TOUCH==='1';
-const {page,browser,errors}=await launch(touch?393:984,touch?812:574,touch);
+// These daytime crowd fixtures need a predictable population. Madison's
+// live clock removes many of the target visitors at night.
+const url=new URL(process.env.URL||'http://127.0.0.1:5174/');
+url.searchParams.set('light','noon');
+url.searchParams.set('weather','clear');
+url.searchParams.set('season','fall');
+process.env.URL=url.href;
+const {page,browser,errors}=await launch(touch?393:984,touch?812:574,touch,'webgl2');
 const cases=[
   ['temin',33.78,-697.51,-99.75,299.97,-11.4,8,1.93],
   ['hillside',7.68,-217.84,173.2,267,-6.5,5,1.77],
@@ -27,10 +34,10 @@ try{
     const g=tour.game;
     await g.ensureVisitors();
     const models=await g.ensureHeroAvatars();
-    if(!models.compact)for(const id of ['hero-f','hero-m','m04'])models.request(id);
+    if(!models.compact)for(const id of ['hero-f','hero-m','m04','f07','m11'])models.request(id);
     return models.compact
   });
-  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===3,null,{timeout:60000});
+  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===5,null,{timeout:60000});
   for(const [name,...args] of cases){
     if(process.argv.length>2&&!process.argv.includes(name))continue;
     const {image,...info}=await page.evaluate(async({args,touch})=>{
@@ -47,7 +54,7 @@ try{
       const shared=live.every(a=>a.visitor&&a.mesh.material.uniforms.sun.value===g.light.sun&&
         a.mesh.geometry===(a.close||a.source.low?a.source.geometry:a.source.distant));
       const width=target?.source.map.image.width;
-      const expected=target?.source.low?256:target?.source.hero?(target.source.id==='m04'?1024:2048):(g.compact?512:1024);
+      const expected=target?.source.low?256:target?.source.hero?(['m04','f07','m11'].includes(target.source.id)?1024:2048):(g.compact?512:1024);
       const body=target?.mesh.geometry.index.count/3;
       for(const a of near)a.mesh.traverseVisible(obj=>{calls++;tris+=obj.geometry.index.count/3});
       return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,body,

@@ -22,7 +22,8 @@ import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const HERO_FILES=['hero-f','hero-m','m04'];
+const PAIRED={f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
+const HERO_FILES=Object.values(PAIRED);
 const heroes=new Map();
 
 for(const id of HERO_FILES){
@@ -78,9 +79,9 @@ for(const id of HERO_FILES){
   assert(skinVerts>400,`exposed hand/neck skin vertices (${skinVerts})`);
 
   // Verify Visitor rig & material creation + writeVisitor hero flag (2) + per-character tint uniforms
-  const charId=id==='hero-f'?'f14':'m16';
+  const charId=Object.keys(PAIRED).find(key=>PAIRED[key]===id);
   const mockActor={
-    style:id==='hero-f'?3:7,
+    style:CHARACTERS.find(ch=>ch.id===charId).style,
     character:charId,
     scale:1,
     idle:true,
@@ -114,8 +115,23 @@ assert(standaloneSrc.includes("'.glb':'model/gltf-binary'"),'standalone.mjs must
 const manifest=sourceManifest();
 assert(manifest.includes('public/art/hero-avatars/hero-f.glb'),'sourceManifest must include hero-f.glb');
 assert(manifest.includes('public/art/hero-avatars/hero-m.glb'),'sourceManifest must include hero-m.glb');
+// Count the eye surface still visible through a compact model's lids.
+function visibleEyeArea({geometry,joints},side){
+  const mesh=new T.Mesh(geometry,new T.MeshBasicMaterial({side:T.DoubleSide}));
+  const {region,mimic}=geometry.attributes;
+  const ray=new T.Raycaster(),[x,y,z]=joints[side];
+  ray.ray.direction.set(0,0,-1);
+  let visible=0;
+  for(let u=-15;u<=15;u++)for(let v=-8;v<=8;v++){
+    ray.ray.origin.set(x+u*.001,y+v*.001,z+.05);
+    const hit=ray.intersectObject(mesh,false).find(h=>region.getX(h.face.a)===1);
+    if(hit&&mimic.getZ(hit.face.a)>.9)visible++
+  }
+  mesh.material.dispose();
+  return visible
+}
 const crowdModels=new Map();
-for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'hero-m'})){
+for(const [character,nearKey] of Object.entries(PAIRED)){
   const path=`public/art/hero-avatars/${character}-low.glb`;
   assert(manifest.includes(path),`${character} crowd model must work offline`);
   const low=parseHeroGLB(readFileSync(new URL('../'+path,import.meta.url)));
@@ -125,6 +141,11 @@ for(const [character,nearKey] of Object.entries({f14:'hero-f',m04:'m04',m16:'her
   assert(low.rayIndices instanceof Uint16Array&&low.rayIndices.length%3===0);
   assert(low.rayIndices.length>=1500*3&&low.rayIndices.length<=2000*3);
   assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
+  if(character==='m11'||character==='f07')for(const side of ['LEye','REye']){
+    const visible=visibleEyeArea(low,side);
+    console.log(character,side,visible);
+    assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
+  }
   crowdModels.set(character,{...low,id:character,low:true,map:new T.Texture(),detail:new T.Texture()});
 }
 
@@ -140,7 +161,7 @@ assert.equal(seenProfiles.size,CHARACTERS.length,'every character in CHARACTERS 
 
 // (c) Verify Two-Tier LOD routing & hysteresis around 18 m
 const lightBase={heroVisitors:heroes};
-const PAIRED={f14:'hero-f',m04:'m04',m16:'hero-m'};
+
 for(const ch of CHARACTERS)assert.equal(heroKeyForCharacter(ch.id),PAIRED[ch.id]??null,ch.id+' promotion key');
 assert.equal(selectHeroAsset(lightBase,'m04',5)?.id,'m04');
 assert.equal(selectHeroAsset(lightBase,'f14',HERO_LOD_ENTER-.5,false)?.id,'hero-f');
@@ -184,7 +205,7 @@ assert.equal(selectHeroAsset({},'f14',2.0,false),null,'graceful fallback when he
     textureWidth,height,T.RGBAFormat,T.FloatType);
   for(const d of [20,10]){
     company.begin();
-    for(let i=0;i<5;i++)draw(updated[i%3],i,'walk',d,2);
+    for(let i=0;i<5;i++)draw(updated[i%updated.length],i,'walk',d,2);
     company.end();
     const active=new Map([...company.records].map(([key,r])=>[key,r.actor]));
     const actors=[...active.values()];

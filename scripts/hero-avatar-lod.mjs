@@ -20,7 +20,40 @@ if(source==='--rays'){
   build(source,near,far)
 }
 
-function simplify(geometry,triangles,error){
+// Compact characters with separate eyeballs need enough surface samples at
+// the cornea and eyelids to avoid closing the eye during simplification.
+function preserveEyes(geometry,joints){
+  const {position,region,mimic}=geometry.attributes;
+  const locked=new Uint8Array(position.count);
+  for(const center of [joints.LEye,joints.REye]){
+    if(!center)continue;
+    const samples=[];
+    for(let i=0;i<position.count;i++){
+      if(region.getX(i)!==1)continue;
+      const x=position.getX(i)-center[0],y=position.getY(i)-center[1],z=position.getZ(i)-center[2];
+      if(Math.abs(x)<.018&&Math.abs(y)<.012&&z>0)samples.push({i,x,y,z,eye:mimic.getZ(i)>.9})
+    }
+    if(!samples.some(p=>p.eye))continue;
+    // Sample the front of each eye and the surrounding rim separately.
+    for(const [eye,rx,ry,count] of [
+      [true,0,0,1],[true,.008,.005,12],[true,.011,.006,16],
+      [false,.008,.003,16],[false,.011,.0045,16],[false,.014,.008,16],[false,.017,.011,22]
+    ]){
+      for(let k=0;k<count;k++){
+        const a=k*2*Math.PI/count,x=rx*Math.cos(a),y=ry*Math.sin(a);
+        let best=-1,distance=Infinity;
+        for(const p of samples)if(p.eye===eye){
+          const d=(p.x-x)**2+(p.y-y)**2+.04*(p.z-.014)**2;
+          if(d<distance){best=p.i;distance=d}
+        }
+        if(best>=0)locked[best]=1
+      }
+    }
+  }
+  return locked
+}
+
+function simplify(geometry,triangles,error,locks=null){
   const {position,normal,uv,jointIds,weights}=geometry.attributes;
   const indices=geometry.index.array;
 
@@ -37,7 +70,7 @@ function simplify(geometry,triangles,error){
   }
   const costs=[.10,.10,...Array(15).fill(.04),.012,.012,.012];
   const [result]=MeshoptSimplifier.simplifyWithAttributes(indices,position.array,3,
-    attributes,stride,costs,null,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
+    attributes,stride,costs,locks,Math.min(indices.length,triangles*3),error,['Prune','RegularizeLight']);
   return result
 }
 
@@ -88,7 +121,7 @@ function build(source,near,far){
   const jsonEnd=20+raw.readUInt32LE(12);
   const file=JSON.parse(raw.toString('utf8',20,jsonEnd));
   const bin=raw.subarray(jsonEnd+8);
-  const {geometry}=parseHeroGLB(raw);
+  const {geometry,joints}=parseHeroGLB(raw);
   const {position}=geometry.attributes;
   const temp=mkdtempSync(join(tmpdir(),'madverse-avatar-lod-'));
   try{
@@ -105,7 +138,8 @@ function build(source,near,far){
   }
 
   function writeLevel(output,triangles,error,sizes){
-    const result=simplify(geometry,triangles,error);
+    const locks=output===far?preserveEyes(geometry,joints):null;
+    const result=simplify(geometry,triangles,error,locks);
     if(!result.length)throw Error(`No triangles for ${output}`);
     const vertices=[...new Set(result)].sort((a,b)=>a-b);
     const remap=new Map(vertices.map((vertex,index)=>[vertex,index]));
@@ -142,7 +176,7 @@ function build(source,near,far){
     editedViews.set(indexAccessor.bufferView,packedIndices);
     for(const [i,image] of gltf.images.entries()){
       const out=join(temp,`lod-${i}.webp`),size=String(sizes[i]);
-      execFileSync('cwebp',['-quiet','-q',i?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
+      execFileSync('cwebp',['-quiet','-q',i&&output===far?'80':'86','-resize',size,size,join(temp,`${i}.png`),'-o',out]);
       editedViews.set(image.bufferView,readFileSync(out));
     }
     Object.assign(gltf.meshes[0].extras.madverse,{
