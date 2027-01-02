@@ -22,7 +22,7 @@ import {motionRefitter} from '../src/motion-kernel.js';
 import {pavement} from '../src/walk-bridge.js';
 import {sourceManifest} from '../scripts/package.mjs';
 
-const PAIRED={f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
+const PAIRED={m07:'m07',m09:'m09',f14:'hero-f',m04:'m04',m16:'hero-m',f07:'f07',m11:'m11'};
 const HERO_FILES=Object.values(PAIRED);
 const heroes=new Map();
 
@@ -140,7 +140,18 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
   assert(low.rayIndices instanceof Uint16Array&&low.rayIndices.length%3===0);
   assert(low.rayIndices.length>=1500*3&&low.rayIndices.length<=2000*3);
   assert(low.rayIndices.every(i=>i<low.geometry.attributes.position.count));
-  if(character==='m11'||character==='f07')for(const side of ['LEye','REye']){
+  if(character==='m09'){
+    // The eye openings must keep their dark rims when the small mesh is simplified.
+    const {region,position}=low.geometry.attributes;
+    for(const side of ['LEye','REye']){
+      const [x,y,z]=low.joints[side];
+      let frame=0;
+      for(let i=0;i<position.count;i++)if(region.getX(i)===0&&
+        Math.abs(position.getX(i)-x)<.034&&Math.abs(position.getY(i)-y)<.027&&position.getZ(i)>z+.012)frame++;
+      assert(frame>=12,`${side} lost its glasses frame on the compact model`)
+    }
+  }
+  if(['m11','f07','m07','m09'].includes(character))for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }

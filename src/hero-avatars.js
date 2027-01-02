@@ -131,7 +131,7 @@ export async function decodeHeroGLB(buffer){
   }
 }
 
-const PROFILE_MODELS={m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
+const PROFILE_MODELS={m07:'m07',m09:'m09',m11:'m11',f07:'f07',f14:'hero-f',m04:'m04',m16:'hero-m'};
 const revision='?v=hero4';
 const readAvatar=path=>asset(`art/hero-avatars/${path}.glb${revision}`,async r=>decodeHeroGLB(await r.arrayBuffer()));
 
@@ -176,10 +176,10 @@ export const HERO_PALETTES={
   f07:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m04:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m11:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
-  m07:{upper:[0.58,0.13,0.17],lower:[0.72,0.74,0.78],hair:[0.68,0.56,0.48],skin:[0.92,0.84,0.76]},
+  m07:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m16:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m06:{upper:[0.54,0.19,0.15],lower:[0.68,0.70,0.74],hair:[0.78,0.62,0.50],skin:[0.82,0.70,0.60]},
-  m09:{upper:[0.20,0.39,0.62],lower:[1.12,1.12,1.10],hair:[1.48,1.22,0.88],skin:[1.04,1.01,0.98]},
+  m09:{upper:[0,0,0],lower:[1,1,1],hair:[1,1,1],skin:[1,1,1]},
   m17:{upper:[0.24,0.26,0.30],lower:[0.66,0.68,0.72],hair:[0.52,0.44,0.40],skin:[0.68,0.55,0.46]},
   m20:{upper:[0.15,0.42,0.48],lower:[0.94,0.96,1.00],hair:[0.92,0.74,0.58],skin:[0.94,0.87,0.80]}
 };

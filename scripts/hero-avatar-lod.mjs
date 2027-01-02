@@ -50,6 +50,30 @@ function preserveEyes(geometry,joints){
       }
     }
   }
+  // Keep both sides of the eyeglass rims and bridge on the same budget.
+  // The head accessories live in the opaque body region above the neck.
+  if(joints.LEye){
+    const [cx,cy,cz]=joints.LEye;
+    const rim=[];
+    for(let i=0;i<position.count;i++){
+      if(region.getX(i)!==0)continue;
+      const x=position.getX(i),y=position.getY(i)-cy,z=position.getZ(i)-cz;
+      if(Math.abs(y)<.026&&Math.abs(x)<.09&&z>-.10)rim.push({x,y,z,i})
+    }
+    for(const side of [-1,1])for(let j=0;j<12;j++){
+      const a=j*Math.PI/6;
+      for(const r of [.86,1.15]){
+        const x=side*(cx+.003+r*.027*Math.cos(a)),y=r*.015*Math.sin(a);
+        let closest=null,distance=Infinity;
+        for(const p of rim){
+          const d=(p.x-x)**2+(p.y-y)**2+.01*(p.z-.029)**2;
+          if(d<distance){closest=p;distance=d}
+        }
+        if(closest)locked[closest.i]=1
+      }
+    }
+    for(const p of rim)if(Math.abs(p.x)<.004||p.z<-.06)locked[p.i]=1
+  }
   return locked
 }
 
