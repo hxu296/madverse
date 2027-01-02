@@ -61,6 +61,10 @@ export function gazebo(m,b,lod){
     m.at(x,y,z,Math.atan2(q[1]-z,q[0]-x));
     m.box(a/2,2.59,0,a,.11,.153,iron,ENAMEL);
     trim(m,a,lod,opening(i));
+    if(i===0||i===3){
+      for(let j=0;j<4;j++)m.box(a/2,.454,.16+j*.109,1.82,.066,.099,0x775440,OAK);
+      for(const u of [-.68,.68])m.box(a/2+u,.21,.32,.073,.42,.36,iron,ENAMEL)
+    }
     m.at()
   }
 }

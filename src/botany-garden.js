@@ -1,7 +1,9 @@
 // UW Botany Garden guide, p. 19. Bed extents, plant mixes, gazebo
 // finishes and bracing are estimates aligned to the mapped paths.
 // https://greenhouse.botany.wisc.edu/Garden-Finalspreadsheet-20170523-print-copy.pdf#page=19
-import {closest,random} from './geo.js';
+import {basin} from './botany-site.js';
+import {botanyPool} from './botany-pool.js';
+import {closest,contains,random} from './geo.js';
 import {clump} from './english-garden.js';
 import {gazebo} from './botany-gazebo.js';
 
@@ -19,6 +21,7 @@ const banks=[
 const foliage=[[41,0xb6c995],[43,0xece7cf],[72,0xf2bc72],[75,0xd5b594],[42,0xf5ddd8]];
 export function botanyGarden(m,b,w,lod){
   gazebo(m,b,lod);
+  botanyPool(m,w,lod);
   if(lod>1)return;
   border(m,w,lod);
   const r=random(1952),spray=random(1090);
@@ -28,7 +31,7 @@ export function botanyGarden(m,b,w,lod){
       const angle=i*2.39996,radius=Math.sqrt(r());
       const x=cx+rx*radius*Math.cos(angle),z=cz+rz*radius*Math.sin(angle);
       const h=scale*(.67+r()*.57)*(1.37-radius*.52);
-      if(lod&&i%3||Math.hypot(x-b.x,z-b.z)<3.25)continue;
+      if(lod&&i%3||contains(basin,x,z)||Math.hypot(x-b.x,z-b.z)<3.25)continue;
       if(roads.some(a=>closest(a[4],x,z).dist<a[1]/2+.82*h))continue;
       const zone=Math.floor(x/3)+Math.floor(z/4)*2;
       const [tile,tint]=radius<.53?foliage[0]:foliage[Math.abs(zone)%foliage.length];
