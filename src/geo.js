@@ -19,6 +19,7 @@ import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js
 import {onStateMall} from './state-street.js';
 import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './henry.js';
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
+import {larkId,larkCorner,columnRadius} from './lark-corner.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
 import {gradeMall,hagenah} from './hagenah-site.js';
@@ -270,6 +271,11 @@ export class Campus {
       // At street level the canopy has only a glass back and open ends.
       // Street furniture supplies the posts, benches and waste bin.
       if(b[0]===eastStop)b.groundRings=[backScreen(eastFrame)];
+      if(b[0]===larkId){
+        const p=b[6][0],{front,side,column}=larkCorner(p);
+        b.groundRings=[[...p.slice(0,2),...front,...side,...p.slice(4)]];
+        this.circle(...column,columnRadius,'building')
+      }
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
       if(b[0]===-21128419)this.stadiumField=b[6][1];
       if(b[0]===libraryId&&b.groundRings)registerArcade(this,b);
