@@ -71,6 +71,11 @@ try{
       assert.equal(info.asset,compact?low:full);
       assert.equal(info.body,compact?2600:30000);
       if(name==='cycling')assert(info.tris>info.body,'rider must also draw the bike');
+    }else if(info.width===256){
+      // A lone compact visitor now draws just the compact body. There
+      // need not be any larger packed model in the same photo.
+      assert(info.body>1500&&info.body<=2700);
+      assert(info.tris>=info.body);
     }else assert(info.tris>=6700);
     assert.equal(info.shadows,info.count*(args[7]?360:54))
   }
