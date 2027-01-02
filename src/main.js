@@ -1861,10 +1861,10 @@ panel.addEventListener('change',e=>{
     settings.rays=savedRays=e.target.value;persist();game?.apply()
   }
   if(e.target.id==='quality'){
-    if(profiling){
+    if(profiling&&settings.film!==(e.target.value==='film')){
       settings.film=e.target.value==='film';
       filmClock.reset();
-      game?.perf?.resetPacing()
+      game?.perf?.resetPacing(true)
     }
     if(profiling&&settings.film)settings.quality='2';
     else settings.quality=savedQuality=e.target.value;

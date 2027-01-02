@@ -152,7 +152,7 @@ export class Runtime{
     // build the campus. No material is drawn until both are complete.
     // Start fetching the 5.4 MB visitor library immediately in the background,
     // attaching error handling right away so an early failure cannot reject
-    // unhandled while geometry builds. Only block first-frame startup indoors.
+    // unhandled while geometry builds. Wait for visitors indoors and for Film takes.
     this._visitorsPromise=null;
     this._heroPromise=null;
     const visitorsPromise=this.ensureVisitors();
@@ -582,7 +582,7 @@ export class Runtime{
     const targetDPR=Math.max(devicePixelRatio||1,this.q===2&&!this.software?1.334:1.);
     let k=Math.min(targetDPR,density,Math.sqrt(pixels/(w*h)))*(auto&&!photo?this.scale:1);
     if(save)k=Math.min(3,Math.max(k,Math.min(2560/Math.max(w,h),Math.sqrt((this.compact?2.23e6:4.2e6)/(w*h)))));
-    if(profiling&&this.settings.film&&!this.software&&!this.compact){
+    if(profiling&&this.light?.film){
       k=filmScale(w,h,this.settings.filmHeight)
     }
     const W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k));
@@ -610,7 +610,7 @@ export class Runtime{
     this.size(dt,photo,save,force);
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
-    if(profiling&&!this.native)this.optics.film=this.settings.film&&!this.software&&!this.compact;
+    if(profiling&&!this.native)this.optics.film=this.light.film;
     this.optics.lens=photo?this.focus:null;
     this.optics.capturing=save;this.optics.photo=photo;
     this.optics.autoAA=q===0&&!this.software&&this.settings.quality==='auto';

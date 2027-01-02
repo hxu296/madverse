@@ -363,7 +363,7 @@ export class PerfHUD{
     const qName=qNames[rt.q]??String(rt.q);
     const meta=[
       `${rt.canvas.width}×${rt.canvas.height}`,
-      film?`Film · ${filmFPS} FPS · ${filmMs.toFixed(2)} ms`:qName,
+      film?`Film · ${filmFPS} FPS target · ${filmMs.toFixed(2)} ms budget`:qName,
       film&&(rt.compact||rt.software)?'Limited to High':null,
       film?`${rt.optics.samples||1}× · ${rt.optics.history?'TAA':'No TAA'} · ${rt.native||rt.optics.wide?'HDR':'SDR'}`:null,
       rt.rays?.active?'Ray Tracing On':'Ray Tracing Off',
@@ -405,7 +405,7 @@ export class PerfHUD{
     els.mTick.textContent=`Tick ${fmtMs(tMs)}ms (${tHz}Hz) · Lat ${fmtMs(latMs)}ms (±${jit.toFixed(0)})${netPart}`;
     const latPct=Math.min(100,Math.round(latMs/33.33*100));
     els.bTick.style.width=latPct+'%';
-    els.bTick.style.background=latMs>33.3||jit>=12?'#fb7185':latMs>20||jit>=6?'#fbbf24':'#60a5fa';
+    els.bTick.style.background=latMs>(film?50:33.3)||jit>=12?'#fb7185':latMs>(film?35:20)||jit>=6?'#fbbf24':'#60a5fa';
 
     // 3. Shaders & Uploads meter
     const recentUp=p.recentUploadInfo&&now-p.recentUploadInfo.time<4000?p.recentUploadInfo:null;
