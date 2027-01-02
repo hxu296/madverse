@@ -134,6 +134,11 @@ func (w *world) handler(limit int, origins string) http.Handler {
 			return
 		}
 		defer w.leave(p)
+		if r.URL.Query().Get("roster") == "1" {
+			w.mu.Lock()
+			p.roster = make(chan []byte, 1)
+			w.mu.Unlock()
+		}
 		start := time.Now()
 		w.diag.record("join", 1)
 		slog.Debug("world_join", "session", p.id)
@@ -166,7 +171,7 @@ func (w *world) servePlayer(conn *websocket.Conn, p *player) string {
 func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 	// Enable chat and voice only after the initial snapshot. Give a pending
 	// movement update priority over chat and proximity voice backlogs.
-	var chat, voice <-chan []byte
+	var chat, voice, roster <-chan []byte
 	for {
 		var message []byte
 		kind := websocket.TextMessage
@@ -183,11 +188,13 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 				if len(message) > 0 && message[0] == worldBinVersion {
 					kind = websocket.BinaryMessage
 				}
+			case message = <-roster:
 			case message = <-chat:
 			case message = <-voice:
 				kind = websocket.BinaryMessage
 			}
 		}
+		roster = p.roster
 		chat = p.chat
 		voice = p.voice
 		conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
