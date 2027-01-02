@@ -1,18 +1,20 @@
 # Staging rigged Meshy avatars
 
-The three Meshy presets in this branch were generated from synthetic reference images. The original source exports stay outside the public bundle. These SHA-256 values identify the inputs tested in Blender 4.3.2.
+The five Meshy presets in this branch were generated from synthetic reference images or text prompts. The original source exports stay outside the public bundle. These SHA-256 values identify the inputs tested in Blender 4.3.2.
 
 | Profile | Rigged source | SHA-256 | Runtime key |
 | --- | --- | --- | --- |
 | f14 | hero_f_v2_rigged.glb | `147b0c1aef3d92a50b0ad44baead353f8b240af337386ab1cce8104bcecb350f` | hero-f |
 | m16 | hero_m_v3_rigged.glb | `7e3c7721f1aa46023b744c43dd9fd7dba40e1072e044a4447f5c1f1e82bf5350` | hero-m |
 | m04 | hero_m_rigged.glb | `bb63b8c146cdae530d769cf4ae65f6fd78e4d3bc86f22e9d5404ad4ecb434dd4` | m04 |
+| f09 | f09_rigged.glb | `69578068bd15e1fbe7aa9bf1d1c9ab7b069a5b6ee02c715c9476d06a60d5e775` | f09 |
+| m11 | m11_rigged.glb | `2fd1715946d1c328a9748bf3be174853d4293cc277e56ae9d966fd66c31d43cf` | m11 |
 
-The other ten draft pairs were built with MPFB and MakeHuman. The older packed visitor fallback comes from Microsoft Rocketbox. See [credits](../public/credits.txt) for attribution. The commands below run locally with an existing export and make no generation requests.
+The other eight draft pairs were built with MPFB and MakeHuman. The older packed visitor fallback comes from Microsoft Rocketbox. See [credits](../public/credits.txt) for attribution. The commands below run locally with an existing export and make no generation requests.
 
 ## Stage a new preset
 
-Use a clothed adult character with a single UV-mapped skinned mesh, a neutral A-pose and Meshy's humanoid bone names. Check front and side silhouettes, hands, hairline, visible eyes and garment layering before baking. If the rig includes separate skin or clothing meshes, consolidate those and preserve their weights and material maps first. Check the source texture names in Blender. The importer expects Image_0 for color, Image_1 for metallic and roughness, and normal for the tangent-space normal map.
+Use a clothed adult character with a single UV-mapped skinned mesh, a neutral A-pose or T-pose and Meshy's humanoid bone names. Check front and side silhouettes, hands, hairline, visible eyes and garment layering before baking. If the rig includes separate skin or clothing meshes, consolidate those and preserve their weights and material maps first. The importer resolves base color, metallic/roughness and tangent-space normal maps from the material's Principled BSDF links (with `Image_0`, `Image_1`, `normal`/`Image_2` fallbacks) and downsamples 4K color maps cleanly to 2048².
 
 Record the original file checksum and usage terms with the export. Use distinct synthetic characters across the cast, with a range of skin tones, face shapes, hair textures, builds and clothing. Review the actual face and hair under outdoor and interior lighting. The visitor palette leaves the baked complexion intact.
 

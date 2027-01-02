@@ -151,7 +151,7 @@ for(const [character,nearKey] of Object.entries(PAIRED)){
       assert(frame>=12,`${side} lost its glasses frame on the compact model`)
     }
   }
-  if(['m11','f07','m07','m09','f09','f04','m20','m17','m06','f05'].includes(character))for(const side of ['LEye','REye']){
+  if(['f07','m07','m09','f04','m20','m17','m06','f05'].includes(character))for(const side of ['LEye','REye']){
     const visible=visibleEyeArea(low,side);
     assert(visible>=95,`${character} ${side} closed during simplification (${visible} mm²)`);
   }

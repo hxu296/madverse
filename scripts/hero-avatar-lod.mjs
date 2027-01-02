@@ -135,7 +135,13 @@ function withRayIndices(raw){
   const meta=gltf.meshes[0].extras.madverse;
   const {geometry}=parseHeroGLB(raw);
   if(geometry.index.count>2700*3)throw Error('Expected a crowd GLB');
-  const indices=simplify(geometry,1960,.06);
+  let indices=simplify(geometry,1960,.06);
+  // Ray-tracing proxy indices only use positions/skinning (not UVs), so allow Permissive
+  // when high-genus UV charts stall strict simplification above the 2,000-face BVH cap.
+  if(indices.length>2000*3){
+    const {position}=geometry.attributes;
+    [indices]=MeshoptSimplifier.simplify(geometry.index.array,position.array,3,1960*3,.12,['Prune','RegularizeLight','Permissive']);
+  }
   if(!indices.length||indices.length>2000*3)throw Error('Avatar exceeds ray face budget');
   const packed=Buffer.alloc(indices.length*2);
   for(const [i,n] of indices.entries())packed.writeUInt16LE(n,i*2);

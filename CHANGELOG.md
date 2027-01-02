@@ -44,7 +44,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **Badminton at the Nick (#220):** Play the computer, a friend on the same device or a practice feeder on Court 7. Start from the Dayton Street doors, the map or the Games menu.
 - **Inside the Bakke (#458):** Walk in from Observatory Drive and see all four floors: the lobby and its gates, the ice rink, eight courts, the weights, the pool, the white stair, Halo, Orbit, the climbing wall and the running track above the lake. The map finds it by name, or by what you can do there.
 - **Stairs and the rest of the second floor at College Library (#460):** Walk up either staircase from the first floor. The corridor, the seats by the lake windows and the Media Lab are open, and you can sit in the pods, egg chairs and armchairs.
-- All 13 character choices now have matching close and distant models and picker portraits (#529).
+- All 13 character choices now have matching close and distant models and picker portraits, including upgraded Meshy 4K models for the blue parka and green plaid shirt (#529).
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
@@ -75,7 +75,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
-- Smooth the wave and Side Step turn, open the elbows during Hands Up and Twist, and hold avatar detail steady during gestures (#529).
+- Ground walking foot contact, add subtle standing idle motion and head stabilization, smooth the wave arm chain and Side Step turn, open the elbows during Hands Up and Twist, and hold avatar detail steady during gestures (#529).
 - Windows stay in front of their building walls as you turn along South Park Street in WebGPU (#526).
 
 ## 2027-01-01
