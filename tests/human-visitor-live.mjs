@@ -21,6 +21,16 @@ const cases=[
 ];
 try{
   await page.waitForFunction(()=>window.tour,null,{timeout:65000});
+  // A forced photo right after a teleport can capture the streaming placeholder.
+  // Wait for the detailed meshes on desktop. Compact mode must never request them.
+  const compact=await page.evaluate(async()=>{
+    const g=tour.game;
+    await g.ensureVisitors();
+    const models=await g.ensureHeroAvatars();
+    if(!models.compact)for(const id of ['hero-f','hero-m','m04'])models.request(id);
+    return models.compact
+  });
+  if(!compact)await page.waitForFunction(()=>tour.game.light.heroVisitors.size===3,null,{timeout:60000});
   for(const [name,...args] of cases){
     if(process.argv.length>2&&!process.argv.includes(name))continue;
     const {image,...info}=await page.evaluate(async({args,touch})=>{
@@ -37,9 +47,10 @@ try{
       const shared=live.every(a=>a.visitor&&a.mesh.material.uniforms.sun.value===g.light.sun&&
         a.mesh.geometry===(a.close||a.source.low?a.source.geometry:a.source.distant));
       const width=target?.source.map.image.width;
-      const expected=target?.source.low?256:target?.source.hero?(target.source.id==='m04'?1024:2048):(touch?512:1024);
+      const expected=target?.source.low?256:target?.source.hero?(target.source.id==='m04'?1024:2048):(g.compact?512:1024);
+      const body=target?.mesh.geometry.index.count/3;
       for(const a of near)a.mesh.traverseVisible(obj=>{calls++;tris+=obj.geometry.index.count/3});
-      return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,
+      return {gl:g.renderer.getContext().getError(),asset:target?.visitor?.asset.id,shared,width,expected,body,
         count:live.length,near:near.length,calls,tris,shadows:people.shadows.g.drawRange.count,
         image:g.canvas.toDataURL('image/jpeg',.985).split(',')[1]}
     },{args,touch});
@@ -47,7 +58,14 @@ try{
     writeFileSync(out+'/people-'+name+'.jpg',Buffer.from(image,'base64'));
     assert.equal(info.gl,0);assert.deepEqual(errors,[]);
     assert.equal(info.shared,true);assert.equal(info.width,info.expected);
-    assert(info.asset&&info.calls<=info.near*2&&info.tris>=6700);
+    assert(info.asset&&info.calls<=info.near*2);
+    if(name==='cycling'||name==='friends'){
+      const [low,full]=name==='cycling'?['f14','hero-f']:['m16','hero-m'];
+      assert.equal(info.asset,compact?low:full);
+      assert.equal(info.body,compact?2600:30000);
+      if(name==='cycling')assert(info.tris>info.body,'rider must also draw the bike');
+    }else assert(info.tris>=6700);
     assert.equal(info.shadows,info.count*(args[7]?360:54))
   }
+  if(compact)assert.equal(await page.evaluate(()=>tour.game.light.heroVisitors.requested.size),0);
 }finally{await browser.close()}
