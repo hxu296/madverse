@@ -1,3 +1,4 @@
+import {gazeboId,gazeboPosts} from './botany-site.js';
 import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
 import {stadiumSeats} from './stadium-rim.js';
@@ -265,6 +266,10 @@ export class Campus {
       // A fully elevated link still belongs in the drawing and roof
       // grids. An empty set of ground rings has no street contact.
       if(b[0]===skywalkId&&b[6][0].length===8)b.groundRings=[];
+      if(b[0]===gazeboId){
+        b.groundRings=[];
+        for(const [u,v] of gazeboPosts(b))this.circle(u,v,.15,'post')
+      }
       if(b.groundRings?.length===0)continue;
       if(b[0]===ecbId&&b[6][0].length===40)b.groundRings=[ecbFootprint(b[6][0])];
       // At street level the canopy has only a glass back and open ends.
