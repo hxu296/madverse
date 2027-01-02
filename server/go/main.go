@@ -133,12 +133,12 @@ func (w *world) handler(limit int, origins string) http.Handler {
 			conn.WriteControl(websocket.CloseMessage, websocket.FormatCloseMessage(websocket.CloseTryAgainLater, "world full"), time.Now().Add(time.Second))
 			return
 		}
-		defer w.leave(p)
 		if r.URL.Query().Get("roster") == "1" {
 			w.mu.Lock()
 			p.roster = make(chan []byte, 1)
 			w.mu.Unlock()
 		}
+		defer w.leave(p)
 		start := time.Now()
 		w.diag.record("join", 1)
 		slog.Debug("world_join", "session", p.id)

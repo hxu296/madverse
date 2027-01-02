@@ -23,9 +23,10 @@ export function worldEndpoint(location){
   const host=import.meta.env?.VITE_WORLD_URL;
   if(!host||location.protocol==='file:')return null;
   try{
-    const url=new URL('/api/world/v1?roster=1',host);
+    const url=new URL('/api/world/v1',host);
     if(url.protocol==='https:')url.protocol='wss:';
     if(url.protocol==='http:')url.protocol='ws:';
+    url.searchParams.set('roster','1');
     if(url.protocol==='wss:'||url.protocol==='ws:'&&location.protocol==='http:')return url.href
   }catch{}
   return null
