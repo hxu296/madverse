@@ -1,0 +1,1 @@
+[Reference photograph by hobbesvsboyle, October 1, 2025](https://api.panoramax.xyz/#focus=pic&pic=0e5f7bda-69ea-4f03-9495-2116f2eb0d44) via Panoramax, licensed under [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The resized perspective projection in reference.jpg is shared under the same license. Other images show game captures.
