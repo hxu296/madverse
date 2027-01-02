@@ -49,7 +49,8 @@ type view struct {
 }
 
 type player struct {
-	roster chan []byte
+	roster    chan []byte
+	campusMap chan []byte
 	stamp
 	x, z, y, interior, mode int
 	pose                    poseData
@@ -85,8 +86,10 @@ type player struct {
 }
 
 type world struct {
-	rosterDirty bool
-	nextRoster time.Time
+	rosterDirty   bool
+	nextRoster    time.Time
+	nextCampusMap time.Time
+	lastCampusMap [][3]int
 
 	hunt            huntRound
 	diag            diagnostics
@@ -476,6 +479,7 @@ func (w *world) broadcast(now time.Time) {
 		}
 	}
 	w.publishRoster(now, online)
+	w.publishCampusMap(now)
 	clear(w.scratch[:cap(w.scratch)])
 	w.scratch = w.scratch[:0]
 	w.mu.Unlock()

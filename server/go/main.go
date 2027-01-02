@@ -95,6 +95,8 @@ func (w *world) handler(limit int, origins string) http.Handler {
 	health := func(rw http.ResponseWriter, r *http.Request) {
 		rw.Header().Set("Cache-Control", "no-store")
 		rw.Header().Set("Vary", "Origin")
+		rw.Header().Set("X-Madverse-Features", "roster, teamMap, campusMap")
+		rw.Header().Set("Access-Control-Expose-Headers", "X-Madverse-Features")
 		if upgrader.CheckOrigin(r) {
 			rw.Header().Set("Access-Control-Allow-Origin", r.Header.Get("Origin"))
 		} else if r.Header.Get("Origin") != "" {
@@ -136,6 +138,9 @@ func (w *world) handler(limit int, origins string) http.Handler {
 		if r.URL.Query().Get("roster") == "1" {
 			w.mu.Lock()
 			p.roster = make(chan []byte, 1)
+			if r.URL.Query().Get("campusMap") == "1" {
+				p.campusMap = make(chan []byte, 1)
+			}
 			w.mu.Unlock()
 		}
 		defer w.leave(p)
@@ -178,7 +183,7 @@ func (w *world) servePlayer(conn *websocket.Conn, p *player) string {
 func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 	// Enable chat and voice only after the initial snapshot. Give a pending
 	// movement update priority over chat and proximity voice backlogs.
-	var chat, voice, roster <-chan []byte
+	var chat, voice, roster, campusMap <-chan []byte
 	for {
 		var message []byte
 		kind := websocket.TextMessage
@@ -196,12 +201,14 @@ func writeLoop(conn *websocket.Conn, p *player, done <-chan struct{}) error {
 					kind = websocket.BinaryMessage
 				}
 			case message = <-roster:
+			case message = <-campusMap:
 			case message = <-chat:
 			case message = <-voice:
 				kind = websocket.BinaryMessage
 			}
 		}
 		roster = p.roster
+		campusMap = p.campusMap
 		chat = p.chat
 		voice = p.voice
 		conn.SetWriteDeadline(time.Now().Add(3 * time.Second))
