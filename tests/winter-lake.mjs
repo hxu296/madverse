@@ -13,7 +13,7 @@ import {Player} from '../src/player.js';
 import {waterline} from '../src/waterfront.js';
 import {shoreName,waterModesVisible} from '../src/waterfront-place.js';
 import {atRod,castLane} from '../src/fishing-water.js';
-import {WinterLake,WINTER_LIBERTY,WINTER_LAKE_LIGHTS} from '../src/winter-lake.js';
+import {WinterLake,WINTER_LIBERTY,WINTER_LAKE_LIGHTS,parseLibertyGLB} from '../src/winter-lake.js';
 import {Outdoors} from '../src/audio.js';
 
 const load=id=>gunzipSync(readFileSync(new URL('../public/world/'+id+'.gz',import.meta.url)));
@@ -121,24 +121,37 @@ test('fishing and open-water audio are disabled while Lake Mendota is frozen',()
   assert.ok(audio.bed.lake>0,'lapping water audio returns when lake is unfrozen');
 });
 
-test('WinterLake builds Lady Liberty, Carnival, and ignites torch brightly at night',()=>{
+test('WinterLake decodes sculpted Lady Liberty GLB, builds Carnival, and ignites torch brightly at night',()=>{
+  const glbBytes=readFileSync(new URL('../public/art/lady-liberty.glb',import.meta.url));
+  const parsed=parseLibertyGLB(glbBytes);
+  assert.ok(parsed.bodyGeometry.attributes.position.count>4000,'Lady Liberty body mesh has high-detail sculpted geometry');
+  assert.ok(parsed.flameGeometry&&parsed.flameGeometry.attributes.position.count>200,'Lady Liberty sculpted torch flame primitive is present');
+  assert.ok(parsed.imageSlice&&parsed.imageSlice.mimeType==='image/webp'&&parsed.imageSlice.bytes.byteLength>20000,'embedded WebP patina texture is present');
+  assert.ok(parsed.bodyGeometry.boundingBox.min.y<=-0.4,'statue base extends below y=0 ice plane for gap-free immersion');
+  assert.ok(parsed.flameGeometry.boundingBox.max.y>=7.5,'sculpted torch flame rises ~8 m above Lake Mendota ice');
+  parsed.bodyGeometry.dispose();
+  parsed.flameGeometry.dispose();
+
   world.setLakeFrozen(false);
   const scene=new T.Scene();
   const light={solid:new T.ShaderMaterial(),u:{climate:{value:new T.Vector4(0,0,0,0)},dusk:{value:new T.Vector4(0,1,0,0)}}};
   const winter=new WinterLake(scene,world,light);
+  winter.libertyFlameMat=new T.MeshStandardMaterial({emissive:new T.Color(0xffe09a),emissiveIntensity:.76});
   assert.equal(winter.group.visible,false,'hidden outside winter');
 
   world.setLakeFrozen(true);
   winter.update(12,new T.PerspectiveCamera(),0);
   assert.equal(winter.group.visible,true,'visible in winter');
-  const dayEmissive=winter.torchMat.outer.emissiveIntensity;
+  assert.equal(winter.flameAura.visible,false,'daylight shows clean sculpted flame without night aura');
+  const dayEmissive=winter.libertyFlameMat.emissiveIntensity;
 
   winter.update(12,new T.PerspectiveCamera(),1);
-  const nightEmissive=winter.torchMat.outer.emissiveIntensity;
-  assert.ok(nightEmissive>dayEmissive*3,`torch flame ignites strongly at night (day=${dayEmissive}, night=${nightEmissive})`);
-  assert.ok(winter.lanternMat.emissiveIntensity>1.5,'torch lantern glass glows at night');
+  const nightEmissive=winter.libertyFlameMat.emissiveIntensity;
+  assert.ok(nightEmissive>dayEmissive*3,`sculpted torch flame ignites strongly at night (day=${dayEmissive}, night=${nightEmissive})`);
+  assert.equal(winter.flameAura.visible,true,'flickering night flame aura activates at dusk/night');
   assert.ok(WINTER_LAKE_LIGHTS[0].power>1,'Lady Liberty torch exports warm night light source');
 
+  winter.libertyFlameMat.dispose();
   winter.dispose();
   assert.equal(scene.children.length,0);
   world.setLakeFrozen(false);

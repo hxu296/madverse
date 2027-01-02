@@ -1,271 +1,154 @@
 // Winter-only Lake Mendota installations: the iconic UW-Madison Pail & Shovel
-// Lady Liberty rising from the frozen lake ice (with a warmly lit night torch)
-// and the Memorial Union Winter Carnival / Frozen Assets festival atmosphere.
+// Lady Liberty rising from the frozen lake ice (sculpted GLB with a warmly lit
+// night torch) and the Memorial Union Winter Carnival / Frozen Assets plaza.
 import * as T from 'three';
-import {Batch,rgb,unit,cross,plus} from './mesh.js';
+import {Batch} from './mesh.js';
 import {PI,TAU,clamp} from './geo.js';
+import {common,material} from './light.js';
+import {asset,imageFromBlob} from './game-assets.js';
 import {
   WINTER_LIBERTY,WINTER_CARNIVAL_CENTER,WINTER_LAKE_LIGHTS,
   TENTS,FIRE_PITS,POSTS,RINK,KITE_SPECS,registerWinterCollisions
 } from './winter-lake-site.js';
 export {WINTER_LIBERTY,WINTER_CARNIVAL_CENTER,WINTER_LAKE_LIGHTS,registerWinterCollisions};
 
-// Helper to loft stacked elliptical/organic profiles with smooth vertex normals.
-function loft(m,sections,n,color,tile=0){
-  const start=m.tile.length;
-  for(let i=0;i<sections.length;i++){
-    const s=sections[i];
-    const [cx,cy,cz,rx,rz,cHex=color]=s;
-    const prev=sections[Math.max(0,i-1)],next=sections[Math.min(sections.length-1,i+1)];
-    const dy=Math.max(.02,next[1]-prev[1]);
-    const drx=(next[3]-prev[3])/dy,drz=(next[4]-prev[4])/dy;
-    const col=rgb(cHex);
-    for(let j=0;j<=n;j++){
-      const a=j*TAU/n,cs=Math.cos(a),sn=Math.sin(a);
-      const px=cx+rx*cs,pz=cz+rz*sn;
-      const nx=cs/Math.max(.04,rx),nz=sn/Math.max(.04,rz);
-      const ny=-(drx*cs*cs+drz*sn*sn)/Math.max(.04,Math.hypot(rx,rz));
-      m.v([px,cy,pz],unit([nx,ny,nz]),col,j/n,i/(sections.length-1),tile);
-      if(i&&j){
-        const k=start+i*(n+1)+j;
-        m.idx.push(k-n-2,k-n-1,k,k-n-2,k,k-1)
-      }
+const GLB_MAGIC=0x46546c67;
+const CHUNK_JSON=0x4e4f534a;
+const CHUNK_BIN=0x004e4942;
+const COMPONENT_ARRAYS={
+  5120:Int8Array,
+  5121:Uint8Array,
+  5122:Int16Array,
+  5123:Uint16Array,
+  5125:Uint32Array,
+  5126:Float32Array
+};
+const TYPE_COUNTS={SCALAR:1,VEC2:2,VEC3:3,VEC4:4,MAT4:16};
+
+/**
+ * Decode the static two-primitive glTF 2.0 Lady Liberty GLB (patina body +
+ * sculpted golden torch flame + shared embedded WebP albedo). Works in both
+ * browsers and pure-Node tests without bundling GLTFLoader.
+ */
+export function parseLibertyGLB(buffer){
+  const bytes=buffer instanceof Uint8Array?buffer:new Uint8Array(buffer);
+  const view=new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);
+  if(bytes.byteLength<28||view.getUint32(0,true)!==GLB_MAGIC||view.getUint32(4,true)!==2){
+    throw new Error('Invalid Lady Liberty GLB header')
+  }
+  const jsonLen=view.getUint32(12,true);
+  if(view.getUint32(16,true)!==CHUNK_JSON)throw new Error('Missing Lady Liberty JSON chunk');
+  const gltf=JSON.parse(new TextDecoder().decode(bytes.subarray(20,20+jsonLen)));
+  const binHeader=20+jsonLen;
+  if(view.getUint32(binHeader+4,true)!==CHUNK_BIN)throw new Error('Missing Lady Liberty BIN chunk');
+  const binStart=bytes.byteOffset+binHeader+8;
+  const binBuf=bytes.buffer;
+
+  const accessor=idx=>{
+    const acc=gltf.accessors[idx];
+    const bv=gltf.bufferViews[acc.bufferView];
+    const Ctor=COMPONENT_ARRAYS[acc.componentType];
+    const size=TYPE_COUNTS[acc.type];
+    const byteOffset=binStart+(bv.byteOffset||0)+(acc.byteOffset||0);
+    const slice=new Ctor(binBuf,byteOffset,acc.count*size);
+    return {array:new Ctor(slice),size,normalized:!!acc.normalized}
+  };
+  const buildGeometry=(prim,name)=>{
+    const g=new T.BufferGeometry();
+    for(const [gltfAttr,threeAttr] of [['POSITION','position'],['NORMAL','normal'],['TEXCOORD_0','uv']]){
+      if(prim.attributes[gltfAttr]==null)continue;
+      const {array,size,normalized}=accessor(prim.attributes[gltfAttr]);
+      g.setAttribute(threeAttr,new T.BufferAttribute(array,size,normalized))
     }
+    if(prim.indices!=null){
+      const idxAcc=accessor(prim.indices);
+      g.setIndex(new T.BufferAttribute(idxAcc.array,1))
+    }
+    g.computeBoundingBox();
+    g.computeBoundingSphere();
+    g.name=name;
+    return g
+  };
+
+  const prims=gltf.meshes?.[0]?.primitives||[];
+  if(!prims.length)throw new Error('Lady Liberty GLB contains no primitives');
+  let bodyPrim=prims[0],flamePrim=prims[1]||null;
+  for(const p of prims){
+    const matName=gltf.materials?.[p.material]?.name||'';
+    if(/flame/i.test(matName))flamePrim=p;
+    else if(/patina|body/i.test(matName))bodyPrim=p
+  }
+
+  const img=gltf.images?.[0];
+  let imageSlice=null;
+  if(img&&img.bufferView!=null){
+    const bv=gltf.bufferViews[img.bufferView];
+    const start=binHeader+8+(bv.byteOffset||0);
+    imageSlice={
+      bytes:bytes.slice(start,start+bv.byteLength),
+      mimeType:img.mimeType||'image/webp'
+    }
+  }
+  return {
+    bodyGeometry:buildGeometry(bodyPrim,'Lady Liberty statue'),
+    flameGeometry:flamePrim?buildGeometry(flamePrim,'Lady Liberty sculpted flame'):null,
+    imageSlice,
+    byteLength:bytes.byteLength
   }
 }
 
-function snowDriftCollar(m,cx,cz,r,lobes,seed){
-  // Organic wind-packed snowdrift collar and smooth glazed ice shelf around emerging sculpture.
-  m.oval(cx,.04,cz,r*1.16,.24,r*1.10,0xe2ebf3,16,5);
-  for(let i=0;i<lobes;i++){
-    const a=i*TAU/lobes+seed;
-    const dist=r*(.76+.18*Math.sin(i*2.7+seed));
-    const sx=cx+Math.cos(a)*dist,sz=cz+Math.sin(a)*dist;
-    const rx=.52+.28*Math.abs(Math.sin(i*1.7+seed));
-    const ry=.18+.14*Math.abs(Math.cos(i*2.3+seed));
-    const col=i%4===0?0xc6dce9:0xe6eff6;
-    m.oval(sx,ry*.45,sz,rx,ry,rx*.82,col,8,4)
+let cachedGLBBytes=null;
+function fetchLibertyBytes(){
+  if(!cachedGLBBytes){
+    cachedGLBBytes=asset('art/lady-liberty.glb').catch(err=>{
+      cachedGLBBytes=null;
+      throw err
+    })
   }
+  return cachedGLBBytes
 }
 
-function buildLadyLiberty(statueBatch,torchMat,lanternMat){
-  const copper=0x5ca08b,copperHi=0x70b49f,copperLo=0x45806e,copperDark=0x2a5347,gold=0xc89a42;
-  const {x:lx,z:lz,yaw,torchX,torchZ}=WINTER_LIBERTY;
+// Dual WebGL 2 + WebGPU lit textured statue shader:
+// WebGPU classifies uniforms.map as kind 13 (detailSheet binding 5) with full
+// sun shadows, sky hemisphere, local torch light and atmospheric fog; WebGL 2
+// runs matching campus lighting via common's visibility/litAt/fogged.
+const libertyVertex=common+`
+varying vec3 vP,vN;varying vec2 vUv;
+void main(){
+  vec4 p=modelMatrix*vec4(position,1.);
+  vP=p.xyz;
+  vN=normalize(mat3(modelMatrix)*normal);
+  vUv=uv;
+  gl_Position=projectionMatrix*viewMatrix*p;
+}`;
+const libertyFragment=common+`
+uniform sampler2D map;
+varying vec3 vP,vN;varying vec2 vUv;
+void main(){
+  vec4 tex=texture2D(map,vUv);
+  if(tex.a<.4)discard;
+  vec3 n=normalize(vN);
+  if(!gl_FrontFacing)n=-n;
+  float sh=visibility(vP,n);
+  gl_FragColor=vec4(fogged(litAt(tex.rgb,n,sh,vP),vP),1.);
+}`;
 
-  // Soft wind-packed snowdrift & ice collar where Lady Liberty emerges from Lake Mendota.
-  snowDriftCollar(statueBatch,lx,lz,3.15,14,.4);
+function libertyBodyMaterial(light,map){
+  const m=material({...light.u,map:{value:map}},libertyVertex,libertyFragment);
+  m.side=T.DoubleSide;
+  return m
+}
 
-  statueBatch.at(lx,0,lz,yaw);
-
-  // Broad draped neoclassical upper chest & shoulders emerging from the snow.
-  loft(statueBatch,[
-    [0,-.05,0,3.05,1.65,copperLo],
-    [0,.36,0,2.85,1.52,copper],
-    [0,.86,.02,2.45,1.32,copper],
-    [0,1.38,.05,1.90,1.06,copperHi],
-    [0,1.76,.06,1.26,.82,copper],
-    [0,1.98,.06,.74,.64,copperLo]
-  ],22,copper);
-
-  // Smooth fluted neoclassical drapery folds sweeping across shoulders & chest.
-  for(let i=-6;i<=6;i++){
-    const f=i/6;
-    const bx=f*2.42,bz=.86*Math.sqrt(Math.max(.08,1-f*f*.85));
-    const tx=f*1.04,tz=.62*Math.sqrt(Math.max(.14,1-f*f*.72));
-    statueBatch.tube([bx,.12,bz],[tx,1.78,tz],.15,.095,i%2?copperHi:copperLo,7);
-    statueBatch.tube([bx,.12,-bz*.92],[tx,1.76,-tz*.9],.14,.09,i%2?copper:copperLo,6)
+function lowSnowApron(m,cx,cz,rx,rz,seed){
+  // Subtle low wind-packed snow skirt hugging the ice contact line (no bulbous mounds).
+  m.oval(cx,.015,cz,rx,0.08,rz,0xe6eff6,14,3);
+  for(let i=0;i<7;i++){
+    const a=i*TAU/7+seed;
+    const dx=Math.cos(a)*rx*.82,dz=Math.sin(a)*rz*.82;
+    const w=.48+.24*Math.abs(Math.sin(i*1.9+seed));
+    const h=.06+.045*Math.abs(Math.cos(i*2.3+seed));
+    m.oval(cx+dx,h*.35,cz+dz,w,h,w*.8,i%3===0?0xd2e3ee:0xeaf1f7,7,3)
   }
-  // Draped V-collar hem framing the base of the neck cleanly.
-  statueBatch.tube([-.88,1.66,.54],[0,1.42,.86],.10,.095,copperHi,7,0,0,true);
-  statueBatch.tube([.88,1.66,.54],[0,1.42,.86],.10,.095,copperHi,7,0,0,true);
-
-  // Graceful classical neck with subtle collar taper.
-  loft(statueBatch,[
-    [0,1.90,.04,.72,.64,copperLo],
-    [0,2.34,.06,.57,.56,copper],
-    [0,2.78,.08,.54,.54,copper],
-    [0,3.12,.10,.60,.60,copperHi]
-  ],16,copper);
-
-  // Sculpted Greco-Roman head (smooth classical proportions facing +z -> Terrace).
-  loft(statueBatch,[
-    [0,3.04,.24,.40,.54,copperLo],
-    [0,3.30,.22,.59,.74,copper],
-    [0,3.66,.16,.73,.88,copper],
-    [0,4.08,.10,.80,.94,copperHi],
-    [0,4.48,.05,.82,.94,copperHi],
-    [0,4.84,.01,.78,.90,copper],
-    [0,5.16,-.03,.62,.74,copper],
-    [0,5.38,-.05,.32,.40,copperHi]
-  ],22,copper);
-
-  // Classical facial plane: serene sculpted chin, lips, straight nose bridge, brow & eyes.
-  statueBatch.oval(0,3.26,.82,.24,.17,.17,copperHi,9,5);
-  // Sculpted classical upper & lower lips sitting cleanly on the lower face.
-  statueBatch.oval(0,3.60,1.02,.20,.052,.075,copperLo,9,4);
-  statueBatch.oval(0,3.53,1.01,.17,.048,.070,copperHi,9,4);
-  // Classical straight Greco-Roman nose bridge & tip.
-  statueBatch.tube([0,4.34,1.02],[0,3.86,1.21],.082,.105,copperHi,7,0,0,true);
-  statueBatch.oval(0,3.83,1.14,.125,.072,.095,copper,8,4);
-  // Continuous arched classical brow ridge.
-  statueBatch.tube([-.48,4.38,.90],[0,4.41,1.02],.075,.082,copperHi,6,0,0,true);
-  statueBatch.tube([.48,4.38,.90],[0,4.41,1.02],.075,.082,copperHi,6,0,0,true);
-  for(const s of [-1,1]){
-    // Recessed classical almond eye & sculpted upper/lower eyelids.
-    statueBatch.oval(s*.29,4.20,.96,.155,.078,.055,copperDark,8,4);
-    statueBatch.oval(s*.29,4.24,.99,.15,.034,.052,copperHi,7,3);
-    statueBatch.oval(s*.29,4.16,.98,.13,.028,.045,copper,7,3);
-    // Flowing swept-back wavy Greco-Roman hair framing temples and cheeks.
-    for(let k=0;k<4;k++){
-      const y=4.56-k*.30,z=.46-k*.18,rx=.85-k*.03;
-      statueBatch.tube([s*(.50+k*.05),y,.64-k*.06],[s*rx,y-.15,z-.44],.16,.19,k%2?copper:copperLo,7,0,0,true)
-    }
-    statueBatch.tube([s*.74,3.76,-.18],[s*.34,3.56,-.86],.22,.18,copperLo,7,0,0,true)
-  }
-  // Classic rear chignon hair bun.
-  statueBatch.oval(0,3.62,-.94,.50,.42,.40,copperLo,11,6);
-  statueBatch.oval(0,4.12,-.80,.62,.50,.45,copper,11,6);
-
-  // Iconic Seven-Spike Crown Diadem Band wrapping forehead & temples.
-  const crownY=4.74,crownR=.92,tilt=.19;
-  const bandPts=[];
-  for(let i=0;i<=16;i++){
-    const a=-PI*.68+i*PI*1.36/16;
-    const bx=Math.sin(a)*crownR,bz=Math.cos(a)*crownR+.08;
-    const by=crownY+.24*Math.cos(a);
-    bandPts.push([bx,by,bz,a])
-  }
-  for(let i=0;i<bandPts.length-1;i++){
-    const [x0,y0,z0,a0]=bandPts[i],[x1,y1,z1,a1]=bandPts[i+1];
-    const rOut=1.08,hBand=.42;
-    const p0=[x0,y0,z0],p1=[x1,y1,z1];
-    const p2=[x1*rOut,y1+hBand,z1*rOut+tilt*.35],p3=[x0*rOut,y0+hBand,z0*rOut+tilt*.35];
-    const n=unit([Math.sin((a0+a1)*.5),.25,Math.cos((a0+a1)*.5)]);
-    statueBatch.quad(p0,p1,p2,p3,copperHi,0,1,1,0,0,n);
-    statueBatch.tube(p0,p1,.058,.058,copperLo,5);
-    statueBatch.tube(p3,p2,.068,.068,copperHi,5);
-    if(i>=2&&i<=13){
-      const wx=(x0+x1)*.52,wy=(y0+y1)*.5+hBand*.52,wz=(z0+z1)*.52+.04;
-      statueBatch.box(wx,wy,wz,.092,.14,.092,copperDark)
-    }
-  }
-
-  // Seven bold radiating crown spikes fanning outward & upward.
-  const spikeAngles=[-64,-42.5,-21,0,21,42.5,64].map(d=>d*PI/180);
-  for(const [idx,ang] of spikeAngles.entries()){
-    const len=idx===3?2.32:idx===2||idx===4?2.18:idx===1||idx===5?2.04:1.92;
-    const bx=Math.sin(ang)*.96,bz=Math.cos(ang)*.92+.10;
-    const by=crownY+.34+.22*Math.cos(ang);
-    const dir=unit([Math.sin(ang)*1.04,.82+.18*Math.cos(ang),Math.cos(ang)*.46]);
-    const tip=plus([bx,by,bz],dir,len);
-    const side=unit(cross(dir,[0,0,1]));
-    const fwd=unit(cross(side,dir));
-    const w=.165,d=.085;
-    const base=[
-      plus([bx,by,bz],side,w),
-      plus([bx,by,bz],fwd,d),
-      plus([bx,by,bz],side,-w),
-      plus([bx,by,bz],fwd,-d)
-    ];
-    for(let k=0;k<4;k++){
-      const a=base[k],b=base[(k+1)%4];
-      statueBatch.tri(a,b,tip,k%2?copperHi:copper)
-    }
-  }
-  statueBatch.at();
-
-  // Separate emerging right forearm, draped cuff, sculpted fist & raised Torch!
-  snowDriftCollar(statueBatch,torchX,torchZ,1.45,10,1.9);
-  statueBatch.at(torchX,0,torchZ,yaw-.10);
-  // Draped toga sleeve cuff & tapered classical forearm rising from the ice.
-  loft(statueBatch,[
-    [0,-.04,0,.92,.84,copperLo],
-    [0,.55,0,.78,.72,copper],
-    [0,1.25,0,.58,.54,copperHi],
-    [0,2.15,0,.44,.42,copper],
-    [0,3.15,0,.35,.33,copperHi],
-    [0,3.45,0,.33,.32,copper]
-  ],14,copper);
-  // Draped fabric ridges along the lower sleeve cuff.
-  for(let k=0;k<6;k++){
-    const a=k*TAU/6;
-    statueBatch.tube([Math.cos(a)*.80,.08,Math.sin(a)*.74],[Math.cos(a)*.46,1.65,Math.sin(a)*.42],.095,.055,k%2?copperHi:copperLo,5)
-  }
-  // Sculpted hand & wrapped fingers gripping the torch handle (elongated grip, not a ball).
-  loft(statueBatch,[
-    [0,3.42,0,.33,.31,copperLo],
-    [0,3.62,.02,.41,.36,copper],
-    [0,3.92,.03,.42,.37,copperHi],
-    [0,4.22,.02,.37,.33,copper],
-    [0,4.38,0,.29,.27,copperLo]
-  ],12,copper);
-  for(let f=0;f<4;f++){
-    const fy=3.60+f*.165;
-    statueBatch.tube([-.28,fy,.26],[.28,fy,.28],.075,.07,f%2?copperHi:copper,6,0,0,true)
-  }
-  statueBatch.tube([-.34,3.64,-.08],[-.08,4.14,.30],.085,.072,copperHi,6,0,0,true);
-
-  // Flared fluted copper torch handle & octagonal observation balcony.
-  loft(statueBatch,[
-    [0,3.10,0,.20,.20,copperDark],
-    [0,4.35,0,.25,.25,copper],
-    [0,5.05,0,.36,.36,copperHi],
-    [0,5.52,0,.82,.82,copper],
-    [0,5.74,0,.98,.98,copperHi],
-    [0,5.88,0,.90,.90,copperLo]
-  ],12,copper);
-  // Balcony railing ring & 8 corner balusters + bronze lantern mullions.
-  statueBatch.ring(0,6.32,0,.92,.045,copperDark,16,5);
-  for(let i=0;i<8;i++){
-    const a=i*TAU/8,px=Math.cos(a)*.90,pz=Math.sin(a)*.90;
-    statueBatch.cyl(px,6.08,pz,.032,.48,copperDark,5);
-    const mx=Math.cos(a)*.48,mz=Math.sin(a)*.48;
-    statueBatch.tube([mx,5.86,mz],[mx*1.12,7.36,mz*1.12],.034,.028,gold,5)
-  }
-  // Ornate upper torch crown collar below the flame.
-  loft(statueBatch,[
-    [0,7.22,0,.54,.54,gold],
-    [0,7.40,0,.66,.66,copperHi],
-    [0,7.52,0,.48,.48,gold]
-  ],12,gold);
-  statueBatch.at();
-
-  // Glowing torch lantern chamber + sculpted multi-tongued golden flame.
-  const flameGroup=new T.Group();
-  flameGroup.name='Lady Liberty torch flame';
-  flameGroup.position.set(torchX,7.42,torchZ);
-
-  const lanternGeo=new T.CylinderGeometry(.49,.43,1.40,8);
-  const lanternMesh=new T.Mesh(lanternGeo,lanternMat);
-  lanternMesh.position.set(0,-.75,0);
-  lanternMesh.name='Torch lantern glass';
-  flameGroup.add(lanternMesh);
-
-  const flameBatch=new Batch();
-  loft(flameBatch,[
-    [0,0,0,.40,.40,0xffffff],
-    [0,.30,0,.54,.50,0xffffff],
-    [.05,.70,.02,.46,.42,0xffffff],
-    [-.04,1.12,.03,.29,.27,0xffffff],
-    [.06,1.48,-.02,.13,.12,0xffffff],
-    [.02,1.78,0,.02,.02,0xffffff]
-  ],12,0xffffff);
-  for(let i=0;i<5;i++){
-    const a=i*TAU/5+.3,bx=Math.cos(a)*.27,bz=Math.sin(a)*.27;
-    const h=.88+.28*(i%2);
-    flameBatch.tube([bx,.12,bz],[bx*.42+.07*Math.sin(a*2),h,bz*.42],.16,.025,0xffffff,6,0,0,true)
-  }
-  const outerFlame=new T.Mesh(flameBatch.geometry(),torchMat.outer);
-  outerFlame.name='Torch outer flame';
-  flameGroup.add(outerFlame);
-
-  const coreGeo=new T.ConeGeometry(.24,1.24,8);
-  coreGeo.translate(0,.62,0);
-  const innerFlame=new T.Mesh(coreGeo,torchMat.inner);
-  innerFlame.name='Torch flame core';
-  flameGroup.add(innerFlame);
-
-  return {flameGroup,outerFlame,innerFlame,lanternMesh}
 }
 
 function welcomeSignTexture(){
@@ -313,6 +196,14 @@ function buildCarnival(solidBatch,fireMat){
   const timber=0x7c5b3e,cedar=0x9c724c,iron=0x2c3035,steel=0xb9bec2,snow=0xe6eef5;
   const badgerRed=0xc01924,cream=0xf3eee4,gold=0xe6b132,skyBlue=0x3d7fb8;
 
+  // Subtle low wind-blown snow aprons right at Lady Liberty's emerging contact bases.
+  const lc=Math.cos(WINTER_LIBERTY.yaw),ls=Math.sin(WINTER_LIBERTY.yaw);
+  const libPt=(lx,lz)=>[WINTER_LIBERTY.x+lx*lc+lz*ls,WINTER_LIBERTY.z-lx*ls+lz*lc];
+  const [hx,hz]=libPt(2.35,-.30);
+  const [ax,az]=libPt(-2.70,-.52);
+  lowSnowApron(solidBatch,hx,hz,3.4,2.4,.5);
+  lowSnowApron(solidBatch,ax,az,1.7,1.3,2.1);
+
   // 1. Festival warming canopy tents & hot-cocoa booths.
   for(const t of TENTS){
     solidBatch.at(t.x,0,t.z,t.rot);
@@ -349,14 +240,14 @@ function buildCarnival(solidBatch,fireMat){
     [POSTS[4],POSTS[5]],[POSTS[5],POSTS[6]],[POSTS[6],POSTS[7]]
   ];
   const flagColors=[badgerRed,cream,gold,skyBlue];
-  for(const [ri,[[ax,az],[bx,bz]]] of buntingRuns.entries()){
+  for(const [ri,[[ax0,az0],[bx0,bz0]]] of buntingRuns.entries()){
     const segs=12;
-    const len=Math.hypot(bx-ax,bz-az);
-    const ux=(bx-ax)/len,uz=(bz-az)/len;
-    let prev=[ax,3.52,az];
+    const len=Math.hypot(bx0-ax0,bz0-az0);
+    const ux=(bx0-ax0)/len,uz=(bz0-az0)/len;
+    let prev=[ax0,3.52,az0];
     for(let i=1;i<=segs;i++){
       const f=i/segs;
-      const cur=[ax+(bx-ax)*f,3.52-.54*4*f*(1-f),az+(bz-az)*f];
+      const cur=[ax0+(bx0-ax0)*f,3.52-.54*4*f*(1-f),az0+(bz0-az0)*f];
       solidBatch.tube(prev,cur,.012,.012,iron,4);
       if(i<segs){
         const mid=[(prev[0]+cur[0])*.5,(prev[1]+cur[1])*.5,(prev[2]+cur[2])*.5];
@@ -494,27 +385,44 @@ export class WinterLake{
   constructor(scene,world,light){
     this.world=world;
     this.light=light;
+    this.disposed=false;
+    this.libertyLoaded=false;
+    this.libertyLoading=null;
+    this.libertyTex=null;
+    this.libertyFlameMat=null;
     this.group=new T.Group();
     this.group.name='Winter Lake Mendota Carnival';
     this.group.visible=!!world.lakeFrozen;
     scene.add(this.group);
 
-    // Emissive-driven torch & fire materials ensure identical gleaming gold by day
-    // and luminous blazing flames at dusk/night across both WebGL 2 and WebGPU.
-    this.torchMat={
-      outer:new T.MeshStandardMaterial({
-        color:0x4a310a,emissive:0xe69f24,emissiveIntensity:.82,
-        roughness:.36,metalness:.25,side:T.DoubleSide
-      }),
-      inner:new T.MeshStandardMaterial({
-        color:0x664912,emissive:0xffe48a,emissiveIntensity:.95,
-        roughness:.24,metalness:.15,side:T.DoubleSide
-      })
-    };
-    this.lanternMat=new T.MeshStandardMaterial({
-      color:0x443214,emissive:0xe0a83e,emissiveIntensity:.65,
-      roughness:.28,metalness:.15,side:T.DoubleSide
+    // Root container for the sculpted Lady Liberty GLB emerging from frozen Lake Mendota.
+    this.libertyGroup=new T.Group();
+    this.libertyGroup.name='Lady Liberty on Lake Mendota';
+    this.libertyGroup.position.set(WINTER_LIBERTY.x,0,WINTER_LIBERTY.z);
+    this.libertyGroup.rotation.y=WINTER_LIBERTY.yaw;
+    this.group.add(this.libertyGroup);
+
+    // Night-only subtle animated flame aura perched at the sculpted torch tip
+    // (hidden in bright daylight so the sculpted burnished-gold flame shines cleanly).
+    this.auraMat=new T.MeshBasicMaterial({
+      color:0xffb83c,transparent:true,opacity:.32,depthWrite:false,side:T.DoubleSide
     });
+    const auraBatch=new Batch();
+    const licks=[
+      [0,0,0,.38,1.55,.08,-.05],
+      [.22,.10,.14,.24,1.15,.12,.08],
+      [-.24,.08,.12,.25,1.22,-.10,.06],
+      [.06,.12,-.22,.22,1.10,.04,-.10]
+    ];
+    for(const [x,y,z,r,h,tx,tz] of licks){
+      auraBatch.tube([x,y,z],[x+tx,y+h,z+tz],r,.02,0xffffff,6,0,0,true)
+    }
+    this.flameAura=new T.Mesh(auraBatch.geometry(),this.auraMat);
+    this.flameAura.name='Lady Liberty torch night flame aura';
+    this.flameAura.position.set(-5.03,6.72,-.80);
+    this.flameAura.visible=false;
+    this.libertyGroup.add(this.flameAura);
+
     this.fireMat={
       embers:new T.MeshStandardMaterial({
         color:0x2b1005,emissive:0xd9420e,emissiveIntensity:.95,
@@ -531,11 +439,10 @@ export class WinterLake{
     };
 
     const solid=new Batch();
-    this.torch=buildLadyLiberty(solid,this.torchMat,this.lanternMat);
     this.fires=buildCarnival(solid,this.fireMat);
-    const monument=solid.mesh(light.solid,true);
-    monument.name='Lady Liberty and Winter Carnival';
-    this.group.add(monument,this.torch.flameGroup);
+    const carnival=solid.mesh(light.solid,true);
+    carnival.name='Winter Carnival plaza';
+    this.group.add(carnival);
     for(const f of this.fires)this.group.add(f.g);
 
     // Welcome sign canvas aligned flush with the timber backing board (Batch.at rotates -angle).
@@ -558,28 +465,92 @@ export class WinterLake{
 
     const built=buildKites(this.group,light);
     this.kites=built.kites;
-    this.kiteShared=[built.stringGeo,built.stringMat]
+    this.kiteShared=[built.stringGeo,built.stringMat];
+
+    if(this.group.visible)this.ensureLiberty()
+  }
+  ensureLiberty(){
+    if(this.libertyLoaded||this.libertyLoading||this.disposed)return this.libertyLoading;
+    if(typeof fetch!=='function'||typeof document==='undefined')return null;
+    this.libertyLoading=(async()=>{
+      const bytes=await fetchLibertyBytes();
+      if(this.disposed)return;
+      const parsed=parseLibertyGLB(bytes);
+      let tex=null;
+      if(parsed.imageSlice){
+        const img=await imageFromBlob(new Blob([parsed.imageSlice.bytes],{type:parsed.imageSlice.mimeType}));
+        if(this.disposed){
+          parsed.bodyGeometry.dispose();
+          parsed.flameGeometry?.dispose();
+          return
+        }
+        tex=new T.Texture(img);
+        tex.flipY=false;
+        tex.magFilter=T.LinearFilter;
+        tex.minFilter=T.LinearMipmapLinearFilter;
+        tex.anisotropy=4;
+        tex.needsUpdate=true;
+        this.libertyTex=tex
+      }
+      const bodyMat=libertyBodyMaterial(this.light,tex);
+      const bodyMesh=new T.Mesh(parsed.bodyGeometry,bodyMat);
+      bodyMesh.name='Lady Liberty statue';
+      bodyMesh.castShadow=true;
+      bodyMesh.receiveShadow=true;
+      this.libertyGroup.add(bodyMesh);
+
+      if(parsed.flameGeometry){
+        this.libertyFlameMat=new T.MeshStandardMaterial({
+          color:0x4f3e1e,
+          map:tex,
+          emissiveMap:tex,
+          emissive:new T.Color(0xffe09a),
+          emissiveIntensity:.76,
+          roughness:.32,
+          metalness:.12,
+          side:T.DoubleSide
+        });
+        const flameMesh=new T.Mesh(parsed.flameGeometry,this.libertyFlameMat);
+        flameMesh.name='Lady Liberty torch flame';
+        flameMesh.castShadow=true;
+        this.libertyGroup.add(flameMesh)
+      }
+      this.libertyLoaded=true
+    })().catch(err=>{
+      this.libertyLoading=null;
+      console.warn('Lady Liberty GLB load failed:',err)
+    });
+    return this.libertyLoading
   }
   setVisible(frozen){
-    this.group.visible=!!frozen
+    this.group.visible=!!frozen;
+    if(frozen)this.ensureLiberty()
   }
   update(time,camera,night=0){
     const active=!!this.world.lakeFrozen;
     this.group.visible=active;
     if(!active)return;
+    if(!this.libertyLoaded&&!this.libertyLoading)this.ensureLiberty();
 
-    // Warm torch ignition at dusk/night, gleaming hammered gold in daylight.
+    // Burnished gold sculpted flame by day; blazing flickering golden-amber torch at dusk & night.
     const duskGlow=clamp(night*1.25+(this.light?.u?.dusk?.value?.z??0)*.55);
     const flicker=1+.12*Math.sin(time*7.3)+.06*Math.sin(time*13.7)+.03*Math.cos(time*19.1);
-    this.torchMat.outer.emissiveIntensity=.82+duskGlow*2.4*flicker;
-    this.torchMat.inner.emissiveIntensity=.95+duskGlow*3.1*flicker;
-    this.lanternMat.emissiveIntensity=.62+duskGlow*1.85*(.94+.06*flicker);
+    if(this.libertyFlameMat){
+      this.libertyFlameMat.emissive.setRGB(1,.88-duskGlow*.22,.60-duskGlow*.42);
+      this.libertyFlameMat.emissiveIntensity=(.76+duskGlow*3.2)*(1-duskGlow*.16+duskGlow*.16*flicker)
+    }
+    const showAura=duskGlow>.05;
+    this.flameAura.visible=showAura;
+    if(showAura){
+      this.auraMat.opacity=clamp(duskGlow*.34*flicker,0,.46);
+      this.flameAura.scale.set(
+        1+.06*Math.sin(time*8.7),
+        .85+duskGlow*.30+.10*Math.sin(time*9.4),
+        1+.06*Math.cos(time*7.9)
+      );
+      this.flameAura.rotation.z=.08*Math.sin(time*6.1)
+    }
     if(this.signMat)this.signMat.emissiveIntensity=.78-.42*night;
-
-    const sway=duskGlow>.05?.05*Math.sin(time*6.1):0;
-    this.torch.outerFlame.scale.set(1+.035*Math.sin(time*8.7),1+duskGlow*.08*Math.sin(time*9.4),1+.035*Math.cos(time*7.9));
-    this.torch.outerFlame.rotation.z=sway;
-    this.torch.innerFlame.scale.set(1+.045*Math.cos(time*11.2),1+duskGlow*.10*Math.cos(time*12.3),1+.045*Math.sin(time*10.1));
 
     const firePower=1.0+duskGlow*1.6;
     this.fireMat.embers.emissiveIntensity=(.85+duskGlow*1.2)*flicker;
@@ -606,8 +577,10 @@ export class WinterLake{
     }
   }
   dispose(){
+    this.disposed=true;
     this.group.removeFromParent();
     this.signTex?.dispose();
+    this.libertyTex?.dispose();
     for(const r of this.kiteShared||[])r.dispose?.();
     this.group.traverse(o=>{
       o.geometry?.dispose?.();

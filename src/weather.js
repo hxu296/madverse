@@ -236,7 +236,7 @@ void main(){
     float nightTorch=clamp(night*1.25+dusk.z*.55,0.,1.);
     vec3 warmGlow=vec3(0.);
     if(nightTorch>.01){
-      vec3 lp=vec3(${WINTER_LIBERTY.torchX},8.25,${WINTER_LIBERTY.torchZ})-p;
+      vec3 lp=vec3(${WINTER_LIBERTY.torchX},${WINTER_LIBERTY.torchY},${WINTER_LIBERTY.torchZ})-p;
       float ld2=dot(lp,lp);
       float att=1./(1.+ld2*.0095)*exp(-ld2*.0011);
       vec3 ldir=lp*inversesqrt(max(.01,ld2));

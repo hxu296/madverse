@@ -210,7 +210,7 @@ fn lakePixel(i:WaterPoint,receiver:bool)->vec4f{
     let nightTorch=clamp(night*1.25+skyParams.dusk.z*.55,0.,1.);
     var warmGlow=vec3f(0.);
     if(nightTorch>.01){
-      let lp=vec3f(${WINTER_LIBERTY.torchX},8.25,${WINTER_LIBERTY.torchZ})-i.p;
+      let lp=vec3f(${WINTER_LIBERTY.torchX},${WINTER_LIBERTY.torchY},${WINTER_LIBERTY.torchZ})-i.p;
       let ld2=dot(lp,lp);
       let att=1./(1.+ld2*.0095)*exp(-ld2*.0011);
       let ldir=lp*inverseSqrt(max(.01,ld2));

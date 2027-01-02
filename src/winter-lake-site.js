@@ -4,9 +4,9 @@
 const PI=Math.PI;
 
 export const WINTER_LIBERTY={
-  x:46,z:-34,yaw:.14,
-  // Raised right forearm & torch emerge to her right (viewer's left from Terrace).
-  torchX:40.75,torchZ:-32.8,torchY:8.25
+  x:46,z:-34,yaw:.08,
+  // Sculpted torch flame center in world space (local GLB (-5.029, 7.156, -0.798) rotated by yaw).
+  torchX:40.92,torchZ:-34.39,torchY:7.16
 };
 
 export const WINTER_CARNIVAL_CENTER={x:48,z:-26,radius:58};
@@ -15,7 +15,7 @@ export const WINTER_CARNIVAL_CENTER={x:48,z:-26,radius:58};
 // lake ice shaders so Lady Liberty's torch and carnival fire pits cast warm
 // flickering pools across the frozen surface at dusk and night.
 export const WINTER_LAKE_LIGHTS=[
-  {x:WINTER_LIBERTY.torchX,y:0,z:WINTER_LIBERTY.torchZ,height:8.25,power:1.35,glow:3.6,color:[1,.72,.28],flicker:1},
+  {x:WINTER_LIBERTY.torchX,y:0,z:WINTER_LIBERTY.torchZ,height:WINTER_LIBERTY.torchY,power:1.55,glow:4.0,color:[1,.72,.28],flicker:1},
   {x:33,y:0,z:-17,height:1.35,power:.85,glow:1.8,color:[1,.54,.18],flicker:.85},
   {x:60,y:0,z:-17,height:1.35,power:.85,glow:1.8,color:[1,.54,.18],flicker:.85},
   {x:37,y:0,z:-6,height:3.55,power:.5,glow:.95,color:[1,.82,.52],flicker:0},
@@ -54,9 +54,14 @@ export function registerWinterCollisions(world){
   if(!world?.circle||world._winterCollisions)return;
   world._winterCollisions=true;
   const add=(x,z,r,height=Infinity)=>world.circle(x,z,r,'winterObject',{height});
-  // Lady Liberty head/shoulders mound & emerging torch forearm mound.
-  add(WINTER_LIBERTY.x,WINTER_LIBERTY.z,3.4);
-  add(WINTER_LIBERTY.torchX,WINTER_LIBERTY.torchZ,1.45);
+  // Lady Liberty head/crown footprint & emerging torch forearm footprint (matching public/art/lady-liberty.glb).
+  const lc=Math.cos(WINTER_LIBERTY.yaw),ls=Math.sin(WINTER_LIBERTY.yaw);
+  const libPt=(lx,lz)=>[WINTER_LIBERTY.x+lx*lc+lz*ls,WINTER_LIBERTY.z-lx*ls+lz*lc];
+  add(...libPt(2.35,-.35),2.45);
+  add(...libPt(.45,-.15),1.35);
+  add(...libPt(4.35,-.35),1.55);
+  add(...libPt(-2.65,-.55),1.35);
+  add(...libPt(-4.05,-.55),1.15);
   // Warming fire pits & benches around them.
   for(const pit of FIRE_PITS){
     add(pit.x,pit.z,.95,1.1);
