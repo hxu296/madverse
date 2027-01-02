@@ -445,20 +445,25 @@ fn terrainAt(i:Vary,dist:f32)->TerrainSample {
     let fall=textureSample(closeUp,repeating,uvFall,7);
     tint=mix(tint,fall.rgb*(.619+fall.a*.634),piles*clamp(1.+(fall.a-.612)*1.89,.28,1.843));
   }
-  // Match ground.js:294-295: plows and feet keep roads and walks mostly
-  // clear, while fresh snow falls faster than they work. Snow itself is
-  // applied inside daylightLitExposed() after detail modulation, matching
-  // WebGL 2 surface.js daylight().
+  // Match ground.js:250,294-295: apply detail modulation before snow, then
+  // evaluate snow cover here so both surface() and terrainAt() unit tests
+  // (tests/native-trail.mjs) observe the same winter snowpack.
+  tint*=1.+.17*detail.y;
   let woodland=(1.-smoothstep(.12,.479,m.r))*smoothstep(.483,.703,m.b)*smoothstep(.478,.713,m.g);
   let cleared=max(max(m.r,m.g),trail*.62)*(1.-woodland);
   let exposure=1.-cleared*select(.79,.52,frame.climate.x>.94&&frame.weather.x<.5);
+  if(frame.weather.y>.004){
+    let up=select(1.,normalize(i.normal).y,dot(i.normal,i.normal)>.0001);
+    let damp=frame.weather.x*exposure*smoothstep(-.1,.75,up);
+    tint=snowed(tint*(1.-.27*damp),i.world,up,exposure)/(1.-.27*damp);
+  }
   let clearing=smoothstep(.73,.998,mask.a+detail.z*.226);
   let turf=max(bed,woodland*clearing);
   let dirtMask=m.b>.5;
   let driveMask=m.g>.5&&!dirtMask;
   let hardMask=m.r>.5&&!driveMask&&!dirtMask;
   let shine=select(select(select(.087,.52,hardMask),.8,driveMask),.32,dirtMask);
-  return TerrainSample(tint*(1.+.17*detail.y),mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine,exposure);
+  return TerrainSample(tint,mix(.86,.67,m.r)-.189*pores,pores,turf,mask.a,shine,exposure);
 }
 
 ${windowWGSL}
@@ -1205,11 +1210,11 @@ fn masonrySurface(id:i32,p:vec2f,pos:vec3f,n:vec3f,uv:vec2f,tileVal:f32,tintIn:v
   if(streetBrick){roughness=mix(.824,roughness,.245);}
   return MasonrySample(albedo*tint,reliefN,roughness,cavity);
 }
-fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,exposure:f32)->vec3f{
+fn daylightLitWith(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,dampExposure:f32,snowExposure:f32)->vec3f{
   // Exact port of WebGL 2 surface.js daylight() + climateLit() in display space.
   let rain=frame.weather.x;
-  let damp=rain*exposure*smoothstep(-.1,.75,n.y);
-  let base=snowed(baseIn*(1.-.27*damp),point,n.y,exposure);
+  let damp=rain*dampExposure*smoothstep(-.1,.75,n.y);
+  let base=snowed(baseIn*(1.-.27*damp),point,n.y,snowExposure);
   let rough=mix(roughIn,.3,.72*damp);
   let gloss=mix(glossIn,.92,.7*damp);
   let sun=frame.dir.xyz;
@@ -1251,8 +1256,11 @@ fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,rough
   if(night>.004){col+=col*localLights(point,n);}
   return col;
 }
+fn daylightLitExposed(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32,exposure:f32)->vec3f{
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,exposure,exposure);
+}
 fn daylightLit(baseIn:vec3f,n:vec3f,point:vec3f,view:vec3f,shIn:f32,roughIn:f32,cavity:f32,glossIn:f32)->vec3f{
-  return daylightLitExposed(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,1.);
+  return daylightLitWith(baseIn,n,point,view,shIn,roughIn,cavity,glossIn,1.,1.);
 }
 fn litAtRaw(baseIn:vec3f,n:vec3f,shIn:f32,point:vec3f)->vec3f{
   let damp=frame.weather.x*smoothstep(-.1,.75,n.y);
@@ -3061,7 +3069,7 @@ fn surface(i:Vary,front:bool)->vec4f {
   // and objFrag/landmark-surfaces.js (k=0, k=12 with id>=0) via daylightLitExposed / litAtDisplay
   // so dampness and snowed() apply once with exact WebGL 2 exposure rules.
   if(k==1){
-    let litD=daylightLitExposed(color,n,point,view,sh,rough,cavity,soilShine,soilExposure)*soilAo;
+    let litD=daylightLitWith(color,n,point,view,sh,rough,cavity,soilShine,soilExposure,0.)*soilAo;
     let fogD=facadeFog(litD,point,dist);
     return vec4f(fogD*fogD,opacity);
   }
