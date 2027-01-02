@@ -48,6 +48,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - **Motorcycles, figures and the library on WebGPU:** The five motorcycles have their stripes, lettering and lamps again, riders and walkers no longer tear apart away from the middle of the map, and the second floor of College Library has its room signs, carpet, pierced chair backs and clear glass back.
+- Windows stay in front of their building walls as you turn along South Park Street in WebGPU (#526).
 
 ## 2027-01-01
 

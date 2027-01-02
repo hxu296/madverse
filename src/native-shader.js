@@ -2,12 +2,21 @@ import {illuminationWGSL} from './native-illumination.js';
 import {ranges,fadeStarts} from './cascades.js';
 import {emitterWGSL} from './webgpu-clusters.js';
 
-export const cameraBytes=608;
+export const cameraBytes=624;
+// For a standard perspective camera clip.w = -view.z. Pack the two
+// coefficients for WebGPU depth after remapping from [-1, 1] to [0, 1].
+// Oblique reflections and orthographic shadows keep the full matrix.
+export function writeDepthProjection(data,j,p){
+  const perspective=p[11]===-1&&p[15]===0&&p[2]===0&&p[6]===0;
+  data[j+152]=perspective?(1-p[10])*.5:0;
+  data[j+153]=p[14]*.5
+}
+
 export const frameWGSL=`
 struct CameraFrame {
   vp:mat4x4f, inv:mat4x4f, eyeTime:vec4f, sun:vec4f, climate:vec4f, light:vec4f,
   dir:vec4f, counts:vec4f, maps:array<mat4x4f,4>, tiles:array<vec4f,4>,
-  wind:vec4f, lawnInfo:vec4f, foliageYear:vec4f, weather:vec4f,
+  wind:vec4f, lawnInfo:vec4f, foliageYear:vec4f, weather:vec4f, depthProjection:vec4f,
 }
 @group(0) @binding(0) var<uniform> frame:CameraFrame;
 // sun.w already includes cloud attenuation and the twilight ramp.
@@ -163,7 +172,12 @@ struct Vertex {
 }
 fn project(pos:vec3f)->vec4f{
   let c=frame.vp*vec4f(pos,1.);
-  return vec4f(c.xy,.5*(c.z+c.w),c.w);
+  // For a perspective view, derive z from the same w used for the divide.
+  // Otherwise the large translation in vp rounds independently for z and w,
+  // enough to put a wall in front of its windows on South Park Street.
+  let depth=frame.depthProjection.xy;
+  let z=select(.5*(c.z+c.w),depth.x*c.w+depth.y,depth.x!=0.);
+  return vec4f(c.xy,z,c.w);
 }
 @vertex fn shadow(@location(0) position:vec3f,@location(5) x:vec4f,@location(6) y:vec4f,
                   @location(7) z:vec4f,@location(8) t:vec4f)->@builtin(position) vec4f{
