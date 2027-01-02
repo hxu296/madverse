@@ -215,7 +215,7 @@ function volumeRow(id,name,hint,value,max=100){
 function pauseRow(name,action,image){
   return `<button class="pause-item" data-do="${action}">${icon(image)}${name}${icon('ChevronRight',17)}</button>`
 }
-export const worldPrivacy='Nearby players see your nickname, character, location, activity and anything you hold. Campus chat is public. Keep personal details private.';
+export const worldPrivacy='Everyone on Public Campus can see your nickname and in-game map position. Nearby players also see your character, activity and anything you hold. Campus chat is public. Keep personal details private.';
 export function page(key,{origin,settings,audio,paused=true,touch,area,character,race,flock,moto,canStartHunt}){
   switch(key){
     case 'flock':return [flock.hunt.complete?'Flock reunited':'Find the flock',flock.info()];
@@ -242,8 +242,8 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       <label class="quality">Graphics
         <select aria-label="Graphics quality" id="quality">${['Auto','Performance','Balanced','High'].map((q,i)=>{
           const v=i===0?'auto':String(i-1);
-          return `<option value="${v}" ${settings.quality===v?'selected':''}>${q}</option>`
-        }).join('')}</select>
+          return `<option value="${v}" ${!settings.film&&settings.quality===v?'selected':''}>${q}</option>`
+        }).join('')}<option value="film" ${settings.film?'selected':''}>Film · 30 FPS</option></select>
       </label>
       <label class="quality">Ray tracing
         <select aria-label="Ray tracing" id="rays">
@@ -257,6 +257,7 @@ export function page(key,{origin,settings,audio,paused=true,touch,area,character
       ${optionRow('Master sound','Turning this off also mutes voice chat and your mic.','sound',audio.enabled)}
       ${volumeRow('bg-volume','Game sounds','Lake, birds, footsteps and vehicles. Set to 0% to hear only voices.',settings.bgVolume,100)}
       ${volumeRow('voice-volume','Voice chat','Other players’ voices only. Your microphone stays unchanged.',settings.voiceVolume,200)}
+      ${optionRow('Voice across tabs','Keep listening and keep an open mic live when switching tabs. Your mic always starts off.','background-voice',settings.backgroundVoice!==false)}
       ${optionRow('Summer piers','Add the swim platform and seasonal boat slips','piers',settings.summerPiers)}
       ${optionRow('Reduce motion','Steady camera and no falling leaves','motion',settings.reduce)}
       ${profiling?`${optionRow('Performance tracker','Show GPU, CPU, latency & tick HUD and auto-log FPS drops (Shift+P)','perf',!!settings.perfHud)}
@@ -309,7 +310,7 @@ export function showPage(name,context,back=false){
     row.append(document.createElement('br'));
     const files=[['Credits & licenses','credits.txt'],['Campus data','world/campus.gz'],
       ['Height grid','world/height.gz'],['Horizon','world/backdrop.gz'],
-      ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],
+      ['Shore trees','world/groves.gz'],['N Henry Street','world/henry.gz'],['University Avenue west','world/hilldale.gz'],
       ['Morning light','world/light.gz'],['Afternoon light','world/afternoon.gz'],
       ['Bus routes','world/bus-lines.gz'],['Bus times','world/bus-times.gz']];
     for(const [label,path] of files){

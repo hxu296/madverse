@@ -1,3 +1,4 @@
+import {gazeboId,gazeboCollisions,gradeBotanyPool,bridgeGrade} from './botany-site.js';
 import {prepareComputerSciences} from './computer-sciences-site.js';
 import {footprintHit} from './footprint-kernel.js';
 import {indexedRoad} from './roadway-kernel.js';
@@ -19,7 +20,9 @@ import {francesSidewalks,outdoorDining} from './frances-site.js';
 import {eastStop,eastFrame,backScreen,markShopOverlap} from './street-station.js';
 import {onStateMall} from './state-street.js';
 import {addHenry,buildHenryHeight,henryFixtures,henryHeight,terrain} from './henry.js';
+import {addHilldale,plantHilldale,buildHilldaleHeight,hilldaleHeight,inHilldale,reachesWest} from './hilldale.js';
 import {unionFloor,unionWall,summitGrade} from './landmark-floor.js';
+import {larkId,larkCorner,columnRadius} from './lark-corner.js';
 import {gradePorticoes,porticoRings} from './portico-floor.js';
 import {gradeDairy} from './babcock-steps.js';
 import {gradeMall,hagenah} from './hagenah-site.js';
@@ -114,13 +117,14 @@ export async function inflate(response){
   return new Response(new Blob([buf]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()
 }
 export async function readCampus(){
-  const [pack,raw,backdrop]=await Promise.all([unpack('campus'),unpack('height'),unpack('backdrop')]);
-  return prepareScenery(Campus,JSON.parse(new TextDecoder().decode(pack)),new Int16Array(raw),new Uint8Array(backdrop))
+  const [pack,raw,backdrop,west]=await Promise.all([unpack('campus'),unpack('height'),unpack('backdrop'),unpack('hilldale')]);
+  const json=buffer=>JSON.parse(new TextDecoder().decode(buffer));
+  return prepareScenery(Campus,json(pack),new Int16Array(raw),new Uint8Array(backdrop),json(west))
 }
 const FOOTHOLD=.03;
 export class Campus {
-  constructor(data,elevation,backdrop=null){finish(this.assemble(data,elevation,backdrop))}
-  *assemble(data,elevation,backdrop=null){
+  constructor(data,elevation,backdrop=null,west=null){finish(this.assemble(data,elevation,backdrop,west))}
+  *assemble(data,elevation,backdrop=null,west=null){
     this.backdrop=backdrop;
     Object.assign(this,data);
     // Way 182888668 in the bundled survey repeats the 25 mph limit as
@@ -184,6 +188,7 @@ export class Campus {
     prepareComputerSciences(this);
     yield;
     addHenry(this);
+    if(west)addHilldale(this,west);
     markShopOverlap(this.buildings);
     francesSidewalks(this);
     courtPaving(this);
@@ -195,6 +200,7 @@ export class Campus {
     for(let i=0;i<elevation.length;i+=cols)for(let j=i+1;j<i+cols;j++)elevation[j]+=elevation[j-1];
     this.elevation=elevation;
     if(this.east)this.henryField=buildHenryHeight(this);
+    if(this.west)this.westField=buildHilldaleHeight(this,west);
     for(const key of ['buildings','roads','areas','trees','props','walls','gardens']){
       yield;
       const grid=this[key+'Grid']=new Grid();
@@ -240,6 +246,7 @@ export class Campus {
     gradeCourts(this);
     gradePergola(this);
     gradePond(this);
+    gradeBotanyPool(this);
     yield;
     gradePorticoes(this);
     gradeDairy(this);
@@ -269,11 +276,21 @@ export class Campus {
       // A fully elevated link still belongs in the drawing and roof
       // grids. An empty set of ground rings has no street contact.
       if(b[0]===skywalkId&&b[6][0].length===8)b.groundRings=[];
+      if(b[0]===gazeboId){
+        b.groundRings=[];
+        gazeboCollisions(this,b)
+        this.botanyGazebo=b;
+      }
       if(b.groundRings?.length===0)continue;
       if(b[0]===ecbId&&b[6][0].length===40)b.groundRings=[ecbFootprint(b[6][0])];
       // At street level the canopy has only a glass back and open ends.
       // Street furniture supplies the posts, benches and waste bin.
       if(b[0]===eastStop)b.groundRings=[backScreen(eastFrame)];
+      if(b[0]===larkId){
+        const p=b[6][0],{front,side,column}=larkCorner(p);
+        b.groundRings=[[...p.slice(0,2),...front,...side,...p.slice(4)]];
+        this.circle(...column,columnRadius)
+      }
       this.solid.extent({type:'building',rings:b.groundRings??porticoRings(b),b},b[6][0],.6);
       if(b[0]===-21128419)this.stadiumField=b[6][1];
       if(b[0]===libraryId&&b.groundRings)registerArcade(this,b);
@@ -282,6 +299,8 @@ export class Campus {
     for (let i=0;i<this.trees.length;i++){
       if(i%4096===4095)yield;
       const t=this.trees[i];t.id=i;
+      // The mapped row beside Lathrop Drive is evergreen.
+      if(this.botanyGazebo&&t[0]>=-347.1&&t[0]<=-336.2&&t[1]>=354.9&&t[1]<=359.9)t[3]=1;
       this.circle(t[0],t[1],.08+t[2]*.012,'tree');
     }
     this.minX=a+110;this.minZ=b+50;this.maxX=c-150;this.maxZ=d-128;
@@ -292,6 +311,7 @@ export class Campus {
       labTrees(this);
       pondMaple(this)
     }
+    if(west)plantHilldale(this,west)
   }
   // Supplemental trees share the spatial and collision indices of
   // surveyed trees. Append in stable order to preserve canopy seeds.
@@ -329,6 +349,7 @@ export class Campus {
   altitude(x,z){
     if(this.east&&x>terrain.west&&x<=terrain.east&&z>=terrain.north&&z<=terrain.south)
       return henryHeight(this.henryField,x,z);
+    if(inHilldale(this,x,z))return hilldaleHeight(this,x,z);
     const y=this.survey(x,z);
     if(x> -309&&x< -295&&z>177&&z<197)return summitGrade(x,z,y);
     const grade=x>=-42&&x<=144&&z>=-20&&z<=60?waterfrontHeight(x,z,y):y;
@@ -372,6 +393,8 @@ export class Campus {
   }
   floor(x,z){
     const y=this.altitude(x,z);
+    if(this.botanyGazebo&&x> -341&&x< -329&&z>368&&z<376)return bridgeGrade(x,z,y);
+    if(x> -346&&x< -340&&z>=363&&z<=369&&this.botanyGazebo&&contains(this.botanyGazebo[6][0],x,z))return this.botanyGazebo[3]+.16;
     if(x> -1127&&x< -1096&&z>23&&z<36)return bridgeFloor(x,z,y);
     if(x> -1121&&x< -1097&&z> -29&&z<13)return gardenFloor(x,z,y);
     if(x>=-3024.55&&x<=-3017.15&&z>=718.595&&z<=721)return this.chamberlainFloor(x,z,y);
@@ -412,7 +435,7 @@ export class Campus {
   collide(x,z,r=.26,foot=-Infinity){
     if(this.stadiumWall(x,z,r))return 'building';
     if(foot<24.2-FOOTHOLD&&x>=-3025-r&&x<=-3017+r&&z>=719-r&&z<=721+r&&this.chamberlainWall(x,z,r))return 'wall';
-    if(x<this.minX||z<this.minZ||z>this.maxZ)return 'boundary';
+    if(x<this.minX&&!reachesWest(this,x,z)||z<this.minZ||z>this.maxZ)return 'boundary';
     if(x>this.maxX&&(!this.east||z<this.east.north||z>this.east.south||x>this.east.east))return 'boundary';
     if(this.floor(x,z)<.14)return 'lake';
     if(unionWall(x,z,r)||x> -116&&x< -97&&z>37&&z<56&&courtBlock(x,z,r))return 'wall';

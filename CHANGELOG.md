@@ -8,6 +8,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 ## [Unreleased]
 
 ### Performance
+- Compress campus downloads without changing decoded data and avoid re-uploading unchanged WebGPU ground leaves and lighting data when looking around campus (#548).
 - Public Campus sends smaller movement updates when both sides support them. Distant players update less often, while nearby players and fast vehicles keep frequent updates (#444).
 - Frame-budgeted incremental WebGL shader warmup (`src/shader-warmup.js`): compile 1–2 probes per slice with adaptive backoff, pause during active movement/turning, and yield between probe-building stages to eliminate main-thread CPU spikes.
 - Outdoor starts can show the campus while player models and unused vehicles finish loading. Indoor visits, badminton and photo exports wait for the models they need (#504).
@@ -19,10 +20,16 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
+- Record campus footage with a 30 FPS Film preset, up to 4K, in Settings → Graphics (#570).
+- See small groups of mallards and loose flocks of gulls along Lake Mendota (#575).
+- Order at A8 China and Bassett Street Brunch Club, or try 四拼饭 at Hong Kong Station and the Caniac Combo at Raising Cane’s. Find The Towers on State and the Lark at Kohl entrance on the map (#543).
 - Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
+- **University Avenue west to Hilldale:** Walk or bike past Shorewood and Midvale to the Hilldale mall, with its shops on Price Place and The Plaza, Target, both parking ramps and the hotel. The mall's south end and Target follow street photographs. Most other shop fronts are estimates. Motorcycles and shared rooms still stop at the old western edge (#560).
 - Meet Bucky on the Memorial Union Terrace landing below the lake-facing doors, or visit him on Bascom Hill as before (#521).
 - **Parked / unmanned vehicle radio PA playback:** Exiting a vehicle while Vehicle Radio PA is active now keeps music playing and broadcasting spatially from the parked vehicle's position — **Hot Dog Mobile (50 m)** on both Friend Rooms and Public Campus servers advertising `parkedRadio` (keeping its default jingle muted while stopping on takeover, idle return, or 5-minute expiry), and **cars & motorcycles (5 m)** in Friend Rooms (anchored to the parked vehicle center and stopping if a shared car is released; Public Campus cars/motorcycles and older `#514` servers return to private on exit). Local audio attenuates and pans by distance as the owner walks away, with a persistent PA button to control or stop playback on foot.
+- Follow the planted paths through the Botany Garden, cross the pond on a wooden footbridge and step into the gazebo beside it (#532).
 - Look into the Chazen lobby from East Campus Mall to see three original Lake Mendota studies (#547).
+- See teammates on the campus map and compass even when far apart or muted (#555).
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.
 - Spot Subway and the small QQ Express entrance at 1401 University Avenue from the bike lane (#519).
 - **Winter night Aurora Borealis & Lake Mendota reflection:** Added animated 10-slice multi-hue northern-sky aurora curtains (neon pink-magenta lower fringe, emerald/aquamarine/ice-blue mid curtains, and violet/crimson upper plumes with fine vertical magnetic striations) and matching wave-rippled Lake Mendota reflections on both WebGL 2 and WebGPU when winter night conditions are active (currently available in dev/lab preview via `?season=winter&light=night` while production season controls remain paused under #418).
@@ -41,11 +48,21 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- Keep voice chat and an already open mic live across tabs. Turn off Voice across tabs in Friends or Settings to pause voice while away (#579).
+- Lower the background wind, waves and indoor ambience while keeping voice and gameplay sounds at their previous levels (#557).
+- Keep local ambience and vehicle radio playing through tab switches, the campus phone and map while respecting mute and pause (#565).
+- Waves fade out within 24 metres of shore and the outdoor wind bed is quieter inland (#553).
 - **Hot Dog Mobile horn dance orientation & "Tie Shan Kao" pose:** All campus NPCs within 50 m who hear the Hot Dog Mobile horn now orient radially facing away from the vehicle (backs turned to the truck) and perform the iconic one-legged backward heel-tuck shoulder-drop pose during the hidden `jntm` dance.
 - **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
+- Find Kwik Trip at 1421 Monroe Street and walk past the column beneath the corner of Lark at Randall (#516).
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
 
 ### Fixed
+- Keep the Nick and other interiors available across eight campus updates in an open tab. If a room module expires, the game suggests refreshing (#562).
+- Friends shows the Public Campus total on the button and lists people outside the nearby area by name (#559).
+- Public Campus shows everyone’s in-game position on the map. Tap a pin to find a player in Friends and invite them with **Team up** at any distance. Long lists keep your place when players join or leave. This needs the updated public server and clients (#576).
+- Ground leaves stay put when walking or riding either bicycle, even after leaving a vehicle (#545).
+- Match winter snow on the Botany Garden footbridge, pond and wooded banks between WebGPU and WebGL 2 (#536).
 - Bucky poses with a hand W before lifting the sign, and his sweater stripes follow his sleeves during push-ups (#544).
 - Smooth the Lakeshore Path at Goodspeed Pier, both Hasler Lab routes and the Willow Creek bridge, and clear low branches from the cycling lane (#533).
 - Level the Temin Lakeshore Path beside Tong Family Marina so walkers and cyclists no longer drop into gaps along the wooden boardwalk (#520).
@@ -53,6 +70,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - On phones, opening and boarding the Hot Dog Mobile keeps the door and seat buttons visible. Drivers can see the open-door speed limit on the button (#508).
 - Keep sleeves clear of the road when riding in first person. Bug reports now include the current avatar ID (#530).
 - **WebGPU shadows (#497)** now start with a valid texture size before the browser reports the GPU limit.
+- Match the buff brick, cream siding and paired brown-brick apartments on North Randall Avenue between Randall Court and Spring Street (#517).
 - Removed the rippling grid on Camp Randall’s concrete and the houses and windows across North Breese Terrace on WebGPU (#527, #528).
 - **College Library on WebGPU (#460):** The sofa pattern, striped carpet, blinds, shiny columns and plain painted walls look the same as on WebGL 2. Street trees outside the Media Lab are no longer blurred, and the stair doors on the first floor have their numbers. Every indoor place now keeps its brightness when the light outside changes.
 - Computer Sciences now has a recessed entry beneath the glass link on North Orchard Street, a glazed Dayton entrance and distinct brick and concrete wings (#531).

@@ -9,6 +9,7 @@ import {BusRide} from './bus-ride.js';
 import {BusRiders} from './bus-riders.js';
 import {SolidTraffic} from './solid-traffic.js';
 import {readCampus,unpack,clamp} from './geo.js';
+import {limitHilldale} from './hilldale.js';
 import {loadPalette,loadDetails,Light,getImage} from './light.js';
 import {plantMaterials,plantDetails,Drift} from './foliage.js';
 import {loadCrowns} from './treeline.js';
@@ -34,7 +35,7 @@ import {Roadside} from './roadside.js';
 import {ParkBridge} from './park-bridge.js';
 import {Wayfinding} from './wayfinding.js';
 import {loadVisitors} from './visitor-library.js';
-import {loadHeroAvatars} from './hero-avatars.js';
+import {loadHeroAvatars,warmFilmAvatars} from './hero-avatars.js';
 import {CampusLife} from './life.js';
 import {RayWorld} from './ray-world.js';
 import {Optics} from './optics.js';
@@ -58,6 +59,7 @@ import {DronePilot} from './drone-pilot.js';
 import {defaultCharacter} from './characters.js';
 import {FrameGate} from './frame-gate.js';
 import {warmupShaders} from './shader-warmup.js';
+import {filmScale} from './film.js';
 import {profiling} from '../devtool/perf/enabled.js';
 
 const phone=matchMedia('(pointer:coarse)').matches;
@@ -142,6 +144,7 @@ export class Runtime{
     // when deviceMemory is unavailable. Larger hardware uses full atlases.
     const ram=navigator.deviceMemory||4;
     const compact=this.compact=phone&&(ram<=4||this.software)||(ram<=2&&this.q===0);
+    const film=this.settings.film&&!compact&&!this.software;
     const afternoon=!!this.settings.afternoon;
     const params=new URLSearchParams(location.search);
     this.textureWorker=params.get('textures')==='sync'?null:textureURL;
@@ -150,7 +153,7 @@ export class Runtime{
     // build the campus. No material is drawn until both are complete.
     // Start fetching the 5.4 MB visitor library immediately in the background,
     // attaching error handling right away so an early failure cannot reject
-    // unhandled while geometry builds. Only block first-frame startup indoors.
+    // unhandled while geometry builds. Wait for visitors indoors and for Film takes.
     this._visitorsPromise=null;
     this._heroPromise=null;
     const visitorsPromise=this.ensureVisitors();
@@ -168,8 +171,8 @@ export class Runtime{
             .then(details=>({details,isCompact:true}))
             .catch(()=>loadDetails(false,this.textureWorker).then(details=>({details,isCompact:false})))
         : Promise.resolve(null),
-      inside?visitorsPromise:Promise.resolve(null),
-      inside?heroPromise:Promise.resolve(null),
+      inside||film?visitorsPromise:Promise.resolve(null),
+      film?heroPromise.then(warmFilmAvatars):inside?heroPromise:Promise.resolve(null),
       getImage(afternoon?'treeline-late':'treeline',compact),
       inside?null:this.outdoorAssets()
     ]);
@@ -251,6 +254,7 @@ export class Runtime{
     await breathe();
     const light=this.light=new Light(this.renderer,null,this.q,world,bounce,{compact:this.compact,afternoon});
     light.software=this.software;
+    light.film=!!this.settings.film&&!this.compact&&!this.software;
     this.spray=createSpray(this.scene,light);
     this.fireworks=createFireworks(this.scene,light,this.audio);
     plantMaterials(light);
@@ -433,6 +437,17 @@ export class Runtime{
   apply(){
     this.scale=1;this.average=0;this.frame=0;
     const q=this.quality();
+    // High and Film share q=2. Refresh just the affected rings when
+    // switching between them, keeping resident cells for the crossfade.
+    if(this.light){
+      const film=!!this.settings.film&&!this.compact&&!this.software;
+      if(film!==this.light.film){
+        this.light.film=film;
+        if(film)this.ensureHeroAvatars().then(warmFilmAvatars);
+        if(this.stream&&q===this.q)this.stream.lastX=Infinity;
+        this.rays.invalidate();this.force=true
+      }
+    }
     if(q!==this.q){
       if(q===2&&this._needsFullDetails)this.ensureFullDetails();
       this.stream?.setQuality(q);
@@ -568,6 +583,9 @@ export class Runtime{
     const targetDPR=Math.max(devicePixelRatio||1,this.q===2&&!this.software?1.334:1.);
     let k=Math.min(targetDPR,density,Math.sqrt(pixels/(w*h)))*(auto&&!photo?this.scale:1);
     if(save)k=Math.min(3,Math.max(k,Math.min(2560/Math.max(w,h),Math.sqrt((this.compact?2.23e6:4.2e6)/(w*h)))));
+    if(this.light?.film){
+      k=filmScale(w,h,this.settings.filmHeight)
+    }
     const W=Math.max(1,Math.round(w*k)),H=Math.max(1,Math.round(h*k));
     if(this.canvas.width!==W||this.canvas.height!==H){
       this.renderer.setSize(W,H,false);
@@ -586,6 +604,7 @@ export class Runtime{
       this.hotdog?.wear(this.character);
       this.hotdog?.update(player,dt,!this.outdoors,this.friends?.room?.peers?.values(),this.friends?.room?.hotdog);
     }
+    limitHilldale(this.world,this.state,!!this.friends?.room);
     const flying=drone.flying,{x,z}=flying?drone:this.state;
     force=force||this.force||save;this.force=false;
     this.time+=dt;this.frame++;
@@ -593,6 +612,7 @@ export class Runtime{
     this.size(dt,photo,save,force);
     // On touch hardware, retain fine twigs and sunlit rigging at the
     // Auto resolution budget. Performance remains the low-memory option.
+    if(!this.native)this.optics.film=this.light?.film;
     this.optics.lens=photo?this.focus:null;
     this.optics.capturing=save;this.optics.photo=photo;
     this.optics.autoAA=q===0&&!this.software&&this.settings.quality==='auto';
@@ -645,7 +665,16 @@ export class Runtime{
     this.regattaMarks?.update(this.time);
     this.flock?.render();
     light.u.time.value=this.time;
-    if(!flying&&!this.settings.reduce&&light.u.leafWake){
+    // Footsteps and pedals should not launch ground litter into the camera.
+    // Clear the shared wake on dismount, including any recent motor trail.
+    const quietLeaves=this.state.mode==='walk'||this.state.mode==='bike'||this.state.mode==='recumbent';
+    if(quietLeaves||flying||this.settings.reduce){
+      if(this._wakeX!==undefined){
+        for(const wake of light.u.leafWake.value)wake.set(0,0,-999,0);
+        light.u.leafVel.value.set(0,0);
+        this._wakeX=this._wakeZ=undefined
+      }
+    }else if(light.u.leafWake){
       const px=this._wakeX??x,pz=this._wakeZ??z,dx=x-px,dz=z-pz;
       const dist=Math.hypot(dx,dz);
       const speed=dt>.001?dist/dt:0;

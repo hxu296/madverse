@@ -417,7 +417,7 @@ function drawGround(ctx,world,x,z,w,h,k,mini) {
     }
   }
 
-  // Trace the same eastern step as the walking and cycling boundary.
+  // Trace the same steps east and west as the walking and cycling boundary.
   const a=world.minX,b=world.minZ,c=world.maxX,d=world.maxZ;
   function outline(){
     ctx.moveTo(a,b);ctx.lineTo(c,b);
@@ -425,7 +425,12 @@ function drawGround(ctx,world,x,z,w,h,k,mini) {
       const {north,south,east}=world.east;
       ctx.lineTo(c,north);ctx.lineTo(east,north);ctx.lineTo(east,south);ctx.lineTo(c,south)
     }
-    ctx.lineTo(c,d);ctx.lineTo(a,d);ctx.closePath()
+    ctx.lineTo(c,d);ctx.lineTo(a,d);
+    if(world.west){
+      const {north,south,west}=world.west;
+      ctx.lineTo(a,south);ctx.lineTo(west,south);ctx.lineTo(west,north);ctx.lineTo(a,north)
+    }
+    ctx.closePath()
   }
   ctx.beginPath(); ctx.rect(x-w/2,z-h/2,w,h); outline();
   ctx.fillStyle='#fff7e799'; ctx.fill('evenodd');
@@ -590,8 +595,13 @@ function miniMap(canvas,base,state,s,dpr,route,peers,run,flock) {
   }
   if(flock)drawFlockMap(ctx,flock,pos,k,s,shown,null,false,!rim);
   for (const peer of peers.values()) {
-    const dx=(peer.x-x)*k,dy=(peer.z-z)*k;
-    if (Math.hypot(dx,dy)>r-6) continue;
+    let dx=(peer.x-x)*k,dy=(peer.z-z)*k;
+    const d=Math.hypot(dx,dy);
+    if(d>r-(peer.team?8:6)){
+      if(!peer.team)continue;
+      dx*=(r-8)/d;dy*=(r-8)/d
+    }
+    if(peer.team)disk(ctx,r+dx,r+dy,6.5*factor,'#08716c');
     disk(ctx,r+dx,r+dy,4.6*factor,'#fffcf3');
     const tint=typeof peer.color==='string'&&/^#[0-9a-f]{6}$/i.test(peer.color)?peer.color:'#465c91';
     disk(ctx,r+dx,r+dy,3.35*factor,tint);
@@ -1160,7 +1170,7 @@ export class Atlas {
     const ctx=setup(this.map,w,h,dpr);
     const k=view.k=clamp(view.k,this.minimum,4.2);
     const dx=this.sideCard()?view.dx||0:0;
-    view.x=clamp(view.x,world.minX+dx/k,world.east?.east??world.maxX);
+    view.x=clamp(view.x,(world.west?.west??world.minX)+dx/k,world.east?.east??world.maxX);
     view.z=clamp(view.z,world.minZ,world.maxZ);
     const pos={x:w/2-view.x*k,y:h/2-view.z*k};
     const sx=pos.x+state.x*k, sy=pos.y+state.z*k;

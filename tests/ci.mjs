@@ -74,6 +74,8 @@ test('shared paths select both sides; multiple inputs deduplicate work',()=>{
   // The State and Henry block has its own street widths, curbs and routes.
   for(const file of ['src/henry.json','src/henry.js','public/world/henry.gz','src/roadside.js','tests/henry.mjs'])
     includes(select([file]).node,'henry');
+  for(const file of ['src/hilldale.js','public/world/hilldale.gz','src/geo.js','src/crossings.js','src/oneway.js','tests/hilldale.mjs'])
+    includes(select([file]).node,'hilldale');
   // Students keep their footing, step aside and hold still for a photo.
   for(const file of ['src/people.js','src/life-walk.js','tests/human-gait.mjs'])
     includes(select([file]).node,'human-gait');
@@ -143,10 +145,10 @@ test('only the map and its directory run the directory check',()=>{
 });
 
 test('profile instrumentation has focused checks',()=>{
-  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe perf-otel'});
+  assert.deepEqual(select(['devtool/perf/probe.js']),{...none,node:'perf-probe perf-otel film-pacing film-models'});
   assert.deepEqual(select(['devtool/perf/README.md']),none);
   assert(!select(['src/stream.js']).node.split(' ').includes('perf-probe'));
-  includes(full.node,'perf-probe perf-otel')
+  includes(full.node,'perf-probe perf-otel film-pacing film-models')
 });
 
 test('every file behind the shared save runs the two-tab checks',()=>{
@@ -250,4 +252,13 @@ test('renderer parity runs for native, lighting, optics, sky, water, foliage and
     includes(select([path]).browser,'renderer-parity')
   }
   assert.deepEqual(select(['tests/renderer-parity.mjs']),{...none,browser:'renderer-parity'})
+});
+
+test('both garden ponds run terrain checks and renderer parity',()=>{
+  for(const path of ['src/botany-pool.js','src/pond-site.js','src/native-pond.js']){
+    const plan=select([path]);
+    includes(plan.node,'botany-garden');
+    includes(plan.node,'garden-pond');
+    includes(plan.browser,'renderer-parity')
+  }
 });
