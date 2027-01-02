@@ -67,7 +67,7 @@ Run `node tests/perf-probe.mjs` for deterministic checks.
 
 ## Film preset for recording
 
-Start `npm run dev` and open [Film at the Terrace](http://localhost:5173/?quality=film&perf=1&start=terrace&rt=off). Alternatively select **Settings → Graphics → Film · 30 FPS**. Film is available in every build. Settings saves your selection across visits. Direct links override the saved preset for that visit only. Automatic remains the default. The performance HUD and telemetry tools are available only in development and performance builds.
+Start `npm run dev` and open [Film at the Terrace](http://localhost:5173/?quality=film&perf=1&start=terrace&rt=off). Alternatively select **Settings → Graphics → Film · 30 FPS**. Film is available in every build. Settings saves your selection across visits. Direct links override the saved preset for that visit only. Automatic remains the default. Standalone and Pages builds exclude the performance HUD and telemetry tools.
 
 For a compiled performance build, keep its output separate from normal releases.
 
@@ -93,4 +93,4 @@ node devtool/perf/film-benchmark.mjs --renderer webgl2 --height 2160 --rt off --
 
 The script starts a temporary local dev server, warms the selected viewpoint, then measures equal live and canvas-capture windows. It checks the actual renderer, target dimensions, AA, HDR and requested ray mode. Compare submitted and delivered FPS, median and P95 intervals in milliseconds and gaps above 50 ms. GPU time is the profiler's moving average when available. `--out path` saves a HUD screenshot. Set `CHROME` to select a Chrome binary or `HEADED=1` to use a visible window. Keep the window foregrounded. The test reads and closes video frames from `captureStream()` without encoding or saving a movie. Repeat with the intended recorder to include its encoder cost. GPU model and driver should be recorded separately if Chrome redacts them.
 
-Run `node tests/film-pacing.mjs` and `node tests/film-models.mjs` for deterministic checks. After building standalone, Pages and performance, run `PERF_BUILD=dist-perf node tests/film-build.mjs` to verify selector, URL and save handling.
+Run `node tests/film-pacing.mjs` and `node tests/film-models.mjs` for deterministic checks. After building standalone, Pages and performance, run `PERF_BUILD=dist-perf node tests/film-build.mjs` to verify selector, URL and save handling. Add `FILM_RENDER=1` to check live High → Film → High transitions on both renderers in desktop and compact phone emulation.

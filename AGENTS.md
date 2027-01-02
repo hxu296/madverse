@@ -47,4 +47,4 @@ For the Computer Sciences exterior, keep the Orchard Street recess in `src/compu
 
 ## Film
 
-Keep Film behind the development/performance build gate in `devtool/perf/enabled.js`. Check `node tests/film-pacing.mjs` and see `devtool/perf/README.md` for capture measurements. Ordinary builds must ignore Film in URLs and saves.
+Keep Film opt-in in every build. Store it as the graphics preference while retaining High’s numeric rendering path. Direct links never overwrite the saved choice. Keep profiling tools out of public builds. See `devtool/perf/README.md` for pacing, production and recording checks.
