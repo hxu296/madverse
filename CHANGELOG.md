@@ -19,11 +19,12 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Pack the same Lake Mendota depth readings into a smaller download for the browser and offline game (#339, #494).
 
 ### Added
-- Follow the planted paths through the Botany Garden, cross the pond on a wooden footbridge and step into the gazebo beside it (#532).
+- Order at A8 China and Bassett Street Brunch Club, or try 四拼饭 at Hong Kong Station and the Caniac Combo at Raising Cane’s. Find The Towers on State and the Lark at Kohl entrance on the map (#543).
 - Press 9 or tap Phone to open Canvas, enroll in WISC 101 and take a campus memories quiz. Your progress stays on this browser (#427).
 - Meet Bucky on the Memorial Union Terrace landing below the lake-facing doors, or visit him on Bascom Hill as before (#521).
 - **Parked / unmanned vehicle radio PA playback:** Exiting a vehicle while Vehicle Radio PA is active now keeps music playing and broadcasting spatially from the parked vehicle's position — **Hot Dog Mobile (50 m)** on both Friend Rooms and Public Campus servers advertising `parkedRadio` (keeping its default jingle muted while stopping on takeover, idle return, or 5-minute expiry), and **cars & motorcycles (5 m)** in Friend Rooms (anchored to the parked vehicle center and stopping if a shared car is released; Public Campus cars/motorcycles and older `#514` servers return to private on exit). Local audio attenuates and pans by distance as the owner walks away, with a persistent PA button to control or stop playback on foot.
 - Look into the Chazen lobby from East Campus Mall to see three original Lake Mendota studies (#547).
+- Follow the planted paths through the Botany Garden, cross the pond on a wooden footbridge and step into the gazebo beside it (#532).
 - **Vehicle radio** (#514) — Players can opt in to share audio within 5 m of a car or motorcycle and 50 m of the Hot Dog Mobile. Playback stays private on older Public Campus servers.
 - Spot Subway and the small QQ Express entrance at 1401 University Avenue from the bike lane (#519).
 - **Winter night Aurora Borealis & Lake Mendota reflection:** Added animated 10-slice multi-hue northern-sky aurora curtains (neon pink-magenta lower fringe, emerald/aquamarine/ice-blue mid curtains, and violet/crimson upper plumes with fine vertical magnetic striations) and matching wave-rippled Lake Mendota reflections on both WebGL 2 and WebGPU when winter night conditions are active (currently available in dev/lab preview via `?season=winter&light=night` while production season controls remain paused under #418).
@@ -41,6 +42,7 @@ Add new entries under **[Unreleased]** as part of your pull request.
 - Two Terrace students and the navy-jacket profile have new faces and outfits. Three profiles keep the same look at a distance and appear in ray-traced reflections (#480).
 
 ### Changed
+- Waves fade out within 24 metres of shore and the outdoor wind bed is quieter inland (#553).
 - **Hot Dog Mobile horn dance orientation & "Tie Shan Kao" pose:** All campus NPCs within 50 m who hear the Hot Dog Mobile horn now orient radially facing away from the vehicle (backs turned to the truck) and perform the iconic one-legged backward heel-tuck shoulder-drop pose during the hidden `jntm` dance.
 - **Night at College Library (#460):** The windows, the sun on the floor and the view outside follow the hour. After dark the lamps stay on, the glass reflects the room, and street lamps and windows across the street are lit.
 - **Live Madison clock default:** Time of day now defaults to live Madison time (`Auto`) so visitors immediately experience current campus daylight or night fireworks.
